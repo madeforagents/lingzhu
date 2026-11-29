@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/components"
@@ -77,7 +78,7 @@ func (a *App) chat(c *ui.Context) {
 					a.message(c, conv, row.message)
 					return
 				}
-				a.messageTools(c, conv, row.tools)
+				a.messageActivity(c, conv, row.parts)
 			}).
 				Grow(1).
 				Padding(18, 24).
@@ -88,20 +89,20 @@ func (a *App) chat(c *ui.Context) {
 	})
 }
 
-// toolRef is one tool part of a conversation, with the message that holds
-// it.
-type toolRef struct {
+// partRef is one visible part of a conversation, with the message that
+// holds it.
+type partRef struct {
 	message *agent.Message
 	index   int
 	part    *agent.Part
 }
 
-// chatRow is one row of the message list: a message, or a run of tool-only
-// messages folded into one activity.
+// chatRow is one row of the message list: a message, or a run of activity
+// messages folded into one group.
 type chatRow struct {
 	key     any
 	message *agent.Message
-	tools   []toolRef
+	parts   []partRef
 }
 
 // chatRows projects messages into the rows the list draws. Opencode creates
@@ -113,50 +114,60 @@ func chatRows(conv *agent.Conversation) []chatRow {
 	rows := make([]chatRow, 0, len(messages))
 	for i := 0; i < len(messages); {
 		message := messages[i]
-		if !messageToolOnly(message) {
+		if !messageActivityOnly(message) {
 			rows = append(rows, chatRow{key: message.ID, message: message})
 			i++
 			continue
 		}
-		tools := make([]toolRef, 0, 4)
+		parts := make([]partRef, 0, 4)
+		tools := 0
 		j := i
-		for j < len(messages) && messageToolOnly(messages[j]) {
+		for j < len(messages) && messageActivityOnly(messages[j]) {
 			for k := range messages[j].Parts {
-				if messages[j].Parts[k].Type != "tool" {
-					continue
+				switch messages[j].Parts[k].Type {
+				case agent.PartTool:
+					tools++
+					parts = append(parts, partRef{
+						message: messages[j],
+						index:   k,
+						part:    &messages[j].Parts[k],
+					})
+				case agent.PartReasoning:
+					parts = append(parts, partRef{
+						message: messages[j],
+						index:   k,
+						part:    &messages[j].Parts[k],
+					})
 				}
-				tools = append(tools, toolRef{
-					message: messages[j],
-					index:   k,
-					part:    &messages[j].Parts[k],
-				})
 			}
 			j++
 		}
 		// The key stays as a second call turns a single row into a group.
-		key := fmt.Sprintf("tools:%d", message.ID)
-		if len(tools) > 1 {
-			rows = append(rows, chatRow{key: key, tools: tools})
+		if tools > 1 {
+			rows = append(rows, chatRow{key: fmt.Sprintf("parts:%d", message.ID), parts: parts})
 		} else {
-			rows = append(rows, chatRow{key: key, message: message})
+			for k := i; k < j; k++ {
+				rows = append(rows, chatRow{key: fmt.Sprintf("parts:%d", messages[k].ID), message: messages[k]})
+			}
 		}
 		i = j
 	}
 	return rows
 }
 
-// messageToolOnly reports whether a message holds only tool calls, with no
-// text or session error, so it can fold into an activity group.
-func messageToolOnly(m *agent.Message) bool {
+// messageActivityOnly reports whether a message holds only reasoning and
+// tool calls, with no text or session error, so it can fold into an
+// activity group.
+func messageActivityOnly(m *agent.Message) bool {
 	if m == nil || m.Role != agent.RoleAssistant || m.Err != "" || m.Text != "" {
 		return false
 	}
-	tools := 0
+	parts := 0
 	for _, part := range m.Parts {
 		switch part.Type {
-		case "tool":
-			tools++
-		case "text":
+		case agent.PartTool, agent.PartReasoning:
+			parts++
+		case agent.PartText:
 			if part.Text != "" {
 				return false
 			}
@@ -164,14 +175,14 @@ func messageToolOnly(m *agent.Message) bool {
 			return false
 		}
 	}
-	return tools > 0
+	return parts > 0
 }
 
-// messageTools draws a run of tool-only messages as one activity row in the
+// messageActivity draws a run of activity messages as one group in the
 // place of an assistant message.
-func (a *App) messageTools(c *ui.Context, conv *agent.Conversation, tools []toolRef) {
+func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []partRef) {
 	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Shrink(0).Children(func() {
-		a.toolGroup(c, conv, tools)
+		a.toolGroup(c, conv, parts)
 	})
 }
 
@@ -239,7 +250,7 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 			a.messageParts(c, conv, m)
 		} else {
 			if m.Text == "" && !m.Done {
-				ui.Text(c, a.text.Typing()).FontSize(12).TextColor(t.TextMuted)
+				a.waitingRow(c, conv, m)
 			}
 			if m.Done {
 				markdown.View(c, m.Text, &a.view.md)
@@ -262,37 +273,37 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 
 // messageParts draws an assistant turn's text and tool calls in order.
 func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
-	t := c.Theme()
-	shownText := false
 	for i := 0; i < len(m.Parts); {
 		part := &m.Parts[i]
 		switch part.Type {
-		case "text":
+		case agent.PartText:
 			if part.Text == "" {
 				i++
 				continue
 			}
-			shownText = true
 			if part.Status == agent.PartStreaming {
 				markdown.Stream(c, part.Text, &a.view.md)
 			} else {
 				markdown.View(c, part.Text, &a.view.md)
 			}
 			i++
-		case "tool":
+		case agent.PartReasoning:
+			a.reasoningRow(c, conv, m, part, i)
+			i++
+		case agent.PartTool:
 			// A run of calls between text reads as one activity, as
 			// opencode's timeline does. Empty text parts do not split it,
 			// since they draw nothing.
-			refs := make([]toolRef, 0, 4)
+			refs := make([]partRef, 0, 4)
 			j := i
 			for j < len(m.Parts) {
 				next := &m.Parts[j]
-				if next.Type == "tool" {
-					refs = append(refs, toolRef{message: m, index: j, part: next})
+				if next.Type == agent.PartTool {
+					refs = append(refs, partRef{message: m, index: j, part: next})
 					j++
 					continue
 				}
-				if next.Type == "text" && next.Text == "" {
+				if next.Type == agent.PartText && next.Text == "" {
 					j++
 					continue
 				}
@@ -308,9 +319,90 @@ func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 			i++
 		}
 	}
-	if !shownText && !m.Done && len(m.Parts) == 0 {
-		ui.Text(c, a.text.Typing()).FontSize(12).TextColor(t.TextMuted)
+}
+
+// waitingRow says the next model step has not produced anything yet, and
+// how long it has waited.
+func (a *App) waitingRow(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
+	t := c.Theme()
+	seconds := a.waitedSeconds(c, conv, m)
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, a.text.WaitingModel()).FontSize(12).TextColor(t.TextMuted)
+		if seconds > 0 {
+			ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(t.TextMuted)
+		}
+	})
+	c.After(time.Second)
+}
+
+// waitedSeconds returns how long a streaming message has waited, starting
+// its clock the first time it shows.
+func (a *App) waitedSeconds(c *ui.Context, conv *agent.Conversation, m *agent.Message) int {
+	key := fmt.Sprintf("%d:%d", conv.ID, m.ID)
+	start := a.view.waitStart(key, c.Now())
+	seconds := int(c.Now().Sub(start).Seconds())
+	if seconds < 0 {
+		return 0
 	}
+	return seconds
+}
+
+// reasoningRow draws a step's thinking as a row, open to its text.
+func (a *App) reasoningRow(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int) {
+	t := c.Theme()
+	key := fmt.Sprintf("%d:%d:r%d", conv.ID, m.ID, index)
+	open := a.view.openPart(key)
+	thinking := part.Status == agent.PartRunning || part.Status == agent.PartStreaming
+	label := a.text.ReasoningDone()
+	if thinking {
+		label = a.text.ReasoningThinking()
+	}
+
+	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
+		disclosure := ui.CollapsibleBase(c, open)
+		row := disclosure.Trigger.
+			FillWidth().
+			MinHeight(28).
+			Padding(0, 6).
+			Radius(6).
+			AlignItems(ui.Center).
+			Gap(8).
+			Cursor(ui.CursorPointer)
+		if row.Hovered() {
+			row.Background(t.SurfaceHover)
+		}
+		row.Label(label)
+		row.Children(func() {
+			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.TextMuted).MaxLines(1).Grow(1)
+			if thinking {
+				if seconds := a.waitedSeconds(c, conv, m); seconds > 0 {
+					ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+				}
+				c.After(time.Second)
+			}
+			toolArrow(c, *open)
+		})
+		disclosure.Panel(func() { a.reasoningDetails(c, part) }).FillWidth()
+	})
+}
+
+// reasoningDetails shows a step's thinking.
+func (a *App) reasoningDetails(c *ui.Context, part *agent.Part) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
+		ui.Column(c).FillWidth().
+			Margin(0, 0, 0, 6).
+			Padding(0, 0, 0, 10).
+			BorderWidth(0, 0, 0, 1).
+			BorderColor(t.Border).
+			Children(func() {
+				ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
+					ui.Scroll(c).MaxHeight(320).Children(func() {
+						ui.Text(c, part.Text).FontSize(12).TextColor(t.TextMuted).Selectable()
+					})
+				})
+			})
+	})
 }
 
 // toolRow draws one tool call as a line of activity, opening to its output,
@@ -354,7 +446,7 @@ func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message,
 // toolGroup draws a run of tool calls as one line of activity, opening to
 // the calls themselves. It keeps a turn that reads, searches and runs a few
 // commands short.
-func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []toolRef) {
+func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []partRef) {
 	if len(tools) < 2 {
 		if len(tools) == 1 {
 			tool := tools[0]
@@ -384,15 +476,16 @@ func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []toolRef
 		row.Label(label)
 		row.Children(func() {
 			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.Text).MaxLines(1).Grow(1)
-			a.toolGroupStatus(c, tools)
+			a.toolGroupStatus(c, conv, tools, *open)
 			toolArrow(c, *open)
 		})
 		disclosure.Panel(func() { a.toolGroupDetails(c, conv, tools) }).FillWidth()
 	})
 }
 
-// toolGroupDetails lists a group's calls, each a row of its own.
-func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []toolRef) {
+// toolGroupDetails lists a group's calls and thoughts, each a row of its
+// own.
+func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []partRef) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().
@@ -403,6 +496,10 @@ func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []
 			Gap(2).
 			Children(func() {
 				for _, tool := range tools {
+					if tool.part.Type == agent.PartReasoning {
+						a.reasoningRow(c, conv, tool.message, tool.part, tool.index)
+						continue
+					}
 					a.toolRow(c, conv, tool.message, tool.part, tool.index)
 				}
 			})
@@ -410,12 +507,22 @@ func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []
 }
 
 // toolGroupStatus says whether a group is still working, failed, or was
-// stopped or denied.
-func (a *App) toolGroupStatus(c *ui.Context, tools []toolRef) {
+// stopped or denied, or is waiting on a thought.
+func (a *App) toolGroupStatus(c *ui.Context, conv *agent.Conversation, tools []partRef, open bool) {
 	t := c.Theme()
-	running, failed, canceled, denied := false, false, false, false
+	running, failed, canceled, denied, thinking := false, false, false, false, false
+	var thought *agent.Message
 	for _, tool := range tools {
 		part := tool.part
+		if part.Type == agent.PartReasoning {
+			if part.Status == agent.PartRunning || part.Status == agent.PartStreaming {
+				thinking = true
+				if thought == nil {
+					thought = tool.message
+				}
+			}
+			continue
+		}
 		switch part.Status {
 		case agent.PartRunning, agent.PartStreaming:
 			running = true
@@ -444,12 +551,22 @@ func (a *App) toolGroupStatus(c *ui.Context, tools []toolRef) {
 	}
 	if denied {
 		ui.Text(c, a.text.ToolDenied()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		return
+	}
+	if thinking && !open {
+		ui.Text(c, a.text.ReasoningThinking()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		if thought != nil {
+			if seconds := a.waitedSeconds(c, conv, thought); seconds > 0 {
+				ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+			}
+		}
+		c.After(time.Second)
 	}
 }
 
 // toolGroupLabel names a group by what it did: "Ran 2 commands · Read 3
 // files". Changes and commands name it before reads.
-func (a *App) toolGroupLabel(tools []toolRef) string {
+func (a *App) toolGroupLabel(tools []partRef) string {
 	edits, reads, searches, shells, others := toolGroupCounts(tools)
 	var phrases []string
 	if edits > 0 {
@@ -475,11 +592,14 @@ func (a *App) toolGroupLabel(tools []toolRef) string {
 
 // toolGroupCounts counts a group's calls, counting a file read or changed
 // more than once only once.
-func toolGroupCounts(tools []toolRef) (edits, reads, searches, shells, others int) {
+func toolGroupCounts(tools []partRef) (edits, reads, searches, shells, others int) {
 	edited := map[string]bool{}
 	read := map[string]bool{}
 	for _, tool := range tools {
 		part := tool.part
+		if part.Type != agent.PartTool {
+			continue
+		}
 		switch part.Tool {
 		case "read":
 			if path := toolInputValue(part.Input, "path"); path != "" {

@@ -46,7 +46,6 @@
       "n": { "type": "int", "example": "2" }
     }
   },
-  "typing": "正在输入…",
   "composerPlaceholder": "给灵珠发消息…",
   "send": "发送",
   "stop": "停止",
@@ -101,6 +100,16 @@
     }
   },
   "toolTimeout": "已超时",
+  "waitingModel": "等待模型…",
+  "reasoningThinking": "思考中…",
+  "reasoningDone": "思考过程",
+  "elapsedSeconds": "{n} 秒",
+  "@elapsedSeconds": {
+    "description": "How long the app has waited for the model or its reasoning.",
+    "placeholders": {
+      "n": { "type": "int", "example": "12" }
+    }
+  },
   "toolGroupRead": "读取",
   "toolGroupSearch": "搜索",
   "toolGroupEdit": "编辑",

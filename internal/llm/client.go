@@ -207,8 +207,11 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 			var event struct {
 				Choices []struct {
 					Delta struct {
-						Content   string `json:"content"`
-						ToolCalls []struct {
+						Content          string          `json:"content"`
+						ReasoningContent json.RawMessage `json:"reasoning_content"`
+						Reasoning        json.RawMessage `json:"reasoning"`
+						ReasoningDetails json.RawMessage `json:"reasoning_details"`
+						ToolCalls        []struct {
 							Index    int    `json:"index"`
 							ID       string `json:"id"`
 							Type     string `json:"type"`
@@ -232,6 +235,16 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 				return
 			}
 			for _, choice := range event.Choices {
+				reasoning := reasoningText(choice.Delta.ReasoningContent)
+				if reasoning == "" {
+					reasoning = reasoningText(choice.Delta.Reasoning)
+				}
+				if reasoning == "" {
+					reasoning = reasoningText(choice.Delta.ReasoningDetails)
+				}
+				if reasoning != "" {
+					send(ctx, ch, agent.Chunk{Reasoning: reasoning})
+				}
 				if choice.Delta.Content != "" {
 					send(ctx, ch, agent.Chunk{Text: choice.Delta.Content})
 				}
@@ -250,6 +263,37 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 		}
 	}()
 	return ch, nil
+}
+
+// reasoningText reads the reasoning a provider streams, in the shapes
+// providers use: a string, an object's text or content, or a list of those.
+func reasoningText(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var object struct {
+		Content string `json:"content"`
+		Text    string `json:"text"`
+	}
+	if json.Unmarshal(raw, &object) == nil {
+		if object.Content != "" {
+			return object.Content
+		}
+		return object.Text
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) == nil {
+		var b strings.Builder
+		for _, item := range list {
+			b.WriteString(reasoningText(item))
+		}
+		return b.String()
+	}
+	return ""
 }
 
 // endpoint is BaseURL with the chat completions path.

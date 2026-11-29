@@ -81,6 +81,36 @@ func TestStream(t *testing.T) {
 	}
 }
 
+// Reasoning streams beside the reply, in the shapes providers send it.
+func TestStreamReasoning(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"reasoning_content":"think "}}]}`+"\n\n")
+		io.WriteString(w, `data: {"choices":[{"delta":{"reasoning":"more"}}]}`+"\n\n")
+		io.WriteString(w, `data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":" details"}]}}]}`+"\n\n")
+		io.WriteString(w, `data: {"choices":[{"delta":{"content":"answer"}}]}`+"\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "m", "")
+	ch, err := c.Stream(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "hi"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reasoning, text strings.Builder
+	for chunk := range ch {
+		if chunk.Err != nil {
+			t.Fatal(chunk.Err)
+		}
+		reasoning.WriteString(chunk.Reasoning)
+		text.WriteString(chunk.Text)
+	}
+	if reasoning.String() != "think more details" || text.String() != "answer" {
+		t.Errorf("reasoning %q, text %q", reasoning.String(), text.String())
+	}
+}
+
 // A streamed tool call is reassembled from its deltas.
 func TestStreamToolCalls(t *testing.T) {
 	got := make(chan chatRequest, 1)

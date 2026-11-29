@@ -57,7 +57,8 @@ type ToolCallDelta struct {
 	Arguments string
 }
 
-// Part is one piece of a message: text or a tool call with its result.
+// Part is one piece of a message: text, reasoning or a tool call with its
+// result.
 type Part struct {
 	Type       string `json:"type"`
 	Text       string `json:"text,omitempty"`
@@ -69,6 +70,13 @@ type Part struct {
 	Error      string `json:"error,omitempty"`
 	Diff       string `json:"diff,omitempty"`
 }
+
+// Part types.
+const (
+	PartText      = "text"
+	PartTool      = "tool"
+	PartReasoning = "reasoning"
+)
 
 // Part statuses.
 const (
@@ -83,8 +91,8 @@ const ErrToolLimit = "tool call limit reached"
 
 // Message is one turn of a conversation. Text grows while an assistant
 // reply streams in; Done is true once it is whole, and Err says why a
-// request failed. Parts keep the text and tool calls in the order they
-// arrived.
+// request failed. Parts keep the text, reasoning and tool calls in the
+// order they arrived.
 type Message struct {
 	ID         uint64
 	Role       Role
@@ -96,12 +104,13 @@ type Message struct {
 	ToolCallID string
 }
 
-// Chunk is a piece of a streaming reply, a tool call being built, or the
-// error that ended it.
+// Chunk is a piece of a streaming reply, its reasoning, a tool call being
+// built, or the error that ended it.
 type Chunk struct {
-	Text     string
-	ToolCall *ToolCallDelta
-	Err      error
+	Reasoning string
+	Text      string
+	ToolCall  *ToolCallDelta
+	Err       error
 }
 
 // Model answers a conversation's messages, streaming its reply.
@@ -239,25 +248,34 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		if err != nil {
 			if ctx.Err() == nil {
 				reply.Err, reply.Done = err.Error(), true
-				reply.TextsDone()
+				reply.PartsDone()
 				post(func() {})
 			}
 			return
 		}
 		textPart := -1
+		reasoningPart := -1
 		pending := map[int]*pendingCall{}
 		for chunk := range ch {
 			if chunk.Err != nil {
 				if ctx.Err() == nil {
 					reply.Err, reply.Done = chunk.Err.Error(), true
-					reply.TextsDone()
+					reply.PartsDone()
 					post(func() {})
 				}
 				return
 			}
+			if chunk.Reasoning != "" {
+				if reasoningPart < 0 {
+					reply.Parts = append(reply.Parts, Part{Type: PartReasoning, Status: PartStreaming})
+					reasoningPart = len(reply.Parts) - 1
+				}
+				reply.Parts[reasoningPart].Text += chunk.Reasoning
+				post(func() {})
+			}
 			if chunk.Text != "" {
 				if textPart < 0 {
-					reply.Parts = append(reply.Parts, Part{Type: "text", Status: PartStreaming})
+					reply.Parts = append(reply.Parts, Part{Type: PartText, Status: PartStreaming})
 					textPart = len(reply.Parts) - 1
 				}
 				reply.Text += chunk.Text
@@ -275,8 +293,11 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		}
 		if ctx.Err() != nil {
 			reply.Done = true
-			reply.TextsDone()
+			reply.PartsDone()
 			return
+		}
+		if reasoningPart >= 0 {
+			reply.Parts[reasoningPart].Status = PartDone
 		}
 		if textPart >= 0 {
 			reply.Parts[textPart].Status = PartDone
@@ -346,10 +367,10 @@ func (m *Message) StopTools() {
 	}
 }
 
-// TextsDone stops the streaming mark of every text part.
-func (m *Message) TextsDone() {
+// PartsDone stops the streaming mark of every text and reasoning part.
+func (m *Message) PartsDone() {
 	for i := range m.Parts {
-		if m.Parts[i].Type == "text" && m.Parts[i].Status == PartStreaming {
+		if (m.Parts[i].Type == PartText || m.Parts[i].Type == PartReasoning) && m.Parts[i].Status == PartStreaming {
 			m.Parts[i].Status = PartDone
 		}
 	}
@@ -410,7 +431,7 @@ func (conv *Conversation) Stop() {
 	if n > 0 && conv.Messages[n-1].Role == RoleAssistant {
 		conv.Messages[n-1].Done = true
 		conv.Messages[n-1].StopTools()
-		conv.Messages[n-1].TextsDone()
+		conv.Messages[n-1].PartsDone()
 	}
 	if conv.cancel != nil {
 		conv.cancel()

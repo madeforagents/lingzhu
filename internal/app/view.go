@@ -3,6 +3,7 @@ package app
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/components"
@@ -22,6 +23,10 @@ type viewState struct {
 	// openParts keeps which tool calls are open, by conversation, message
 	// and part, so a row stays open as the view builds again.
 	openParts map[string]*bool
+
+	// waitStarts holds when a streaming message first showed, by
+	// conversation and message, for how long it has waited.
+	waitStarts map[string]time.Time
 
 	// searchOpen shows the conversation search dialog. searchQuery is what
 	// the field edits, searchSeen the query the results were last built for,
@@ -98,6 +103,17 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 			delete(v.openParts, key)
 		}
 	}
+	for key := range v.waitStarts {
+		id, _, ok := strings.Cut(key, ":")
+		if !ok {
+			delete(v.waitStarts, key)
+			continue
+		}
+		parsed, err := strconv.ParseUint(id, 10, 64)
+		if err != nil || !live[parsed] {
+			delete(v.waitStarts, key)
+		}
+	}
 }
 
 // listFor returns a conversation's message list, keeping it from frame to
@@ -126,6 +142,19 @@ func (v *viewState) openPart(key string) *bool {
 		v.openParts[key] = open
 	}
 	return open
+}
+
+// waitStart returns when a streaming message first showed in the view.
+func (v *viewState) waitStart(key string, now time.Time) time.Time {
+	if v.waitStarts == nil {
+		v.waitStarts = map[string]time.Time{}
+	}
+	start, ok := v.waitStarts[key]
+	if !ok {
+		start = now
+		v.waitStarts[key] = start
+	}
+	return start
 }
 
 // View builds the window: its title bar, the conversations beside the chat.

@@ -25,7 +25,6 @@
   "timeMinutesAgo": "{n}m ago",
   "timeHoursAgo": "{n}h ago",
   "timeDaysAgo": "{n}d ago",
-  "typing": "Typing…",
   "composerPlaceholder": "Message Lingzhu…",
   "send": "Send",
   "stop": "Stop",
@@ -80,6 +79,16 @@
     }
   },
   "toolTimeout": "timed out",
+  "waitingModel": "Waiting for the model…",
+  "reasoningThinking": "Thinking…",
+  "reasoningDone": "Thought process",
+  "elapsedSeconds": "{n}s",
+  "@elapsedSeconds": {
+    "description": "How long the app has waited for the model or its reasoning.",
+    "placeholders": {
+      "n": { "type": "int", "example": "12" }
+    }
+  },
   "toolGroupRead": "Read",
   "toolGroupSearch": "Searched",
   "toolGroupEdit": "Edited",

@@ -87,6 +87,34 @@ func TestToolLoop(t *testing.T) {
 	}
 }
 
+// A step's reasoning is kept apart from the text it sends back.
+func TestReasoningPart(t *testing.T) {
+	conv := NewConversation(1)
+	if !conv.Send("hi", SendOptions{Model: reasoningModel{}}) {
+		t.Fatal("Send refused a message")
+	}
+	reply := conv.Messages[1]
+	if len(reply.Parts) != 2 || reply.Parts[0].Type != PartReasoning || reply.Parts[0].Text != "thinking" || reply.Parts[0].Status != PartDone {
+		t.Fatalf("parts %+v", reply.Parts)
+	}
+	if reply.Parts[1].Type != PartText || reply.Parts[1].Text != "answer" {
+		t.Errorf("text part %+v", reply.Parts[1])
+	}
+	if reply.Text != "answer" {
+		t.Errorf("reply text %q", reply.Text)
+	}
+}
+
+type reasoningModel struct{}
+
+func (reasoningModel) Stream(context.Context, []Message, []ToolDef) (<-chan Chunk, error) {
+	ch := make(chan Chunk, 2)
+	ch <- Chunk{Reasoning: "thinking"}
+	ch <- Chunk{Text: "answer"}
+	close(ch)
+	return ch, nil
+}
+
 // A stopped reply is not continued with another model call.
 func TestToolLoopStops(t *testing.T) {
 	conv := NewConversation(1)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/permission"
@@ -498,6 +499,119 @@ func TestToolGroupWithinMessageWithText(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Errorf("no %q after opening in %q", want, tt.Texts())
 		}
+	}
+}
+
+// A streaming message with nothing yet says it is waiting and how long.
+func TestWaitingForModel(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{ID: 1, Role: agent.RoleAssistant}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.WaitingModel()) {
+		t.Fatalf("no waiting row in %q", tt.Texts())
+	}
+	tt.Advance(2500 * time.Millisecond)
+	if !tt.HasText(a.text.ElapsedSeconds(2)) {
+		t.Errorf("no waited time in %q", tt.Texts())
+	}
+}
+
+// A thought streams as a row, collapsed to its state until opened.
+func TestReasoningRow(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant,
+		Parts: []agent.Part{{Type: agent.PartReasoning, Text: "checking the file", Status: agent.PartStreaming}},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.ReasoningThinking()) {
+		t.Fatalf("no thinking row in %q", tt.Texts())
+	}
+	if tt.HasText("checking the file") {
+		t.Fatalf("thought shows while closed: %q", tt.Texts())
+	}
+	tt.Advance(1500 * time.Millisecond)
+	if !tt.HasText(a.text.ElapsedSeconds(1)) {
+		t.Errorf("no thought time in %q", tt.Texts())
+	}
+	if err := tt.Click(a.text.ReasoningThinking()); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("checking the file") {
+		t.Errorf("no thought after opening in %q", tt.Texts())
+	}
+	conv.Messages[0].Parts[0].Status = agent.PartDone
+	tt.Frame()
+	if !tt.HasText(a.text.ReasoningDone()) {
+		t.Errorf("no finished thought in %q", tt.Texts())
+	}
+}
+
+// Thoughts between calls do not split a run of calls across messages.
+func TestToolGroupAcrossMessagesWithReasoning(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "plan one", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+		}},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "plan two", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b"},
+		}},
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText("读取 2 个文件") {
+		t.Fatalf("thoughts split the group in %q", tt.Texts())
+	}
+	if tt.HasText("a.go") || tt.HasText("plan one") {
+		t.Fatalf("nested rows show while closed: %q", tt.Texts())
+	}
+	if err := tt.Click("读取 2 个文件"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	for _, want := range []string{"a.go", "b.go", a.text.ReasoningDone()} {
+		if !tt.HasText(want) {
+			t.Errorf("no %q after opening in %q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click(a.text.ReasoningDone()); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("plan one") {
+		t.Errorf("no thought after opening in %q", tt.Texts())
+	}
+}
+
+// A closed group says it is thinking, and for how long.
+func TestToolGroupThinking(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "plan one", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+		}},
+		{ID: 2, Role: agent.RoleAssistant, Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "plan two", Status: agent.PartStreaming},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b"},
+		}},
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText("读取 2 个文件") || !tt.HasText(a.text.ReasoningThinking()) {
+		t.Fatalf("no thinking group in %q", tt.Texts())
+	}
+	tt.Advance(1500 * time.Millisecond)
+	if !tt.HasText(a.text.ElapsedSeconds(1)) {
+		t.Errorf("no group thinking time in %q", tt.Texts())
 	}
 }
 

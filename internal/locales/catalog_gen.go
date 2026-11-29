@@ -288,16 +288,6 @@ func (msgs Messages) TimeDaysAgo(n int) string {
 	return Catalog.Format(msgs.locale, "timeDaysAgo", map[string]any{"n": n})
 }
 
-// Typing says "正在输入…"
-// in the language the app shows.
-func Typing() string { return In(i18n.Locale()).Typing() }
-
-// Typing says "正在输入…"
-// in the language of msgs.
-func (msgs Messages) Typing() string {
-	return Catalog.Format(msgs.locale, "typing", nil)
-}
-
 // ComposerPlaceholder says "给灵珠发消息…"
 // in the language the app shows.
 func ComposerPlaceholder() string { return In(i18n.Locale()).ComposerPlaceholder() }
@@ -724,6 +714,50 @@ func ToolTimeout() string { return In(i18n.Locale()).ToolTimeout() }
 // in the language of msgs.
 func (msgs Messages) ToolTimeout() string {
 	return Catalog.Format(msgs.locale, "toolTimeout", nil)
+}
+
+// WaitingModel says "等待模型…"
+// in the language the app shows.
+func WaitingModel() string { return In(i18n.Locale()).WaitingModel() }
+
+// WaitingModel says "等待模型…"
+// in the language of msgs.
+func (msgs Messages) WaitingModel() string {
+	return Catalog.Format(msgs.locale, "waitingModel", nil)
+}
+
+// ReasoningThinking says "思考中…"
+// in the language the app shows.
+func ReasoningThinking() string { return In(i18n.Locale()).ReasoningThinking() }
+
+// ReasoningThinking says "思考中…"
+// in the language of msgs.
+func (msgs Messages) ReasoningThinking() string {
+	return Catalog.Format(msgs.locale, "reasoningThinking", nil)
+}
+
+// ReasoningDone says "思考过程"
+// in the language the app shows.
+func ReasoningDone() string { return In(i18n.Locale()).ReasoningDone() }
+
+// ReasoningDone says "思考过程"
+// in the language of msgs.
+func (msgs Messages) ReasoningDone() string {
+	return Catalog.Format(msgs.locale, "reasoningDone", nil)
+}
+
+// ElapsedSeconds says "{n} 秒"
+// in the language the app shows.
+//
+// How long the app has waited for the model or its reasoning.
+func ElapsedSeconds(n int) string { return In(i18n.Locale()).ElapsedSeconds(n) }
+
+// ElapsedSeconds says "{n} 秒"
+// in the language of msgs.
+//
+// How long the app has waited for the model or its reasoning.
+func (msgs Messages) ElapsedSeconds(n int) string {
+	return Catalog.Format(msgs.locale, "elapsedSeconds", map[string]any{"n": n})
 }
 
 // ToolGroupRead says "读取"
