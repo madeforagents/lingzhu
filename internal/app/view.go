@@ -3,14 +3,15 @@ package app
 import (
 	"lingzhu/internal/agent"
 	"lingzhu/internal/components"
+	"lingzhu/internal/provider"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
 
 // viewState is what the frames keep: the scroll position of each message
-// list, markdown state, and the settings dialog's fields. None of it
-// outlives the process.
+// list, markdown state, and the dialogs' fields. None of it outlives the
+// process.
 type viewState struct {
 	lists map[uint64]*ui.ListState
 	md    markdown.Options
@@ -28,17 +29,34 @@ type viewState struct {
 	settingsOpen bool
 	form         settingsForm
 
+	// advanced shows a custom provider's chat and model list paths.
+	advanced bool
+
+	modelPickerOpen bool
+	modelPickerConv uint64
+	modelPickerRef  provider.Ref
+
 	appearanceOpen  bool
 	preferencesOpen bool
 	language        string
 }
 
-// settingsForm is the settings dialog's values while it is open.
+// settingsForm is the provider settings dialog's values while it is open.
 type settingsForm struct {
-	baseURL string
-	model   string
-	key     string
-	keySet  bool
+	id         string
+	preset     provider.PresetID
+	name       string
+	baseURL    string
+	chatPath   string
+	modelsPath string
+	key        string
+	keySet     bool
+	models     []provider.Model
+
+	loading       bool
+	err           string
+	isNew         bool
+	confirmDelete bool
 }
 
 // newViewState returns the frame state of a fresh app.
@@ -97,6 +115,7 @@ func (a *App) View(c *ui.Context) {
 		})
 		a.searchDialog(c)
 		a.settingsDialog(c)
+		a.modelPickerDialog(c)
 		a.appearanceDialog(c)
 		a.preferencesDialog(c)
 	})

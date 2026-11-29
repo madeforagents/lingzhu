@@ -348,34 +348,298 @@ func (msgs Messages) ApiKey() string {
 	return Catalog.Format(msgs.locale, "apiKey", nil)
 }
 
-// KeySavedHint says "已保存，留空保持不变"
+// KeyOptionalHint says "可选；本地服务可以留空"
 // in the language the app shows.
-func KeySavedHint() string { return In(i18n.Locale()).KeySavedHint() }
+func KeyOptionalHint() string { return In(i18n.Locale()).KeyOptionalHint() }
 
-// KeySavedHint says "已保存，留空保持不变"
+// KeyOptionalHint says "可选；本地服务可以留空"
 // in the language of msgs.
-func (msgs Messages) KeySavedHint() string {
-	return Catalog.Format(msgs.locale, "keySavedHint", nil)
+func (msgs Messages) KeyOptionalHint() string {
+	return Catalog.Format(msgs.locale, "keyOptionalHint", nil)
 }
 
-// KeyHint says "保存在系统凭据库中；本地服务可以留空"
+// ProviderSettings says "模型与供应商"
 // in the language the app shows.
-func KeyHint() string { return In(i18n.Locale()).KeyHint() }
+func ProviderSettings() string { return In(i18n.Locale()).ProviderSettings() }
 
-// KeyHint says "保存在系统凭据库中；本地服务可以留空"
+// ProviderSettings says "模型与供应商"
 // in the language of msgs.
-func (msgs Messages) KeyHint() string {
-	return Catalog.Format(msgs.locale, "keyHint", nil)
+func (msgs Messages) ProviderSettings() string {
+	return Catalog.Format(msgs.locale, "providerSettings", nil)
 }
 
-// ClearKey says "清除密钥"
+// AddProvider says "添加供应商"
 // in the language the app shows.
-func ClearKey() string { return In(i18n.Locale()).ClearKey() }
+func AddProvider() string { return In(i18n.Locale()).AddProvider() }
 
-// ClearKey says "清除密钥"
+// AddProvider says "添加供应商"
 // in the language of msgs.
-func (msgs Messages) ClearKey() string {
-	return Catalog.Format(msgs.locale, "clearKey", nil)
+func (msgs Messages) AddProvider() string {
+	return Catalog.Format(msgs.locale, "addProvider", nil)
+}
+
+// ProviderName says "供应商名称"
+// in the language the app shows.
+func ProviderName() string { return In(i18n.Locale()).ProviderName() }
+
+// ProviderName says "供应商名称"
+// in the language of msgs.
+func (msgs Messages) ProviderName() string {
+	return Catalog.Format(msgs.locale, "providerName", nil)
+}
+
+// ChatPath says "Chat 路径"
+// in the language the app shows.
+func ChatPath() string { return In(i18n.Locale()).ChatPath() }
+
+// ChatPath says "Chat 路径"
+// in the language of msgs.
+func (msgs Messages) ChatPath() string {
+	return Catalog.Format(msgs.locale, "chatPath", nil)
+}
+
+// ModelsPath says "模型列表路径"
+// in the language the app shows.
+func ModelsPath() string { return In(i18n.Locale()).ModelsPath() }
+
+// ModelsPath says "模型列表路径"
+// in the language of msgs.
+func (msgs Messages) ModelsPath() string {
+	return Catalog.Format(msgs.locale, "modelsPath", nil)
+}
+
+// ModelsPathHint says "留空则不获取模型。"
+// in the language the app shows.
+func ModelsPathHint() string { return In(i18n.Locale()).ModelsPathHint() }
+
+// ModelsPathHint says "留空则不获取模型。"
+// in the language of msgs.
+func (msgs Messages) ModelsPathHint() string {
+	return Catalog.Format(msgs.locale, "modelsPathHint", nil)
+}
+
+// Connect says "连接"
+// in the language the app shows.
+func Connect() string { return In(i18n.Locale()).Connect() }
+
+// Connect says "连接"
+// in the language of msgs.
+func (msgs Messages) Connect() string {
+	return Catalog.Format(msgs.locale, "connect", nil)
+}
+
+// Disconnect says "断开连接"
+// in the language the app shows.
+func Disconnect() string { return In(i18n.Locale()).Disconnect() }
+
+// Disconnect says "断开连接"
+// in the language of msgs.
+func (msgs Messages) Disconnect() string {
+	return Catalog.Format(msgs.locale, "disconnect", nil)
+}
+
+// DeleteProvider says "删除供应商"
+// in the language the app shows.
+func DeleteProvider() string { return In(i18n.Locale()).DeleteProvider() }
+
+// DeleteProvider says "删除供应商"
+// in the language of msgs.
+func (msgs Messages) DeleteProvider() string {
+	return Catalog.Format(msgs.locale, "deleteProvider", nil)
+}
+
+// ConfirmDelete says "再次点击确认删除"
+// in the language the app shows.
+func ConfirmDelete() string { return In(i18n.Locale()).ConfirmDelete() }
+
+// ConfirmDelete says "再次点击确认删除"
+// in the language of msgs.
+func (msgs Messages) ConfirmDelete() string {
+	return Catalog.Format(msgs.locale, "confirmDelete", nil)
+}
+
+// DeleteProviderHint says "再次点击「确认删除」会移除这个供应商和它的密钥。"
+// in the language the app shows.
+func DeleteProviderHint() string { return In(i18n.Locale()).DeleteProviderHint() }
+
+// DeleteProviderHint says "再次点击「确认删除」会移除这个供应商和它的密钥。"
+// in the language of msgs.
+func (msgs Messages) DeleteProviderHint() string {
+	return Catalog.Format(msgs.locale, "deleteProviderHint", nil)
+}
+
+// Loading says "加载中…"
+// in the language the app shows.
+func Loading() string { return In(i18n.Locale()).Loading() }
+
+// Loading says "加载中…"
+// in the language of msgs.
+func (msgs Messages) Loading() string {
+	return Catalog.Format(msgs.locale, "loading", nil)
+}
+
+// ModelsCount says "模型（{n}）"
+// in the language the app shows.
+//
+// The models above the list of a connected provider.
+func ModelsCount(n string) string { return In(i18n.Locale()).ModelsCount(n) }
+
+// ModelsCount says "模型（{n}）"
+// in the language of msgs.
+//
+// The models above the list of a connected provider.
+func (msgs Messages) ModelsCount(n string) string {
+	return Catalog.Format(msgs.locale, "modelsCount", map[string]any{"n": n})
+}
+
+// NoModelsConnected says "暂无模型"
+// in the language the app shows.
+func NoModelsConnected() string { return In(i18n.Locale()).NoModelsConnected() }
+
+// NoModelsConnected says "暂无模型"
+// in the language of msgs.
+func (msgs Messages) NoModelsConnected() string {
+	return Catalog.Format(msgs.locale, "noModelsConnected", nil)
+}
+
+// Advanced says "高级"
+// in the language the app shows.
+func Advanced() string { return In(i18n.Locale()).Advanced() }
+
+// Advanced says "高级"
+// in the language of msgs.
+func (msgs Messages) Advanced() string {
+	return Catalog.Format(msgs.locale, "advanced", nil)
+}
+
+// NoModelsHint says "暂无可用模型"
+// in the language the app shows.
+func NoModelsHint() string { return In(i18n.Locale()).NoModelsHint() }
+
+// NoModelsHint says "暂无可用模型"
+// in the language of msgs.
+func (msgs Messages) NoModelsHint() string {
+	return Catalog.Format(msgs.locale, "noModelsHint", nil)
+}
+
+// ChooseModel says "选择模型"
+// in the language the app shows.
+func ChooseModel() string { return In(i18n.Locale()).ChooseModel() }
+
+// ChooseModel says "选择模型"
+// in the language of msgs.
+func (msgs Messages) ChooseModel() string {
+	return Catalog.Format(msgs.locale, "chooseModel", nil)
+}
+
+// ChooseModelHint says "只影响当前会话；新会话沿用当前模型。"
+// in the language the app shows.
+func ChooseModelHint() string { return In(i18n.Locale()).ChooseModelHint() }
+
+// ChooseModelHint says "只影响当前会话；新会话沿用当前模型。"
+// in the language of msgs.
+func (msgs Messages) ChooseModelHint() string {
+	return Catalog.Format(msgs.locale, "chooseModelHint", nil)
+}
+
+// ManageProviders says "管理供应商…"
+// in the language the app shows.
+func ManageProviders() string { return In(i18n.Locale()).ManageProviders() }
+
+// ManageProviders says "管理供应商…"
+// in the language of msgs.
+func (msgs Messages) ManageProviders() string {
+	return Catalog.Format(msgs.locale, "manageProviders", nil)
+}
+
+// OpenAIDescription says "适合快速处理各类 AI 任务的 GPT 模型"
+// in the language the app shows.
+func OpenAIDescription() string { return In(i18n.Locale()).OpenAIDescription() }
+
+// OpenAIDescription says "适合快速处理各类 AI 任务的 GPT 模型"
+// in the language of msgs.
+func (msgs Messages) OpenAIDescription() string {
+	return Catalog.Format(msgs.locale, "openAIDescription", nil)
+}
+
+// DeepSeekDescription says "适合推理与编程任务的 DeepSeek 模型"
+// in the language the app shows.
+func DeepSeekDescription() string { return In(i18n.Locale()).DeepSeekDescription() }
+
+// DeepSeekDescription says "适合推理与编程任务的 DeepSeek 模型"
+// in the language of msgs.
+func (msgs Messages) DeepSeekDescription() string {
+	return Catalog.Format(msgs.locale, "deepSeekDescription", nil)
+}
+
+// OpenCodeGoDescription says "适合所有人的低成本订阅"
+// in the language the app shows.
+func OpenCodeGoDescription() string { return In(i18n.Locale()).OpenCodeGoDescription() }
+
+// OpenCodeGoDescription says "适合所有人的低成本订阅"
+// in the language of msgs.
+func (msgs Messages) OpenCodeGoDescription() string {
+	return Catalog.Format(msgs.locale, "openCodeGoDescription", nil)
+}
+
+// CustomProviderDescription says "任意 OpenAI 兼容端点，例如 Ollama、vLLM 或自建网关"
+// in the language the app shows.
+func CustomProviderDescription() string { return In(i18n.Locale()).CustomProviderDescription() }
+
+// CustomProviderDescription says "任意 OpenAI 兼容端点，例如 Ollama、vLLM 或自建网关"
+// in the language of msgs.
+func (msgs Messages) CustomProviderDescription() string {
+	return Catalog.Format(msgs.locale, "customProviderDescription", nil)
+}
+
+// ErrProviderName says "供应商名称不能为空。"
+// in the language the app shows.
+func ErrProviderName() string { return In(i18n.Locale()).ErrProviderName() }
+
+// ErrProviderName says "供应商名称不能为空。"
+// in the language of msgs.
+func (msgs Messages) ErrProviderName() string {
+	return Catalog.Format(msgs.locale, "errProviderName", nil)
+}
+
+// ErrKeyRequired says "这个供应商需要 API Key。"
+// in the language the app shows.
+func ErrKeyRequired() string { return In(i18n.Locale()).ErrKeyRequired() }
+
+// ErrKeyRequired says "这个供应商需要 API Key。"
+// in the language of msgs.
+func (msgs Messages) ErrKeyRequired() string {
+	return Catalog.Format(msgs.locale, "errKeyRequired", nil)
+}
+
+// ErrNoModelList says "没有配置模型列表地址，无法获取模型。"
+// in the language the app shows.
+func ErrNoModelList() string { return In(i18n.Locale()).ErrNoModelList() }
+
+// ErrNoModelList says "没有配置模型列表地址，无法获取模型。"
+// in the language of msgs.
+func (msgs Messages) ErrNoModelList() string {
+	return Catalog.Format(msgs.locale, "errNoModelList", nil)
+}
+
+// ErrModels says "获取模型列表失败："
+// in the language the app shows.
+func ErrModels() string { return In(i18n.Locale()).ErrModels() }
+
+// ErrModels says "获取模型列表失败："
+// in the language of msgs.
+func (msgs Messages) ErrModels() string {
+	return Catalog.Format(msgs.locale, "errModels", nil)
+}
+
+// ModelUnavailable says "模型不可用"
+// in the language the app shows.
+func ModelUnavailable() string { return In(i18n.Locale()).ModelUnavailable() }
+
+// ModelUnavailable says "模型不可用"
+// in the language of msgs.
+func (msgs Messages) ModelUnavailable() string {
+	return Catalog.Format(msgs.locale, "modelUnavailable", nil)
 }
 
 // Cancel says "取消"

@@ -18,9 +18,13 @@ import (
 
 // Client is an OpenAI-compatible chat completion endpoint.
 type Client struct {
-	BaseURL string
-	Model   string
-	APIKey  string
+	BaseURL  string
+	ChatPath string
+	Model    string
+	APIKey   string
+	// Headers are sent with each request, such as a provider's session
+	// routing header.
+	Headers map[string]string
 	// HTTP is the client requests go through; nil uses http.DefaultClient.
 	HTTP *http.Client
 
@@ -109,6 +113,12 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message) (<-chan a
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
+	if req.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", "Lingzhu/0.1.0")
+	}
+	for name, value := range c.Headers {
+		req.Header.Set(name, value)
+	}
 	if c.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
@@ -181,7 +191,18 @@ func (c *Client) endpoint() string {
 	if strings.HasSuffix(base, "/chat/completions") {
 		return base
 	}
+	if c.ChatPath != "" {
+		return base + slash(c.ChatPath)
+	}
 	return base + "/chat/completions"
+}
+
+// slash puts one leading slash on path.
+func slash(path string) string {
+	if strings.HasPrefix(path, "/") {
+		return path
+	}
+	return "/" + path
 }
 
 // send sends chunk unless the request was canceled first.

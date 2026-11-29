@@ -80,6 +80,38 @@ func TestStream(t *testing.T) {
 	}
 }
 
+// A provider can use its own chat path and headers.
+func TestStreamEndpoint(t *testing.T) {
+	got := make(chan *http.Request, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.Clone(r.Context())
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "m", "key")
+	c.ChatPath = "/openai/v1/chat/completions"
+	c.Headers = map[string]string{"x-session": "ses_1", "User-Agent": "Test/1"}
+	ch, err := c.Stream(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	req := <-got
+	if req.URL.Path != "/openai/v1/chat/completions" {
+		t.Errorf("path %q", req.URL.Path)
+	}
+	if req.Header.Get("x-session") != "ses_1" || req.Header.Get("User-Agent") != "Test/1" {
+		t.Errorf("headers %v", req.Header)
+	}
+	if req.Header.Get("Authorization") != "Bearer key" {
+		t.Errorf("authorization %q", req.Header.Get("Authorization"))
+	}
+}
+
 // A failed request reports the status and what the service said.
 func TestStreamError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,5 @@
-// Package store keeps the app's conversations and model settings in a
-// local SQLite database.
+// Package store keeps the app's conversations, provider settings and
+// preferences in a local SQLite database.
 package store
 
 import (
@@ -7,13 +7,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"lingzhu/internal/agent"
-	"lingzhu/internal/settings"
+	"lingzhu/internal/provider"
 
 	_ "modernc.org/sqlite"
 )
@@ -22,6 +24,8 @@ const (
 	fileName     = "lingzhu.db"
 	chatsFile    = "conversations.json"
 	settingsFile = "settings.json"
+
+	schemaVersion = 2
 )
 
 // Store is the app's SQLite database.
@@ -35,8 +39,9 @@ type Chats struct {
 	Conversations []*agent.Conversation
 }
 
-// Open opens the database in dir, creating it and its tables, and imports
-// the JSON files earlier versions wrote when the database is empty.
+// Open opens the database in dir, creating it, migrating older schemas and
+// importing the JSON files earlier versions wrote when the database is
+// empty.
 func Open(dir string) (*Store, error) {
 	if dir == "" {
 		return nil, errors.New("store: no app data directory")
@@ -44,14 +49,26 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", filepath.Join(dir, fileName))
+	path := filepath.Join(dir, fileName)
+	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	s := &Store{db: db}
-	if err := s.init(); err != nil {
+	version, err := s.userVersion()
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	if version > 0 && version < schemaVersion {
+		if err := backup(path); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if err := s.init(version); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -62,8 +79,8 @@ func Open(dir string) (*Store, error) {
 	return s, nil
 }
 
-// init turns on the pragmas the app wants and creates the schema.
-func (s *Store) init() error {
+// init turns on the pragmas the app wants, creates or upgrades the schema.
+func (s *Store) init(version int) error {
 	if _, err := s.db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
 		return fmt.Errorf("store: busy timeout: %w", err)
 	}
@@ -79,7 +96,12 @@ func (s *Store) init() error {
 			return fmt.Errorf("store: schema: %w", err)
 		}
 	}
-	if _, err := s.db.Exec("PRAGMA user_version = 1"); err != nil {
+	if version < 2 {
+		if err := s.migrateV2(); err != nil {
+			return err
+		}
+	}
+	if _, err := s.db.Exec("PRAGMA user_version = " + strconv.Itoa(schemaVersion)); err != nil {
 		return fmt.Errorf("store: schema version: %w", err)
 	}
 	return nil
@@ -91,7 +113,11 @@ var schema = []string{
 		position INTEGER NOT NULL,
 		title TEXT NOT NULL DEFAULT '',
 		draft TEXT NOT NULL DEFAULT '',
-		updated_at INTEGER NOT NULL DEFAULT 0
+		updated_at INTEGER NOT NULL DEFAULT 0,
+		model_provider TEXT NOT NULL DEFAULT '',
+		model_id TEXT NOT NULL DEFAULT '',
+		session_id TEXT NOT NULL DEFAULT '',
+		workspace TEXT NOT NULL DEFAULT ''
 	)`,
 	`CREATE TABLE IF NOT EXISTS messages (
 		conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -101,9 +127,25 @@ var schema = []string{
 		text TEXT NOT NULL DEFAULT '',
 		done INTEGER NOT NULL DEFAULT 0,
 		err_text TEXT NOT NULL DEFAULT '',
+		parts_json TEXT NOT NULL DEFAULT '[]',
+		status TEXT NOT NULL DEFAULT '',
+		usage_json TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (conversation_id, id)
 	)`,
 	`CREATE INDEX IF NOT EXISTS messages_order ON messages(conversation_id, position)`,
+	`CREATE TABLE IF NOT EXISTS provider_configs (
+		id TEXT PRIMARY KEY,
+		preset TEXT NOT NULL,
+		name TEXT NOT NULL,
+		base_url TEXT NOT NULL,
+		chat_path TEXT NOT NULL DEFAULT '',
+		models_path TEXT NOT NULL DEFAULT '',
+		key_required INTEGER NOT NULL DEFAULT 0,
+		models_json TEXT NOT NULL DEFAULT '[]',
+		enabled INTEGER NOT NULL DEFAULT 1,
+		created_at INTEGER NOT NULL DEFAULT 0,
+		updated_at INTEGER NOT NULL DEFAULT 0
+	)`,
 	`CREATE TABLE IF NOT EXISTS settings (
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
@@ -112,6 +154,171 @@ var schema = []string{
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	)`,
+}
+
+// migrateV2 adds the columns and tables version 1 did not have, and makes
+// the old single provider a custom provider.
+func (s *Store) migrateV2() error {
+	columns := []struct {
+		table, definition string
+	}{
+		{"conversations", "model_provider TEXT NOT NULL DEFAULT ''"},
+		{"conversations", "model_id TEXT NOT NULL DEFAULT ''"},
+		{"conversations", "session_id TEXT NOT NULL DEFAULT ''"},
+		{"conversations", "workspace TEXT NOT NULL DEFAULT ''"},
+		{"messages", "parts_json TEXT NOT NULL DEFAULT '[]'"},
+		{"messages", "status TEXT NOT NULL DEFAULT ''"},
+		{"messages", "usage_json TEXT NOT NULL DEFAULT ''"},
+	}
+	for _, column := range columns {
+		if err := s.addColumn(column.table, column.definition); err != nil {
+			return err
+		}
+	}
+	if err := s.migrateLegacySettings(); err != nil {
+		return err
+	}
+	if err := s.migrateSessionIDs(); err != nil {
+		return err
+	}
+	return s.migrateMessageParts()
+}
+
+// addColumn adds a column, ignoring one a partial migration already added.
+func (s *Store) addColumn(table, definition string) error {
+	_, err := s.db.Exec("ALTER TABLE " + table + " ADD COLUMN " + definition)
+	if err != nil && strings.Contains(err.Error(), "duplicate column name") {
+		return nil
+	}
+	return err
+}
+
+// migrateLegacySettings turns version 1's single model endpoint into a
+// custom provider.
+func (s *Store) migrateLegacySettings() error {
+	var base, model string
+	rows, err := s.db.Query("SELECT key, value FROM settings")
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			rows.Close()
+			return err
+		}
+		switch key {
+		case "base_url":
+			base = value
+		case "model":
+			model = value
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if base == "" || model == "" {
+		return nil
+	}
+	cfg := legacyConfig(base, model)
+	if err := s.SaveProvider(cfg); err != nil {
+		return err
+	}
+	return nil
+}
+
+// migrateSessionIDs gives conversations from before sessions existed a
+// stable id.
+func (s *Store) migrateSessionIDs() error {
+	rows, err := s.db.Query("SELECT id FROM conversations WHERE session_id = ''")
+	if err != nil {
+		return err
+	}
+	var ids []uint64
+	for rows.Next() {
+		var id uint64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, id := range ids {
+		if _, err := s.db.Exec("UPDATE conversations SET session_id = ? WHERE id = ?", agent.NewSessionID(), id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// storedPart is the shape of a message part in parts_json.
+type storedPart struct {
+	Type string `json:"type"`
+	Text string `json:"text,omitempty"`
+}
+
+// migrateMessageParts writes the old flat text into parts_json.
+func (s *Store) migrateMessageParts() error {
+	rows, err := s.db.Query("SELECT conversation_id, id, text FROM messages WHERE parts_json = '' OR parts_json = '[]'")
+	if err != nil {
+		return err
+	}
+	type message struct {
+		conv uint64
+		id   uint64
+		text string
+	}
+	var messages []message
+	for rows.Next() {
+		var m message
+		if err := rows.Scan(&m.conv, &m.id, &m.text); err != nil {
+			rows.Close()
+			return err
+		}
+		messages = append(messages, m)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, m := range messages {
+		parts := []storedPart{}
+		if m.text != "" {
+			parts = append(parts, storedPart{Type: "text", Text: m.text})
+		}
+		data, err := json.Marshal(parts)
+		if err != nil {
+			return err
+		}
+		if _, err := s.db.Exec(
+			"UPDATE messages SET parts_json = ? WHERE conversation_id = ? AND id = ?",
+			string(data), m.conv, m.id,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// legacyConfig is the config made from version 1's base URL and model.
+func legacyConfig(base, model string) provider.Config {
+	return provider.Config{
+		ID:         "custom",
+		Preset:     provider.Custom,
+		Name:       "OpenAI Compatible",
+		BaseURL:    strings.TrimRight(strings.TrimSpace(base), "/"),
+		ChatPath:   "/chat/completions",
+		ModelsPath: "/models",
+		Models:     []provider.Model{provider.NewModel(provider.Custom, model)},
+	}
 }
 
 // Close closes the database.
@@ -123,7 +330,9 @@ func (s *Store) Close() error {
 // the chosen conversation. A reply that was streaming when the app quit
 // comes back whole, and one that never got text goes.
 func (s *Store) LoadChats() (Chats, error) {
-	rows, err := s.db.Query("SELECT id, title, draft, updated_at FROM conversations ORDER BY position")
+	rows, err := s.db.Query(`SELECT id, title, draft, updated_at,
+		model_provider, model_id, session_id, workspace
+		FROM conversations ORDER BY position`)
 	if err != nil {
 		return Chats{}, err
 	}
@@ -131,16 +340,32 @@ func (s *Store) LoadChats() (Chats, error) {
 	byID := map[uint64]*agent.Conversation{}
 	for rows.Next() {
 		var (
-			id      uint64
-			title   string
-			draft   string
-			updated int64
+			id        uint64
+			title     string
+			draft     string
+			updated   int64
+			provider  string
+			model     string
+			sessionID string
+			workspace string
 		)
-		if err := rows.Scan(&id, &title, &draft, &updated); err != nil {
+		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &sessionID, &workspace); err != nil {
 			rows.Close()
 			return Chats{}, err
 		}
-		conv := &agent.Conversation{ID: id, Title: title, Draft: draft, UpdatedAt: timeFromUnix(updated)}
+		if sessionID == "" {
+			sessionID = agent.NewSessionID()
+		}
+		conv := &agent.Conversation{
+			ID:            id,
+			Title:         title,
+			Draft:         draft,
+			UpdatedAt:     timeFromUnix(updated),
+			ModelProvider: provider,
+			ModelID:       model,
+			SessionID:     sessionID,
+			Workspace:     workspace,
+		}
 		out.Conversations = append(out.Conversations, conv)
 		byID[id] = conv
 	}
@@ -150,7 +375,8 @@ func (s *Store) LoadChats() (Chats, error) {
 	}
 	rows.Close()
 
-	messages, err := s.db.Query("SELECT conversation_id, id, role, text, done, err_text FROM messages ORDER BY conversation_id, position")
+	messages, err := s.db.Query(`SELECT conversation_id, id, role, text, done, err_text, parts_json
+		FROM messages ORDER BY conversation_id, position`)
 	if err != nil {
 		return Chats{}, err
 	}
@@ -162,8 +388,9 @@ func (s *Store) LoadChats() (Chats, error) {
 			text   string
 			done   int
 			errMsg string
+			parts  string
 		)
-		if err := messages.Scan(&convID, &id, &role, &text, &done, &errMsg); err != nil {
+		if err := messages.Scan(&convID, &id, &role, &text, &done, &errMsg, &parts); err != nil {
 			messages.Close()
 			return Chats{}, err
 		}
@@ -174,7 +401,7 @@ func (s *Store) LoadChats() (Chats, error) {
 		conv.Messages = append(conv.Messages, &agent.Message{
 			ID:   id,
 			Role: agent.Role(role),
-			Text: text,
+			Text: textOrParts(text, parts),
 			Done: done != 0,
 			Err:  errMsg,
 		})
@@ -200,6 +427,25 @@ func (s *Store) LoadChats() (Chats, error) {
 	return out, nil
 }
 
+// textOrParts returns the message text, falling back to its text parts when
+// an older row has no summary text.
+func textOrParts(text, parts string) string {
+	if text != "" {
+		return text
+	}
+	var stored []storedPart
+	if err := json.Unmarshal([]byte(parts), &stored); err != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, part := range stored {
+		if part.Type == "text" {
+			b.WriteString(part.Text)
+		}
+	}
+	return b.String()
+}
+
 // SaveChats writes the conversations and the chosen one, replacing what was
 // there.
 func (s *Store) SaveChats(state Chats) error {
@@ -215,16 +461,41 @@ func (s *Store) SaveChats(state Chats) error {
 		return err
 	}
 	for pos, conv := range state.Conversations {
+		sessionID := conv.SessionID
+		if sessionID == "" {
+			sessionID = agent.NewSessionID()
+			conv.SessionID = sessionID
+		}
 		if _, err := tx.Exec(
-			"INSERT INTO conversations (id, position, title, draft, updated_at) VALUES (?, ?, ?, ?, ?)",
+			`INSERT INTO conversations
+			(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
+			conv.ModelProvider, conv.ModelID, sessionID, conv.Workspace,
 		); err != nil {
 			return err
 		}
 		for mpos, m := range conv.Messages {
+			parts := []storedPart{}
+			if m.Text != "" {
+				parts = append(parts, storedPart{Type: "text", Text: m.Text})
+			}
+			partsJSON, err := json.Marshal(parts)
+			if err != nil {
+				return err
+			}
+			status := "done"
+			if !m.Done {
+				status = "streaming"
+			}
+			if m.Err != "" {
+				status = "error"
+			}
 			if _, err := tx.Exec(
-				"INSERT INTO messages (conversation_id, id, position, role, text, done, err_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
-				conv.ID, m.ID, mpos, int(m.Role), m.Text, m.Done, m.Err,
+				`INSERT INTO messages
+				(conversation_id, id, position, role, text, done, err_text, parts_json, status)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				conv.ID, m.ID, mpos, int(m.Role), m.Text, m.Done, m.Err, string(partsJSON), status,
 			); err != nil {
 				return err
 			}
@@ -239,46 +510,132 @@ func (s *Store) SaveChats(state Chats) error {
 	return tx.Commit()
 }
 
-// LoadSettings reads the model settings.
-func (s *Store) LoadSettings() (settings.Settings, error) {
-	rows, err := s.db.Query("SELECT key, value FROM settings")
+// LoadProviders reads the configured providers.
+func (s *Store) LoadProviders() ([]provider.Config, error) {
+	rows, err := s.db.Query(`SELECT id, preset, name, base_url, chat_path, models_path,
+		key_required, models_json FROM provider_configs ORDER BY created_at, id`)
 	if err != nil {
-		return settings.Settings{}, err
+		return nil, err
 	}
 	defer rows.Close()
-	var out settings.Settings
+	var out []provider.Config
 	for rows.Next() {
-		var key, value string
-		if err := rows.Scan(&key, &value); err != nil {
-			return settings.Settings{}, err
+		var (
+			cfg       provider.Config
+			preset    string
+			keyNeeded int
+			models    string
+		)
+		if err := rows.Scan(&cfg.ID, &preset, &cfg.Name, &cfg.BaseURL,
+			&cfg.ChatPath, &cfg.ModelsPath, &keyNeeded, &models); err != nil {
+			return nil, err
 		}
-		switch key {
-		case "base_url":
-			out.BaseURL = value
-		case "model":
-			out.Model = value
+		cfg.Preset = provider.PresetID(preset)
+		cfg.KeyRequired = keyNeeded != 0
+		if models != "" {
+			if err := json.Unmarshal([]byte(models), &cfg.Models); err != nil {
+				cfg.Models = nil
+			}
 		}
+		out = append(out, cfg)
 	}
 	return out, rows.Err()
 }
 
-// SaveSettings writes the model settings, replacing what was there.
-func (s *Store) SaveSettings(next settings.Settings) error {
-	tx, err := s.db.Begin()
+// SaveProvider adds or updates a provider.
+func (s *Store) SaveProvider(cfg provider.Config) error {
+	models, err := json.Marshal(cfg.Models)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	if _, err := tx.Exec("DELETE FROM settings"); err != nil {
+	now := time.Now().UnixNano()
+	_, err = s.db.Exec(
+		`INSERT INTO provider_configs
+		(id, preset, name, base_url, chat_path, models_path, key_required, models_json, enabled, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			preset = excluded.preset,
+			name = excluded.name,
+			base_url = excluded.base_url,
+			chat_path = excluded.chat_path,
+			models_path = excluded.models_path,
+			key_required = excluded.key_required,
+			models_json = excluded.models_json,
+			enabled = excluded.enabled,
+			updated_at = excluded.updated_at`,
+		cfg.ID, string(cfg.Preset), cfg.Name, cfg.BaseURL, cfg.ChatPath, cfg.ModelsPath,
+		boolInt(cfg.KeyRequired), string(models), now, now,
+	)
+	return err
+}
+
+// DeleteProvider removes a provider.
+func (s *Store) DeleteProvider(id string) error {
+	_, err := s.db.Exec("DELETE FROM provider_configs WHERE id = ?", id)
+	return err
+}
+
+// migrateJSON imports the files earlier versions wrote, once, when their
+// tables are empty. The files stay as a backup.
+func (s *Store) migrateJSON(dir string) error {
+	empty, err := s.empty("conversations")
+	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(
-		"INSERT INTO settings (key, value) VALUES ('base_url', ?), ('model', ?)",
-		next.BaseURL, next.Model,
-	); err != nil {
+	if empty {
+		data, err := os.ReadFile(filepath.Join(dir, chatsFile))
+		switch {
+		case err == nil:
+			var old legacyChats
+			if err := json.Unmarshal(data, &old); err != nil {
+				return fmt.Errorf("store: read %s: %w", chatsFile, err)
+			}
+			if len(old.Conversations) > 0 {
+				if err := s.SaveChats(old.chats()); err != nil {
+					return err
+				}
+			}
+		case !errors.Is(err, os.ErrNotExist):
+			return err
+		}
+	}
+	empty, err = s.empty("provider_configs")
+	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	if !empty {
+		return nil
+	}
+	if err := s.migrateLegacySettings(); err != nil {
+		return err
+	}
+	empty, err = s.empty("provider_configs")
+	if err != nil {
+		return err
+	}
+	if !empty {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Join(dir, settingsFile))
+	switch {
+	case err == nil:
+		var old legacySettings
+		if err := json.Unmarshal(data, &old); err != nil {
+			return fmt.Errorf("store: read %s: %w", settingsFile, err)
+		}
+		if old.BaseURL == "" || old.Model == "" {
+			return nil
+		}
+		cfg := legacyConfig(old.BaseURL, old.Model)
+		if err := s.SaveProvider(cfg); err != nil {
+			return err
+		}
+		return nil
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	default:
+		return err
+	}
 }
 
 // legacyChats is the shape of conversations.json before the database.
@@ -318,6 +675,7 @@ func (old legacyChats) chats() Chats {
 			Title:     c.Title,
 			Draft:     c.Draft,
 			UpdatedAt: c.UpdatedAt,
+			SessionID: agent.NewSessionID(),
 		}
 		for _, m := range c.Messages {
 			conv.Messages = append(conv.Messages, &agent.Message{
@@ -332,52 +690,6 @@ func (old legacyChats) chats() Chats {
 		out.Conversations = append(out.Conversations, conv)
 	}
 	return out
-}
-
-// migrateJSON imports the files earlier versions wrote, once, when their
-// tables are empty. The files stay as a backup.
-func (s *Store) migrateJSON(dir string) error {
-	empty, err := s.empty("conversations")
-	if err != nil {
-		return err
-	}
-	if empty {
-		data, err := os.ReadFile(filepath.Join(dir, chatsFile))
-		switch {
-		case err == nil:
-			var old legacyChats
-			if err := json.Unmarshal(data, &old); err != nil {
-				return fmt.Errorf("store: read %s: %w", chatsFile, err)
-			}
-			if len(old.Conversations) > 0 {
-				if err := s.SaveChats(old.chats()); err != nil {
-					return err
-				}
-			}
-		case !errors.Is(err, os.ErrNotExist):
-			return err
-		}
-	}
-	empty, err = s.empty("settings")
-	if err != nil {
-		return err
-	}
-	if empty {
-		data, err := os.ReadFile(filepath.Join(dir, settingsFile))
-		switch {
-		case err == nil:
-			var old legacySettings
-			if err := json.Unmarshal(data, &old); err != nil {
-				return fmt.Errorf("store: read %s: %w", settingsFile, err)
-			}
-			if err := s.SaveSettings(settings.Settings{BaseURL: old.BaseURL, Model: old.Model}); err != nil {
-				return err
-			}
-		case !errors.Is(err, os.ErrNotExist):
-			return err
-		}
-	}
-	return nil
 }
 
 // empty reports whether table has no rows.
@@ -400,6 +712,58 @@ func normalize(conv *agent.Conversation) {
 			conv.Messages = conv.Messages[:n-1]
 		}
 	}
+}
+
+// userVersion reads the schema version.
+func (s *Store) userVersion() (int, error) {
+	var version int
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return 0, err
+	}
+	return version, nil
+}
+
+// backup copies a database from before the schema migration, with its WAL
+// files, once.
+func backup(path string) error {
+	dst := path + ".v1.bak"
+	if _, err := os.Stat(dst); err == nil {
+		return nil
+	}
+	if err := copyFile(path, dst); err != nil {
+		return fmt.Errorf("store: backup: %w", err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := copyFile(path+suffix, dst+suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("store: backup: %w", err)
+		}
+	}
+	return nil
+}
+
+// copyFile copies src to dst.
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+func boolInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
 }
 
 // unixNano stores a time, zero for the zero time.

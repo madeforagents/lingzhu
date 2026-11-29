@@ -66,10 +66,15 @@ func (a *App) selectedExists() bool {
 	return false
 }
 
-// newChat adds a conversation and shows it.
+// newChat adds a conversation and shows it. It starts with the model the
+// conversation it follows used.
 func (a *App) newChat() *agent.Conversation {
 	a.nextID++
 	conv := agent.NewConversation(a.nextID)
+	if cur := a.current(); cur != nil && cur.ModelProvider != "" && cur.ModelID != "" {
+		conv.ModelProvider = cur.ModelProvider
+		conv.ModelID = cur.ModelID
+	}
 	a.chats = append(a.chats, conv)
 	a.selected = strconv.FormatUint(conv.ID, 10)
 	a.saveChats()
@@ -111,7 +116,11 @@ func (a *App) deleteChat(id uint64) {
 // send sends text in conv, and saves the conversation once the reply is
 // whole. It reports whether it sent anything.
 func (a *App) send(conv *agent.Conversation, text string) bool {
-	if !conv.Send(text, a.postFor(conv), a.modelFor()) {
+	model := a.modelFor(conv)
+	if model == nil {
+		model = agent.Demo{Reply: a.text.DemoReply()}
+	}
+	if !conv.Send(text, a.postFor(conv), model) {
 		return false
 	}
 	a.saveChats()
@@ -135,6 +144,9 @@ func (a *App) stop(conv *agent.Conversation) {
 
 // current returns the conversation the sidebar chose.
 func (a *App) current() *agent.Conversation {
+	if len(a.chats) == 0 {
+		return nil
+	}
 	for _, conv := range a.chats {
 		if strconv.FormatUint(conv.ID, 10) == a.selected {
 			return conv

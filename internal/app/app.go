@@ -1,6 +1,7 @@
-// Package app wires Lingzhu's conversations and settings to its window. It
-// holds the state the views draw and runs the actions they report; drawing
-// itself lives in internal/components and in the view files here.
+// Package app wires Lingzhu's conversations, providers and settings to its
+// window. It holds the state the views draw and runs the actions they
+// report; drawing itself lives in internal/components and in the view files
+// here.
 package app
 
 import (
@@ -9,6 +10,7 @@ import (
 	"lingzhu/internal/agent"
 	"lingzhu/internal/llm"
 	"lingzhu/internal/locales"
+	"lingzhu/internal/provider"
 	"lingzhu/internal/settings"
 	"lingzhu/internal/store"
 
@@ -22,20 +24,21 @@ type App struct {
 	// The title bar's buttons call it, and it is nil in tests.
 	Win *mygo.Window
 
-	// Application state: the conversations, the chosen one, the texts and
-	// the settings that configure the model.
+	// Application state: the conversations, the chosen one, the providers
+	// and the API keys.
 	chats       []*agent.Conversation
 	selected    string
 	nextID      uint64
 	dataDir     string
 	store       *store.Store
-	settings    settings.Settings
-	apiKey      string
-	model       agent.Model
+	providers   []provider.Config
+	keys        map[string]string
 	text        locales.Messages
+	lister      modelLister
 	loadErr     string
 	chatErr     string
 	settingsErr string
+	closed      bool
 
 	// view is what only the frames keep: scroll positions, markdown state
 	// and the dialogs' fields.
@@ -45,14 +48,18 @@ type App struct {
 // New starts with one empty conversation, in the source language until Load
 // follows the system's.
 func New() *App {
-	a := &App{view: newViewState()}
+	a := &App{
+		view:   newViewState(),
+		keys:   map[string]string{},
+		lister: newLister(),
+	}
 	a.useLanguage("")
 	a.newChat()
 	return a
 }
 
-// Load reads the settings and the API key, and configures the model. Call
-// it before the window shows; errors wait in the settings dialog.
+// Load reads the providers, the conversations and the API keys. Call it
+// before the window shows; errors wait in the settings dialog.
 func (a *App) Load() {
 	a.useLanguage(mygo.App.Locale())
 	dir, err := mygo.App.Path(mygo.PathUserData)
@@ -67,19 +74,29 @@ func (a *App) Load() {
 		}
 	}
 	if a.store != nil {
-		s, err := a.store.LoadSettings()
-		if err != nil {
-			a.loadErr = a.text.ErrLoadSettings() + err.Error()
-		}
-		a.settings = s
+		a.loadProviderState()
 	}
-	key, err := settings.LoadKey()
-	if err != nil {
-		a.loadErr = a.text.ErrLoadKey() + err.Error()
-	}
-	a.apiKey = key
 	a.loadChats()
-	a.configure()
+}
+
+// loadProviderState reads the configured providers and the API keys.
+func (a *App) loadProviderState() {
+	providers, err := a.store.LoadProviders()
+	if err != nil {
+		a.loadErr = a.text.ErrLoadSettings() + err.Error()
+		return
+	}
+	a.providers = providers
+	for _, cfg := range providers {
+		key, err := settings.LoadKey(cfg.ID)
+		if err != nil {
+			a.loadErr = a.text.ErrLoadKey() + err.Error()
+			continue
+		}
+		if key != "" {
+			a.keys[cfg.ID] = key
+		}
+	}
 }
 
 // openStore opens the SQLite database once.
@@ -95,8 +112,9 @@ func (a *App) openStore() error {
 	return nil
 }
 
-// Close closes the database.
+// Close stops late background updates and closes the database.
 func (a *App) Close() {
+	a.closed = true
 	if a.store != nil {
 		_ = a.store.Close()
 		a.store = nil
@@ -114,7 +132,6 @@ func (a *App) useLanguage(tag string) {
 // launches.
 func (a *App) setLanguage(tag string) {
 	a.useLanguage(tag)
-	a.configure()
 	if a.Win != nil {
 		mygo.App.SetLocale(tag)
 	}
@@ -129,38 +146,88 @@ func preferredLanguage(tag string) string {
 	return "en"
 }
 
-// configure makes the client the settings and the key describe, or the
-// demo when they are incomplete. The client says its errors in the
-// interface's language as it is now, so a language change makes it anew.
-func (a *App) configure() {
-	a.model = nil
-	if a.settings.BaseURL == "" || a.settings.Model == "" {
-		return
+// modelRef is the model that answers conv: its own choice, or the first
+// model the configured providers offer.
+func (a *App) modelRef(conv *agent.Conversation) provider.Ref {
+	if conv != nil && conv.ModelProvider != "" && conv.ModelID != "" {
+		return provider.Ref{Provider: conv.ModelProvider, Model: conv.ModelID}
 	}
+	return a.firstModelRef()
+}
+
+// modelFor returns what answers conv's next message, or nil for the demo.
+func (a *App) modelFor(conv *agent.Conversation) agent.Model {
+	ref := a.modelRef(conv)
+	if ref.Provider == "" || ref.Model == "" {
+		return nil
+	}
+	cfg, ok := a.providerByID(ref.Provider)
+	if !ok {
+		return nil
+	}
+	client := llm.New(cfg.BaseURL, ref.Model, a.keys[ref.Provider], a.errorText())
+	client.ChatPath = cfg.ChatPath
+	if conv != nil {
+		client.Headers = cfg.Headers(conv.SessionID)
+	}
+	return client
+}
+
+// hasModel reports whether conv has a usable model.
+func (a *App) hasModel(conv *agent.Conversation) bool {
+	return a.modelFor(conv) != nil
+}
+
+// modelLabel names what answers conv, or the local demo.
+func (a *App) modelLabel(conv *agent.Conversation) string {
+	ref := a.modelRef(conv)
+	if ref.Provider == "" || ref.Model == "" {
+		return a.text.DemoMode()
+	}
+	cfg, ok := a.providerByID(ref.Provider)
+	if !ok {
+		return a.text.ModelUnavailable()
+	}
+	for _, model := range cfg.Models {
+		if model.ID == ref.Model {
+			if model.Name != "" {
+				return model.Name
+			}
+			return model.ID
+		}
+	}
+	return ref.Model
+}
+
+// modelName is the provider-qualified label of a model.
+func (a *App) modelName(ref provider.Ref) string {
+	if cfg, ok := a.providerByID(ref.Provider); ok {
+		name := cfg.Name
+		if name == "" {
+			name = cfg.ID
+		}
+		for _, model := range cfg.Models {
+			if model.ID == ref.Model {
+				if model.Name != "" {
+					return name + " · " + model.Name
+				}
+				break
+			}
+		}
+		return name + " · " + ref.Model
+	}
+	return ref.Model
+}
+
+// errorText says the model client's errors in the interface's language.
+func (a *App) errorText() llm.ErrorText {
 	text := a.text
-	a.model = llm.New(a.settings.BaseURL, a.settings.Model, a.apiKey, llm.ErrorText{
+	return llm.ErrorText{
 		Status: text.ModelStatus,
 		Parse:  func(err error) string { return text.ModelParse(err.Error()) },
 		Server: text.ModelServer,
 		Read:   func(err error) string { return text.ModelRead(err.Error()) },
-	})
-}
-
-// modelFor returns what answers the next message: the configured model, or
-// the demo reply in the interface's language.
-func (a *App) modelFor() agent.Model {
-	if a.model != nil {
-		return a.model
 	}
-	return agent.Demo{Reply: a.text.DemoReply()}
-}
-
-// modeLabel names what answers: the model, or the local demo.
-func (a *App) modeLabel() string {
-	if a.settings.Model != "" {
-		return a.settings.Model
-	}
-	return a.text.DemoMode()
 }
 
 // postFor returns how a conversation's replies reach the view, saving them
@@ -187,4 +254,16 @@ func (a *App) post() func(func()) {
 		return nil
 	}
 	return a.Win.Update
+}
+
+// update runs f on the UI thread, or at once when there is no window.
+func (a *App) update(f func()) {
+	if a.closed {
+		return
+	}
+	if a.Win == nil {
+		f()
+		return
+	}
+	a.Win.Update(f)
 }

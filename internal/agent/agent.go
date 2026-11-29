@@ -4,6 +4,8 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"strings"
 	"time"
 )
@@ -38,8 +40,8 @@ type Model interface {
 	Stream(ctx context.Context, messages []Message) (<-chan Chunk, error)
 }
 
-// Conversation is one chat: its title, its draft, its messages, and when it
-// last changed.
+// Conversation is one chat: its title, its draft, its messages, the model
+// that answers it, and when it last changed.
 type Conversation struct {
 	ID        uint64
 	Title     string
@@ -47,12 +49,33 @@ type Conversation struct {
 	Messages  []*Message
 	UpdatedAt time.Time
 
+	// ModelProvider and ModelID choose this conversation's model. Empty
+	// means it follows the app's default model.
+	ModelProvider string
+	ModelID       string
+
+	// SessionID identifies the conversation to providers that route or
+	// cache by session, such as OpenCode Go.
+	SessionID string
+
+	// Workspace is the folder the agent works in. Empty means no tools.
+	Workspace string
+
 	cancel context.CancelFunc
 }
 
 // NewConversation makes an empty conversation with id.
 func NewConversation(id uint64) *Conversation {
-	return &Conversation{ID: id, UpdatedAt: time.Now()}
+	return &Conversation{ID: id, UpdatedAt: time.Now(), SessionID: NewSessionID()}
+}
+
+// NewSessionID makes an opaque id that is stable for the conversation.
+func NewSessionID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return ""
+	}
+	return "ses_" + hex.EncodeToString(b[:])
 }
 
 // Streaming reports whether the last reply is still coming.

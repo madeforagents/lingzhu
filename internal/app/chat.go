@@ -25,7 +25,7 @@ func (a *App) chat(c *ui.Context) {
 					FontWeight(530).
 					MaxLines(1).
 					Grow(1)
-				ui.Text(c, a.modeLabel()).
+				ui.Text(c, a.modelLabel(conv)).
 					FontSize(11).
 					TextColor(t.TextMuted)
 			})
@@ -35,7 +35,7 @@ func (a *App) chat(c *ui.Context) {
 		list.FollowAnimation = &ui.Smooth
 		if len(conv.Messages) == 0 {
 			ui.Column(c).Grow(1).Center().Children(func() {
-				a.welcome(c)
+				a.welcome(c, conv)
 			})
 		} else {
 			ui.List(c, list, len(conv.Messages), func(i int) {
@@ -51,11 +51,11 @@ func (a *App) chat(c *ui.Context) {
 }
 
 // welcome fills an empty conversation.
-func (a *App) welcome(c *ui.Context) {
+func (a *App) welcome(c *ui.Context, conv *agent.Conversation) {
 	t := c.Theme()
 	subtitle := a.text.WelcomeDemo()
-	if a.settings.Model != "" {
-		subtitle = a.text.WelcomeModel(a.settings.Model)
+	if a.hasModel(conv) {
+		subtitle = a.text.WelcomeModel(a.modelLabel(conv))
 	}
 	ui.Column(c).MaxWidth(400).Gap(8).Children(func() {
 		ui.Text(c, a.text.WelcomeTitle()).
@@ -112,14 +112,14 @@ func (a *App) composer(c *ui.Context, conv *agent.Conversation) {
 	components.Composer(c, components.ComposerProps{
 		Text:             &conv.Draft,
 		Placeholder:      a.text.ComposerPlaceholder(),
-		ModelLabel:       a.modeLabel(),
-		ModelLive:        a.model != nil,
-		ModelAccessLabel: a.text.ModelSettings(),
+		ModelLabel:       a.modelLabel(conv),
+		ModelLive:        a.hasModel(conv),
+		ModelAccessLabel: a.text.ChooseModel(),
 		Busy:             conv.Streaming(),
 		SendLabel:        a.text.Send(),
 		StopLabel:        a.text.Stop(),
 		OnSend:           func(text string) bool { return a.send(conv, text) },
 		OnStop:           func() { a.stop(conv) },
-		OnModel:          a.openSettings,
+		OnModel:          func() { a.openModelPicker(conv) },
 	})
 }

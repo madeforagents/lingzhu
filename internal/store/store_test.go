@@ -1,13 +1,14 @@
 package store
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"lingzhu/internal/agent"
-	"lingzhu/internal/settings"
+	"lingzhu/internal/provider"
 )
 
 // A conversation and its messages come back from a reopened database.
@@ -83,15 +84,38 @@ func TestChatOrder(t *testing.T) {
 	}
 }
 
-// Settings come back from a reopened database.
-func TestSettingsRoundTrip(t *testing.T) {
+// Providers come back from a reopened database.
+func TestProviderRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := settings.Settings{BaseURL: "https://api.deepseek.com/v1", Model: "deepseek-chat"}
-	if err := s.SaveSettings(want); err != nil {
+	want := provider.Config{
+		ID:          "custom-a1b2",
+		Preset:      provider.Custom,
+		Name:        "Local",
+		BaseURL:     "http://127.0.0.1:11434/v1",
+		ChatPath:    "/chat/completions",
+		ModelsPath:  "/models",
+		KeyRequired: false,
+		Models: []provider.Model{{
+			ID:            "qwen",
+			Name:          "Qwen",
+			ContextWindow: 32768,
+			MaxOutput:     4096,
+			Tools:         true,
+			Disabled:      true,
+		}},
+	}
+	if err := s.SaveProvider(want); err != nil {
+		t.Fatal(err)
+	}
+	conv := agent.NewConversation(1)
+	conv.ModelProvider = want.ID
+	conv.ModelID = "qwen"
+	conv.Workspace = `C:\work`
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
@@ -103,12 +127,26 @@ func TestSettingsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	got, err := s.LoadSettings()
+	providers, err := s.LoadProviders()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != want {
-		t.Errorf("loaded %+v, want %+v", got, want)
+	if len(providers) != 1 {
+		t.Fatalf("%d providers", len(providers))
+	}
+	got := providers[0]
+	if got.ID != want.ID || got.Preset != want.Preset || got.BaseURL != want.BaseURL ||
+		len(got.Models) != 1 || got.Models[0].ID != "qwen" || !got.Models[0].Disabled {
+		t.Errorf("provider %+v", got)
+	}
+	chats, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := chats.Conversations[0]
+	if back.ModelProvider != want.ID || back.ModelID != "qwen" ||
+		back.Workspace != `C:\work` || back.SessionID == "" {
+		t.Errorf("conversation %+v", back)
 	}
 }
 
@@ -178,15 +216,89 @@ func TestMigratesJSON(t *testing.T) {
 	if len(got.Conversations[0].Messages) != 1 || got.Conversations[0].Messages[0].Text != "旧问题" {
 		t.Errorf("messages %+v", got.Conversations[0].Messages)
 	}
-	configGot, err := s.LoadSettings()
+	providers, err := s.LoadProviders()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if configGot.BaseURL != "https://old.example.com/v1" || configGot.Model != "old-model" {
-		t.Errorf("settings %+v", configGot)
+	if len(providers) != 1 || providers[0].BaseURL != "https://old.example.com/v1" {
+		t.Fatalf("providers %+v", providers)
 	}
 	if _, err := os.Stat(filepath.Join(dir, fileName)); err != nil {
 		t.Errorf("database file: %v", err)
+	}
+}
+
+// A version 1 database gains provider settings, sessions and message parts.
+func TestMigratesV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, fileName)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statements := []string{
+		`CREATE TABLE conversations (
+			id INTEGER PRIMARY KEY, position INTEGER NOT NULL,
+			title TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '',
+			updated_at INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE TABLE messages (
+			conversation_id INTEGER NOT NULL, id INTEGER NOT NULL,
+			position INTEGER NOT NULL, role INTEGER NOT NULL,
+			text TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0,
+			err_text TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (conversation_id, id))`,
+		`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+		`CREATE TABLE app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+		`INSERT INTO conversations (id, position, title, updated_at) VALUES (1, 0, 'Old', 100)`,
+		`INSERT INTO messages (conversation_id, id, position, role, text, done) VALUES (1, 1, 0, 0, 'hello', 1)`,
+		`INSERT INTO messages (conversation_id, id, position, role, text, done) VALUES (1, 2, 1, 1, 'hi', 1)`,
+		`INSERT INTO settings (key, value) VALUES ('base_url', 'https://old.example.com/v1')`,
+		`INSERT INTO settings (key, value) VALUES ('model', 'old-model')`,
+		`INSERT INTO app_state (key, value) VALUES ('selected', '1')`,
+		`PRAGMA user_version = 1`,
+	}
+	for _, statement := range statements {
+		if _, err := db.Exec(statement); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var version int
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != schemaVersion {
+		t.Errorf("version %d", version)
+	}
+	providers, err := s.LoadProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(providers) != 1 || providers[0].ID != "custom" ||
+		providers[0].BaseURL != "https://old.example.com/v1" {
+		t.Errorf("providers %+v", providers)
+	}
+	chats, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chats.Conversations) != 1 || chats.Conversations[0].SessionID == "" {
+		t.Errorf("chats %+v", chats)
+	}
+	if got := chats.Conversations[0].Messages[1].Text; got != "hi" {
+		t.Errorf("message %q", got)
+	}
+	if _, err := os.Stat(path + ".v1.bak"); err != nil {
+		t.Errorf("backup: %v", err)
 	}
 }
 
