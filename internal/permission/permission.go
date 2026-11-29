@@ -47,20 +47,16 @@ type Request struct {
 	Save      []string
 }
 
-// Defaults are the rules the app starts with: reading and editing the
-// workspace is allowed, shell commands and paths outside it ask, and .env
-// files ask unless they are examples.
+// Defaults are the rules the app starts with, as opencode's: every action is
+// allowed, except writing outside the workspace, which asks.
 func Defaults() []Rule {
 	return []Rule{
 		{Action: "read", Resource: "*", Effect: Allow},
 		{Action: "glob", Resource: "*", Effect: Allow},
 		{Action: "grep", Resource: "*", Effect: Allow},
 		{Action: "edit", Resource: "*", Effect: Allow},
-		{Action: "shell", Resource: "*", Effect: Ask},
+		{Action: "shell", Resource: "*", Effect: Allow},
 		{Action: "external_directory", Resource: "*", Effect: Ask},
-		{Action: "read", Resource: "*.env", Effect: Ask},
-		{Action: "read", Resource: "*.env.*", Effect: Ask},
-		{Action: "read", Resource: "*.env.example", Effect: Allow},
 	}
 }
 
@@ -140,15 +136,15 @@ func match(pattern, value string) bool {
 	p, v := 0, 0
 	star, mark := -1, 0
 	for v < len(value) {
-		if p < len(pattern) && (pattern[p] == '?' || pattern[p] == value[v]) {
-			p++
-			v++
-			continue
-		}
 		if p < len(pattern) && pattern[p] == '*' {
 			star = p
 			mark = v
 			p++
+			continue
+		}
+		if p < len(pattern) && (pattern[p] == '?' || pattern[p] == value[v]) {
+			p++
+			v++
 			continue
 		}
 		if star >= 0 {

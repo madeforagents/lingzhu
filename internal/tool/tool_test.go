@@ -123,14 +123,30 @@ func TestShell(t *testing.T) {
 	}
 }
 
-func TestExternalPathsAsk(t *testing.T) {
+// Reading is allowed anywhere; writing outside the workspace asks, and
+// .env files are read like any other file.
+func TestExternalPaths(t *testing.T) {
 	env := testEnv(t)
 	requests, err := Read{}.Requests(json.RawMessage(`{"path":"../outside.txt"}`), env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(requests) != 2 || requests[0].Action != "external_directory" {
-		t.Fatalf("requests %+v", requests)
+	if len(requests) != 1 || requests[0].Action != "read" {
+		t.Fatalf("read requests %+v", requests)
+	}
+	requests, err = Write{}.Requests(json.RawMessage(`{"path":"../outside.txt","content":"x"}`), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 2 || requests[0].Action != "external_directory" || requests[1].Action != "edit" {
+		t.Fatalf("write requests %+v", requests)
+	}
+	requests, err = Glob{}.Requests(json.RawMessage(`{"pattern":"**/*.go","path":"../outside"}`), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 1 || requests[0].Action != "glob" {
+		t.Fatalf("glob requests %+v", requests)
 	}
 	requests, err = Read{}.Requests(json.RawMessage(`{"path":"pkg/.env"}`), env)
 	if err != nil {

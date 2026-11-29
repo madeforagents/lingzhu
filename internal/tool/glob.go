@@ -44,16 +44,15 @@ func (t Glob) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if strings.TrimSpace(in.Pattern) == "" {
 		return nil, fmt.Errorf("pattern must not be empty")
 	}
-	info, err := env.resolve(in.Path)
-	if err != nil {
+	if _, err := env.resolve(in.Path); err != nil {
 		return nil, err
 	}
-	requests := externalRequest(info)
-	return append(requests, permission.Request{
+	// Finding files is a read, allowed anywhere without an extra request.
+	return []permission.Request{{
 		Action:    "glob",
 		Resources: []string{in.Pattern},
 		Save:      []string{in.Pattern},
-	}), nil
+	}}, nil
 }
 
 func (t Glob) Run(_ context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {

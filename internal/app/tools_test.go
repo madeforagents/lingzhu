@@ -106,7 +106,7 @@ func TestToolDiff(t *testing.T) {
 	}
 }
 
-// A remembered shell approval settles the next identical command.
+// A remembered approval settles the next identical request.
 func TestAuthorizeToolAlways(t *testing.T) {
 	a := New()
 	asks := 0
@@ -115,14 +115,14 @@ func TestAuthorizeToolAlways(t *testing.T) {
 		return permission.AllowAlways
 	}
 	req := permission.Request{
-		Action:    "shell",
-		Resources: []string{"echo hi"},
-		Save:      []string{"echo hi"},
+		Action:    "external_directory",
+		Resources: []string{"/away/file"},
+		Save:      []string{"/away/file"},
 	}
 	if err := a.authorizeTool(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
-	if len(a.savedRules) != 1 || a.savedRules[0].Resource != "echo hi" {
+	if len(a.savedRules) != 1 || a.savedRules[0].Resource != "/away/file" {
 		t.Errorf("saved rules %+v", a.savedRules)
 	}
 	if err := a.authorizeTool(context.Background(), req); err != nil {
@@ -130,6 +130,23 @@ func TestAuthorizeToolAlways(t *testing.T) {
 	}
 	if asks != 1 {
 		t.Errorf("asked %d times, want 1", asks)
+	}
+}
+
+// Running a command needs no approval by default, as in opencode.
+func TestAuthorizeToolAllowsShell(t *testing.T) {
+	a := New()
+	a.permissionAnswer = func(permission.Request) permission.Decision {
+		t.Error("asked to approve a shell command")
+		return permission.DenyOnce
+	}
+	req := permission.Request{
+		Action:    "shell",
+		Resources: []string{"go test ./..."},
+		Save:      []string{"go test ./..."},
+	}
+	if err := a.authorizeTool(context.Background(), req); err != nil {
+		t.Fatal(err)
 	}
 }
 

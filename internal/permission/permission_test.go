@@ -2,21 +2,21 @@ package permission
 
 import "testing"
 
-// Workspace reads and edits are allowed; shell commands and .env files ask.
+// Everything is allowed by default except writing outside the workspace,
+// as opencode allows every action and only external access is configurable.
 func TestDefaults(t *testing.T) {
 	tests := []struct {
 		action, resource string
 		want             Effect
 	}{
 		{"read", "main.go", Allow},
+		{"read", "C:/Users/me/.ssh/id_rsa", Allow},
+		{"read", "config/.env", Allow},
+		{"glob", "**/*.go", Allow},
 		{"grep", "func main", Allow},
 		{"edit", "main.go", Allow},
-		{"shell", "go test ./...", Ask},
-		{"read", ".env", Ask},
-		{"read", "config/.env", Ask},
-		{"read", "config/.env.local", Ask},
-		{"read", "config/.env.example", Allow},
-		{"external_directory", "/tmp/file", Ask},
+		{"shell", "go test ./...", Allow},
+		{"external_directory", "C:/elsewhere/file", Ask},
 	}
 	for _, test := range tests {
 		if got := Check(Defaults(), nil, Request{Action: test.action, Resources: []string{test.resource}}); got != test.want {
@@ -25,28 +25,31 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
-// The last matching rule wins, and a saved approval settles only an ask.
+// A saved approval settles only an ask, and an explicit deny wins over it.
 func TestSavedApproval(t *testing.T) {
-	saved := []Rule{{Action: "shell", Resource: "go test*", Effect: Allow}}
-	req := Request{Action: "shell", Resources: []string{"go test ./..."}}
+	saved := []Rule{{Action: "external_directory", Resource: "/away/*", Effect: Allow}}
+	req := Request{Action: "external_directory", Resources: []string{"/away/file"}}
 	if got := Check(Defaults(), saved, req); got != Allow {
 		t.Errorf("saved approval = %s", got)
 	}
-	if got := Check(Defaults(), saved, Request{Action: "shell", Resources: []string{"rm -rf build"}}); got != Ask {
-		t.Errorf("other command = %s", got)
+	other := Request{Action: "external_directory", Resources: []string{"/elsewhere/file"}}
+	if got := Check(Defaults(), saved, other); got != Ask {
+		t.Errorf("unapproved path = %s", got)
 	}
-	denied := []Rule{{Action: "shell", Resource: "rm*", Effect: Deny}}
-	if got := Check(Defaults(), denied, req); got != Ask {
-		t.Errorf("saved rules changed an ask: %s", got)
-	}
-	if got := Check(append(Defaults(), denied...), saved, Request{Action: "shell", Resources: []string{"rm x"}}); got != Deny {
-		t.Errorf("explicit deny after a saved allow = %s", got)
+	denied := []Rule{{Action: "external_directory", Resource: "/away/*", Effect: Deny}}
+	if got := Check(append(Defaults(), denied...), saved, req); got != Deny {
+		t.Errorf("deny after a saved allow = %s", got)
 	}
 }
 
 func TestWildcards(t *testing.T) {
-	if !match("*.env", "config/.env") || match("*.go", "main.ts") {
+	if !match("*.md", "docs/readme.md") || match("*.go", "main.ts") {
 		t.Error("wildcard match is wrong")
+	}
+	// A rule's star matches a value that starts with one, as a glob
+	// pattern does.
+	if !match("*", "**/*.go") {
+		t.Error("star did not match a value starting with a star")
 	}
 	if !match("ses_?", "ses_a") || match("ses_?", "ses_ab") {
 		t.Error("single-character wildcard is wrong")
@@ -58,13 +61,13 @@ func TestSavedRules(t *testing.T) {
 	if len(rules) != 1 || rules[0].Action != "shell" || rules[0].Resource != "echo hi" || rules[0].Effect != Allow {
 		t.Errorf("rules %+v", rules)
 	}
-	file := Request{Action: "read", Resources: []string{"pkg/.env"}, Save: []string{"C:/a/pkg/.env"}}
+	file := Request{Action: "external_directory", Resources: []string{"/away/a"}, Save: []string{"/away/a"}}
 	rules = Saved(file)
 	if got := Check(Defaults(), rules, file); got != Allow {
-		t.Errorf("saved file approval = %s", got)
+		t.Errorf("saved path approval = %s", got)
 	}
-	other := Request{Action: "read", Resources: []string{"pkg/.env"}, Save: []string{"C:/b/pkg/.env"}}
+	other := Request{Action: "external_directory", Resources: []string{"/away/b"}, Save: []string{"/away/b"}}
 	if got := Check(Defaults(), rules, other); got != Ask {
-		t.Errorf("approval leaked to another workspace: %s", got)
+		t.Errorf("approval leaked to another path: %s", got)
 	}
 }

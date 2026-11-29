@@ -46,12 +46,13 @@ func (t Read) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if err != nil {
 		return nil, err
 	}
-	requests := externalRequest(info)
-	return append(requests, permission.Request{
+	// Reading is allowed anywhere, so a path outside the workspace needs
+	// no extra request.
+	return []permission.Request{{
 		Action:    "read",
 		Resources: []string{permission.CleanResource(info.display)},
 		Save:      []string{permission.CleanResource(info.abs)},
-	}), nil
+	}}, nil
 }
 
 func (t Read) Run(_ context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {

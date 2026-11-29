@@ -174,7 +174,8 @@ func within(parent, child string) bool {
 	return equal || inside
 }
 
-// externalRequest asks for a path outside the workspace.
+// externalRequest asks for a path outside the workspace, which a write
+// needs.
 func externalRequest(info toolPath) []permission.Request {
 	if !info.outside {
 		return nil
