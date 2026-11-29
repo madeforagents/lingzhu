@@ -171,11 +171,12 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
 	t := c.Theme()
 	shownText := false
-	for i := range m.Parts {
+	for i := 0; i < len(m.Parts); {
 		part := &m.Parts[i]
 		switch part.Type {
 		case "text":
 			if part.Text == "" {
+				i++
 				continue
 			}
 			shownText = true
@@ -184,8 +185,34 @@ func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 			} else {
 				markdown.View(c, part.Text, &a.view.md)
 			}
+			i++
 		case "tool":
-			a.toolRow(c, conv, m, part, i)
+			// A run of calls between text reads as one activity, as
+			// opencode's timeline does. Empty text parts do not split it,
+			// since they draw nothing.
+			indices := make([]int, 0, 4)
+			j := i
+			for j < len(m.Parts) {
+				next := &m.Parts[j]
+				if next.Type == "tool" {
+					indices = append(indices, j)
+					j++
+					continue
+				}
+				if next.Type == "text" && next.Text == "" {
+					j++
+					continue
+				}
+				break
+			}
+			if len(indices) > 1 {
+				a.toolGroup(c, conv, m, indices)
+			} else if len(indices) == 1 {
+				a.toolRow(c, conv, m, &m.Parts[indices[0]], indices[0])
+			}
+			i = j
+		default:
+			i++
 		}
 	}
 	if !shownText && !m.Done && len(m.Parts) == 0 {
@@ -229,6 +256,183 @@ func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message,
 		row.Children(func() { a.toolRowText(c, part, label, summary, true, *open) })
 		disclosure.Panel(func() { a.toolDetails(c, part, summary) }).FillWidth()
 	})
+}
+
+// toolGroup draws a run of tool calls as one line of activity, opening to
+// the calls themselves. It keeps a turn that reads, searches and runs a few
+// commands short.
+func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, m *agent.Message, indices []int) {
+	t := c.Theme()
+	key := fmt.Sprintf("%d:%d:g%d", conv.ID, m.ID, indices[0])
+	label := a.toolGroupLabel(m.Parts, indices)
+	open := a.view.openPart(key)
+
+	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
+		disclosure := ui.CollapsibleBase(c, open)
+		row := disclosure.Trigger.
+			FillWidth().
+			MinHeight(28).
+			Padding(0, 6).
+			Radius(6).
+			AlignItems(ui.Center).
+			Gap(8).
+			Cursor(ui.CursorPointer)
+		if row.Hovered() {
+			row.Background(t.SurfaceHover)
+		}
+		row.Label(label)
+		row.Children(func() {
+			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.Text).MaxLines(1).Grow(1)
+			a.toolGroupStatus(c, m.Parts, indices)
+			toolArrow(c, *open)
+		})
+		disclosure.Panel(func() { a.toolGroupDetails(c, conv, m, indices) }).FillWidth()
+	})
+}
+
+// toolGroupDetails lists a group's calls, each a row of its own.
+func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, m *agent.Message, indices []int) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
+		ui.Column(c).FillWidth().
+			Margin(0, 0, 0, 6).
+			Padding(0, 0, 0, 10).
+			BorderWidth(0, 0, 0, 1).
+			BorderColor(t.Border).
+			Gap(2).
+			Children(func() {
+				for _, index := range indices {
+					a.toolRow(c, conv, m, &m.Parts[index], index)
+				}
+			})
+	})
+}
+
+// toolGroupStatus says whether a group is still working, failed, or was
+// stopped or denied.
+func (a *App) toolGroupStatus(c *ui.Context, parts []agent.Part, indices []int) {
+	t := c.Theme()
+	running, failed, canceled, denied := false, false, false, false
+	for _, index := range indices {
+		part := &parts[index]
+		switch part.Status {
+		case agent.PartRunning, agent.PartStreaming:
+			running = true
+		case agent.PartError:
+			switch part.Error {
+			case context.Canceled.Error():
+				canceled = true
+			case permission.ErrDenied.Error():
+				denied = true
+			default:
+				failed = true
+			}
+		}
+	}
+	if running {
+		ui.Text(c, a.text.ToolRunning()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		return
+	}
+	if failed {
+		ui.Text(c, a.text.ToolFailed()).FontSize(11).TextColor(t.Danger).Shrink(0)
+		return
+	}
+	if canceled {
+		ui.Text(c, a.text.ToolCanceled()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		return
+	}
+	if denied {
+		ui.Text(c, a.text.ToolDenied()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+	}
+}
+
+// toolGroupLabel names a group by what it did: "Ran 2 commands · Read 3
+// files". Changes and commands name it before reads.
+func (a *App) toolGroupLabel(parts []agent.Part, indices []int) string {
+	edits, reads, searches, shells, others := toolGroupCounts(parts, indices)
+	var phrases []string
+	if edits > 0 {
+		phrases = append(phrases, a.text.ToolGroupEdit()+" "+a.groupFiles(edits))
+	}
+	if shells > 0 {
+		phrases = append(phrases, a.text.ToolGroupShell()+" "+a.groupCommands(shells))
+	}
+	if others > 0 {
+		phrases = append(phrases, a.text.ToolGroupUse()+" "+a.groupTools(others))
+	}
+	if reads > 0 {
+		phrases = append(phrases, a.text.ToolGroupRead()+" "+a.groupFiles(reads))
+	}
+	if searches > 0 {
+		phrases = append(phrases, a.text.ToolGroupSearch()+" "+a.groupTimes(searches))
+	}
+	if len(phrases) == 0 {
+		return a.text.ToolOther()
+	}
+	return strings.Join(phrases, " · ")
+}
+
+// toolGroupCounts counts a group's calls, counting a file read or changed
+// more than once only once.
+func toolGroupCounts(parts []agent.Part, indices []int) (edits, reads, searches, shells, others int) {
+	edited := map[string]bool{}
+	read := map[string]bool{}
+	for _, index := range indices {
+		part := &parts[index]
+		switch part.Tool {
+		case "read":
+			if path := toolInputValue(part.Input, "path"); path != "" {
+				read[filepath.Clean(path)] = true
+			} else {
+				reads++
+			}
+		case "edit", "write":
+			if path := toolInputValue(part.Input, "path"); path != "" {
+				edited[filepath.Clean(path)] = true
+			} else {
+				edits++
+			}
+		case "glob", "grep":
+			searches++
+		case "shell":
+			shells++
+		default:
+			others++
+		}
+	}
+	edits += len(edited)
+	reads += len(read)
+	return edits, reads, searches, shells, others
+}
+
+// groupFiles, groupCommands, groupTimes and groupTools pick the singular or
+// plural noun of a group label.
+func (a *App) groupFiles(n int) string {
+	if n == 1 {
+		return a.text.ToolGroupFilesOne(n)
+	}
+	return a.text.ToolGroupFilesOther(n)
+}
+
+func (a *App) groupCommands(n int) string {
+	if n == 1 {
+		return a.text.ToolGroupCommandsOne(n)
+	}
+	return a.text.ToolGroupCommandsOther(n)
+}
+
+func (a *App) groupTimes(n int) string {
+	if n == 1 {
+		return a.text.ToolGroupTimesOne(n)
+	}
+	return a.text.ToolGroupTimesOther(n)
+}
+
+func (a *App) groupTools(n int) string {
+	if n == 1 {
+		return a.text.ToolGroupToolsOne(n)
+	}
+	return a.text.ToolGroupToolsOther(n)
 }
 
 // toolRowText is the line a tool call shows: its name, what it touched, how

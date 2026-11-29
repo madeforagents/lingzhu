@@ -80,6 +80,67 @@
     }
   },
   "toolTimeout": "timed out",
+  "toolGroupRead": "Read",
+  "toolGroupSearch": "Searched",
+  "toolGroupEdit": "Edited",
+  "toolGroupShell": "Ran",
+  "toolGroupUse": "Used",
+  "toolGroupFilesOne": "{n} file",
+  "@toolGroupFilesOne": {
+    "description": "The number of files in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupFilesOther": "{n} files",
+  "@toolGroupFilesOther": {
+    "description": "The number of files in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "3" }
+    }
+  },
+  "toolGroupCommandsOne": "{n} command",
+  "@toolGroupCommandsOne": {
+    "description": "The number of commands in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupCommandsOther": "{n} commands",
+  "@toolGroupCommandsOther": {
+    "description": "The number of commands in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupTimesOne": "{n} time",
+  "@toolGroupTimesOne": {
+    "description": "The number of searches in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupTimesOther": "{n} times",
+  "@toolGroupTimesOther": {
+    "description": "The number of searches in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupToolsOne": "{n} tool",
+  "@toolGroupToolsOne": {
+    "description": "The number of other tools in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupToolsOther": "{n} tools",
+  "@toolGroupToolsOther": {
+    "description": "The number of other tools in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
   "toolLimit": "The tool call limit was reached, so the reply stopped.",
   "permissionTitle": "Approval needed",
   "permissionRead": "Read a file",

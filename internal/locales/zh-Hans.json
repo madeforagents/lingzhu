@@ -101,6 +101,67 @@
     }
   },
   "toolTimeout": "已超时",
+  "toolGroupRead": "读取",
+  "toolGroupSearch": "搜索",
+  "toolGroupEdit": "编辑",
+  "toolGroupShell": "运行",
+  "toolGroupUse": "使用",
+  "toolGroupFilesOne": "{n} 个文件",
+  "@toolGroupFilesOne": {
+    "description": "The number of files in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "3" }
+    }
+  },
+  "toolGroupFilesOther": "{n} 个文件",
+  "@toolGroupFilesOther": {
+    "description": "The number of files in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "3" }
+    }
+  },
+  "toolGroupCommandsOne": "{n} 个命令",
+  "@toolGroupCommandsOne": {
+    "description": "The number of commands in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupCommandsOther": "{n} 个命令",
+  "@toolGroupCommandsOther": {
+    "description": "The number of commands in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupTimesOne": "{n} 次",
+  "@toolGroupTimesOne": {
+    "description": "The number of searches in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupTimesOther": "{n} 次",
+  "@toolGroupTimesOther": {
+    "description": "The number of searches in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupToolsOne": "{n} 个工具",
+  "@toolGroupToolsOne": {
+    "description": "The number of other tools in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupToolsOther": "{n} 个工具",
+  "@toolGroupToolsOther": {
+    "description": "The number of other tools in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
   "toolLimit": "工具调用次数已达上限，回复已停止。",
   "permissionTitle": "需要确认",
   "permissionRead": "读取文件",

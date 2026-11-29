@@ -726,6 +726,168 @@ func (msgs Messages) ToolTimeout() string {
 	return Catalog.Format(msgs.locale, "toolTimeout", nil)
 }
 
+// ToolGroupRead says "读取"
+// in the language the app shows.
+func ToolGroupRead() string { return In(i18n.Locale()).ToolGroupRead() }
+
+// ToolGroupRead says "读取"
+// in the language of msgs.
+func (msgs Messages) ToolGroupRead() string {
+	return Catalog.Format(msgs.locale, "toolGroupRead", nil)
+}
+
+// ToolGroupSearch says "搜索"
+// in the language the app shows.
+func ToolGroupSearch() string { return In(i18n.Locale()).ToolGroupSearch() }
+
+// ToolGroupSearch says "搜索"
+// in the language of msgs.
+func (msgs Messages) ToolGroupSearch() string {
+	return Catalog.Format(msgs.locale, "toolGroupSearch", nil)
+}
+
+// ToolGroupEdit says "编辑"
+// in the language the app shows.
+func ToolGroupEdit() string { return In(i18n.Locale()).ToolGroupEdit() }
+
+// ToolGroupEdit says "编辑"
+// in the language of msgs.
+func (msgs Messages) ToolGroupEdit() string {
+	return Catalog.Format(msgs.locale, "toolGroupEdit", nil)
+}
+
+// ToolGroupShell says "运行"
+// in the language the app shows.
+func ToolGroupShell() string { return In(i18n.Locale()).ToolGroupShell() }
+
+// ToolGroupShell says "运行"
+// in the language of msgs.
+func (msgs Messages) ToolGroupShell() string {
+	return Catalog.Format(msgs.locale, "toolGroupShell", nil)
+}
+
+// ToolGroupUse says "使用"
+// in the language the app shows.
+func ToolGroupUse() string { return In(i18n.Locale()).ToolGroupUse() }
+
+// ToolGroupUse says "使用"
+// in the language of msgs.
+func (msgs Messages) ToolGroupUse() string {
+	return Catalog.Format(msgs.locale, "toolGroupUse", nil)
+}
+
+// ToolGroupFilesOne says "{n} 个文件"
+// in the language the app shows.
+//
+// The number of files in a tool group label.
+func ToolGroupFilesOne(n int) string { return In(i18n.Locale()).ToolGroupFilesOne(n) }
+
+// ToolGroupFilesOne says "{n} 个文件"
+// in the language of msgs.
+//
+// The number of files in a tool group label.
+func (msgs Messages) ToolGroupFilesOne(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupFilesOne", map[string]any{"n": n})
+}
+
+// ToolGroupFilesOther says "{n} 个文件"
+// in the language the app shows.
+//
+// The number of files in a tool group label.
+func ToolGroupFilesOther(n int) string { return In(i18n.Locale()).ToolGroupFilesOther(n) }
+
+// ToolGroupFilesOther says "{n} 个文件"
+// in the language of msgs.
+//
+// The number of files in a tool group label.
+func (msgs Messages) ToolGroupFilesOther(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupFilesOther", map[string]any{"n": n})
+}
+
+// ToolGroupCommandsOne says "{n} 个命令"
+// in the language the app shows.
+//
+// The number of commands in a tool group label.
+func ToolGroupCommandsOne(n int) string { return In(i18n.Locale()).ToolGroupCommandsOne(n) }
+
+// ToolGroupCommandsOne says "{n} 个命令"
+// in the language of msgs.
+//
+// The number of commands in a tool group label.
+func (msgs Messages) ToolGroupCommandsOne(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupCommandsOne", map[string]any{"n": n})
+}
+
+// ToolGroupCommandsOther says "{n} 个命令"
+// in the language the app shows.
+//
+// The number of commands in a tool group label.
+func ToolGroupCommandsOther(n int) string { return In(i18n.Locale()).ToolGroupCommandsOther(n) }
+
+// ToolGroupCommandsOther says "{n} 个命令"
+// in the language of msgs.
+//
+// The number of commands in a tool group label.
+func (msgs Messages) ToolGroupCommandsOther(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupCommandsOther", map[string]any{"n": n})
+}
+
+// ToolGroupTimesOne says "{n} 次"
+// in the language the app shows.
+//
+// The number of searches in a tool group label.
+func ToolGroupTimesOne(n int) string { return In(i18n.Locale()).ToolGroupTimesOne(n) }
+
+// ToolGroupTimesOne says "{n} 次"
+// in the language of msgs.
+//
+// The number of searches in a tool group label.
+func (msgs Messages) ToolGroupTimesOne(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupTimesOne", map[string]any{"n": n})
+}
+
+// ToolGroupTimesOther says "{n} 次"
+// in the language the app shows.
+//
+// The number of searches in a tool group label.
+func ToolGroupTimesOther(n int) string { return In(i18n.Locale()).ToolGroupTimesOther(n) }
+
+// ToolGroupTimesOther says "{n} 次"
+// in the language of msgs.
+//
+// The number of searches in a tool group label.
+func (msgs Messages) ToolGroupTimesOther(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupTimesOther", map[string]any{"n": n})
+}
+
+// ToolGroupToolsOne says "{n} 个工具"
+// in the language the app shows.
+//
+// The number of other tools in a tool group label.
+func ToolGroupToolsOne(n int) string { return In(i18n.Locale()).ToolGroupToolsOne(n) }
+
+// ToolGroupToolsOne says "{n} 个工具"
+// in the language of msgs.
+//
+// The number of other tools in a tool group label.
+func (msgs Messages) ToolGroupToolsOne(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupToolsOne", map[string]any{"n": n})
+}
+
+// ToolGroupToolsOther says "{n} 个工具"
+// in the language the app shows.
+//
+// The number of other tools in a tool group label.
+func ToolGroupToolsOther(n int) string { return In(i18n.Locale()).ToolGroupToolsOther(n) }
+
+// ToolGroupToolsOther says "{n} 个工具"
+// in the language of msgs.
+//
+// The number of other tools in a tool group label.
+func (msgs Messages) ToolGroupToolsOther(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupToolsOther", map[string]any{"n": n})
+}
+
 // ToolLimit says "工具调用次数已达上限，回复已停止。"
 // in the language the app shows.
 func ToolLimit() string { return In(i18n.Locale()).ToolLimit() }
