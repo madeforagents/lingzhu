@@ -49,7 +49,11 @@ func (a *App) saveSettings() {
 		a.view.form.keySet = true
 	}
 	next := settings.Settings{BaseURL: strings.TrimRight(base, "/"), Model: model}
-	if err := settings.Save(a.dataDir, next); err != nil {
+	if err := a.openStore(); err != nil {
+		a.settingsErr = a.text.ErrSaveSettings() + err.Error()
+		return
+	}
+	if err := a.store.SaveSettings(next); err != nil {
 		a.settingsErr = a.text.ErrSaveSettings() + err.Error()
 		return
 	}

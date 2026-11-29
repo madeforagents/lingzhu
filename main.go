@@ -14,6 +14,7 @@ func main() {
 	a := app.New()
 	mygo.App.WhenReady(func() {
 		a.Load()
+		mygo.App.OnQuit(a.Close)
 		a.Win = mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Lingzhu Agent",
 			Width:     1000,

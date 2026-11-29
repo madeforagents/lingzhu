@@ -20,11 +20,11 @@ const (
 // reply streams in; Done is true once it is whole, and Err says why a
 // request failed.
 type Message struct {
-	ID   uint64 `json:"id"`
-	Role Role   `json:"role"`
-	Text string `json:"text"`
-	Done bool   `json:"done"`
-	Err  string `json:"err,omitempty"`
+	ID   uint64
+	Role Role
+	Text string
+	Done bool
+	Err  string
 }
 
 // Chunk is a piece of a streaming reply, or the error that ended it.
@@ -41,11 +41,11 @@ type Model interface {
 // Conversation is one chat: its title, its draft, its messages, and when it
 // last changed.
 type Conversation struct {
-	ID        uint64     `json:"id"`
-	Title     string     `json:"title"`
-	Draft     string     `json:"draft,omitempty"`
-	Messages  []*Message `json:"messages"`
-	UpdatedAt time.Time  `json:"updatedAt,omitzero"`
+	ID        uint64
+	Title     string
+	Draft     string
+	Messages  []*Message
+	UpdatedAt time.Time
 
 	cancel context.CancelFunc
 }

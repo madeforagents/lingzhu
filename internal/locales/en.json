@@ -42,6 +42,7 @@
   "windowRestore": "Restore",
   "windowClose": "Close",
   "errDataDir": "Could not read the app data directory: ",
+  "errOpenStore": "Could not open the database: ",
   "errLoadSettings": "Could not read settings: ",
   "errLoadKey": "Could not read the API key: ",
   "errLoadChats": "Could not read conversations: ",

@@ -4,11 +4,19 @@ import (
 	"strconv"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/store"
 )
 
 // loadChats reads the conversations the last run kept.
 func (a *App) loadChats() {
-	state, err := agent.LoadChats(a.dataDir)
+	if a.dataDir == "" {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrLoadChats() + err.Error()
+		return
+	}
+	state, err := a.store.LoadChats()
 	if err != nil {
 		a.chatErr = a.text.ErrLoadChats() + err.Error()
 		return
@@ -35,8 +43,12 @@ func (a *App) saveChats() {
 	if a.dataDir == "" {
 		return
 	}
-	state := agent.ChatState{Selected: a.current().ID, Conversations: a.chats}
-	if err := agent.SaveChats(a.dataDir, state); err != nil {
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	state := store.Chats{Selected: a.current().ID, Conversations: a.chats}
+	if err := a.store.SaveChats(state); err != nil {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
 	}

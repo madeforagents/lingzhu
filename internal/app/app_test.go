@@ -74,6 +74,7 @@ func TestNewChat(t *testing.T) {
 func TestSettings(t *testing.T) {
 	a := New()
 	a.dataDir = t.TempDir()
+	defer a.Close()
 	tt := ui.NewTester(a.View, 1000, 700)
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
@@ -107,6 +108,7 @@ func TestSettings(t *testing.T) {
 func TestSettingsValidation(t *testing.T) {
 	a := New()
 	a.dataDir = t.TempDir()
+	defer a.Close()
 	tt := ui.NewTester(a.View, 1000, 700)
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
@@ -227,12 +229,14 @@ func TestChatsPersist(t *testing.T) {
 	dir := t.TempDir()
 	a := New()
 	a.dataDir = dir
+	defer a.Close()
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("记住这条")
 	tt.Key(0, ui.KeyEnter)
 
 	b := New()
 	b.dataDir = dir
+	defer b.Close()
 	b.loadChats()
 	if len(b.chats) != 1 {
 		t.Fatalf("%d conversations after loading", len(b.chats))

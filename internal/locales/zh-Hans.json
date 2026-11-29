@@ -63,6 +63,7 @@
   "windowRestore": "还原",
   "windowClose": "关闭",
   "errDataDir": "读取应用数据目录失败：",
+  "errOpenStore": "打开数据库失败：",
   "errLoadSettings": "读取设置失败：",
   "errLoadKey": "读取 API Key 失败：",
   "errLoadChats": "读取会话失败：",

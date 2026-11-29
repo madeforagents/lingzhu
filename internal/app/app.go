@@ -10,6 +10,7 @@ import (
 	"lingzhu/internal/llm"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/settings"
+	"lingzhu/internal/store"
 
 	"github.com/egoist/mygo"
 )
@@ -27,6 +28,7 @@ type App struct {
 	selected    string
 	nextID      uint64
 	dataDir     string
+	store       *store.Store
 	settings    settings.Settings
 	apiKey      string
 	model       agent.Model
@@ -59,11 +61,18 @@ func (a *App) Load() {
 	} else {
 		a.dataDir = dir
 	}
-	s, err := settings.Load(a.dataDir)
-	if err != nil {
-		a.loadErr = a.text.ErrLoadSettings() + err.Error()
+	if a.dataDir != "" {
+		if err := a.openStore(); err != nil {
+			a.loadErr = a.text.ErrOpenStore() + err.Error()
+		}
 	}
-	a.settings = s
+	if a.store != nil {
+		s, err := a.store.LoadSettings()
+		if err != nil {
+			a.loadErr = a.text.ErrLoadSettings() + err.Error()
+		}
+		a.settings = s
+	}
 	key, err := settings.LoadKey()
 	if err != nil {
 		a.loadErr = a.text.ErrLoadKey() + err.Error()
@@ -71,6 +80,27 @@ func (a *App) Load() {
 	a.apiKey = key
 	a.loadChats()
 	a.configure()
+}
+
+// openStore opens the SQLite database once.
+func (a *App) openStore() error {
+	if a.store != nil {
+		return nil
+	}
+	s, err := store.Open(a.dataDir)
+	if err != nil {
+		return err
+	}
+	a.store = s
+	return nil
+}
+
+// Close closes the database.
+func (a *App) Close() {
+	if a.store != nil {
+		_ = a.store.Close()
+		a.store = nil
+	}
 }
 
 // useLanguage shows the interface in tag, source for empty, and marks the

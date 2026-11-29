@@ -458,6 +458,16 @@ func (msgs Messages) ErrDataDir() string {
 	return Catalog.Format(msgs.locale, "errDataDir", nil)
 }
 
+// ErrOpenStore says "打开数据库失败："
+// in the language the app shows.
+func ErrOpenStore() string { return In(i18n.Locale()).ErrOpenStore() }
+
+// ErrOpenStore says "打开数据库失败："
+// in the language of msgs.
+func (msgs Messages) ErrOpenStore() string {
+	return Catalog.Format(msgs.locale, "errOpenStore", nil)
+}
+
 // ErrLoadSettings says "读取设置失败："
 // in the language the app shows.
 func ErrLoadSettings() string { return In(i18n.Locale()).ErrLoadSettings() }
