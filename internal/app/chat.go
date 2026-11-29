@@ -62,16 +62,22 @@ func (a *App) chat(c *ui.Context) {
 			return
 		}
 		list := a.view.listFor(conv.ID)
-		list.Key = func(i int) any { return conv.Messages[i].ID }
+		rows := chatRows(conv)
+		list.Key = func(i int) any { return rows[i].key }
 		list.FollowEnd = true
 		list.FollowAnimation = &ui.Smooth
-		if len(conv.Messages) == 0 {
+		if len(rows) == 0 {
 			ui.Column(c).Grow(1).Center().Children(func() {
 				a.welcome(c, conv)
 			})
 		} else {
-			ui.List(c, list, len(conv.Messages), func(i int) {
-				a.message(c, conv, conv.Messages[i])
+			ui.List(c, list, len(rows), func(i int) {
+				row := rows[i]
+				if row.message != nil {
+					a.message(c, conv, row.message)
+					return
+				}
+				a.messageTools(c, conv, row.tools)
 			}).
 				Grow(1).
 				Padding(18, 24).
@@ -79,6 +85,93 @@ func (a *App) chat(c *ui.Context) {
 				Justify(ui.End)
 		}
 		a.composer(c, conv)
+	})
+}
+
+// toolRef is one tool part of a conversation, with the message that holds
+// it.
+type toolRef struct {
+	message *agent.Message
+	index   int
+	part    *agent.Part
+}
+
+// chatRow is one row of the message list: a message, or a run of tool-only
+// messages folded into one activity.
+type chatRow struct {
+	key     any
+	message *agent.Message
+	tools   []toolRef
+}
+
+// chatRows projects messages into the rows the list draws. Opencode creates
+// one assistant message per model step, so a turn often holds several
+// messages with one tool call each; they read as one activity until text,
+// an error or a new turn breaks the run.
+func chatRows(conv *agent.Conversation) []chatRow {
+	messages := conv.Messages
+	rows := make([]chatRow, 0, len(messages))
+	for i := 0; i < len(messages); {
+		message := messages[i]
+		if !messageToolOnly(message) {
+			rows = append(rows, chatRow{key: message.ID, message: message})
+			i++
+			continue
+		}
+		tools := make([]toolRef, 0, 4)
+		j := i
+		for j < len(messages) && messageToolOnly(messages[j]) {
+			for k := range messages[j].Parts {
+				if messages[j].Parts[k].Type != "tool" {
+					continue
+				}
+				tools = append(tools, toolRef{
+					message: messages[j],
+					index:   k,
+					part:    &messages[j].Parts[k],
+				})
+			}
+			j++
+		}
+		// The key stays as a second call turns a single row into a group.
+		key := fmt.Sprintf("tools:%d", message.ID)
+		if len(tools) > 1 {
+			rows = append(rows, chatRow{key: key, tools: tools})
+		} else {
+			rows = append(rows, chatRow{key: key, message: message})
+		}
+		i = j
+	}
+	return rows
+}
+
+// messageToolOnly reports whether a message holds only tool calls, with no
+// text or session error, so it can fold into an activity group.
+func messageToolOnly(m *agent.Message) bool {
+	if m == nil || m.Role != agent.RoleAssistant || m.Err != "" || m.Text != "" {
+		return false
+	}
+	tools := 0
+	for _, part := range m.Parts {
+		switch part.Type {
+		case "tool":
+			tools++
+		case "text":
+			if part.Text != "" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return tools > 0
+}
+
+// messageTools draws a run of tool-only messages as one activity row in the
+// place of an assistant message.
+func (a *App) messageTools(c *ui.Context, conv *agent.Conversation, tools []toolRef) {
+	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Shrink(0).Children(func() {
+		a.toolGroup(c, conv, tools)
 	})
 }
 
@@ -190,12 +283,12 @@ func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 			// A run of calls between text reads as one activity, as
 			// opencode's timeline does. Empty text parts do not split it,
 			// since they draw nothing.
-			indices := make([]int, 0, 4)
+			refs := make([]toolRef, 0, 4)
 			j := i
 			for j < len(m.Parts) {
 				next := &m.Parts[j]
 				if next.Type == "tool" {
-					indices = append(indices, j)
+					refs = append(refs, toolRef{message: m, index: j, part: next})
 					j++
 					continue
 				}
@@ -205,10 +298,10 @@ func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 				}
 				break
 			}
-			if len(indices) > 1 {
-				a.toolGroup(c, conv, m, indices)
-			} else if len(indices) == 1 {
-				a.toolRow(c, conv, m, &m.Parts[indices[0]], indices[0])
+			if len(refs) > 1 {
+				a.toolGroup(c, conv, refs)
+			} else if len(refs) == 1 {
+				a.toolRow(c, conv, refs[0].message, refs[0].part, refs[0].index)
 			}
 			i = j
 		default:
@@ -261,10 +354,18 @@ func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message,
 // toolGroup draws a run of tool calls as one line of activity, opening to
 // the calls themselves. It keeps a turn that reads, searches and runs a few
 // commands short.
-func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, m *agent.Message, indices []int) {
+func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []toolRef) {
+	if len(tools) < 2 {
+		if len(tools) == 1 {
+			tool := tools[0]
+			a.toolRow(c, conv, tool.message, tool.part, tool.index)
+		}
+		return
+	}
 	t := c.Theme()
-	key := fmt.Sprintf("%d:%d:g%d", conv.ID, m.ID, indices[0])
-	label := a.toolGroupLabel(m.Parts, indices)
+	first := tools[0]
+	key := fmt.Sprintf("%d:g%d:%d", conv.ID, first.message.ID, first.index)
+	label := a.toolGroupLabel(tools)
 	open := a.view.openPart(key)
 
 	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
@@ -283,15 +384,15 @@ func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, m *agent.Messag
 		row.Label(label)
 		row.Children(func() {
 			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.Text).MaxLines(1).Grow(1)
-			a.toolGroupStatus(c, m.Parts, indices)
+			a.toolGroupStatus(c, tools)
 			toolArrow(c, *open)
 		})
-		disclosure.Panel(func() { a.toolGroupDetails(c, conv, m, indices) }).FillWidth()
+		disclosure.Panel(func() { a.toolGroupDetails(c, conv, tools) }).FillWidth()
 	})
 }
 
 // toolGroupDetails lists a group's calls, each a row of its own.
-func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, m *agent.Message, indices []int) {
+func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []toolRef) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().
@@ -301,8 +402,8 @@ func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, m *agent
 			BorderColor(t.Border).
 			Gap(2).
 			Children(func() {
-				for _, index := range indices {
-					a.toolRow(c, conv, m, &m.Parts[index], index)
+				for _, tool := range tools {
+					a.toolRow(c, conv, tool.message, tool.part, tool.index)
 				}
 			})
 	})
@@ -310,11 +411,11 @@ func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, m *agent
 
 // toolGroupStatus says whether a group is still working, failed, or was
 // stopped or denied.
-func (a *App) toolGroupStatus(c *ui.Context, parts []agent.Part, indices []int) {
+func (a *App) toolGroupStatus(c *ui.Context, tools []toolRef) {
 	t := c.Theme()
 	running, failed, canceled, denied := false, false, false, false
-	for _, index := range indices {
-		part := &parts[index]
+	for _, tool := range tools {
+		part := tool.part
 		switch part.Status {
 		case agent.PartRunning, agent.PartStreaming:
 			running = true
@@ -348,8 +449,8 @@ func (a *App) toolGroupStatus(c *ui.Context, parts []agent.Part, indices []int) 
 
 // toolGroupLabel names a group by what it did: "Ran 2 commands · Read 3
 // files". Changes and commands name it before reads.
-func (a *App) toolGroupLabel(parts []agent.Part, indices []int) string {
-	edits, reads, searches, shells, others := toolGroupCounts(parts, indices)
+func (a *App) toolGroupLabel(tools []toolRef) string {
+	edits, reads, searches, shells, others := toolGroupCounts(tools)
 	var phrases []string
 	if edits > 0 {
 		phrases = append(phrases, a.text.ToolGroupEdit()+" "+a.groupFiles(edits))
@@ -374,11 +475,11 @@ func (a *App) toolGroupLabel(parts []agent.Part, indices []int) string {
 
 // toolGroupCounts counts a group's calls, counting a file read or changed
 // more than once only once.
-func toolGroupCounts(parts []agent.Part, indices []int) (edits, reads, searches, shells, others int) {
+func toolGroupCounts(tools []toolRef) (edits, reads, searches, shells, others int) {
 	edited := map[string]bool{}
 	read := map[string]bool{}
-	for _, index := range indices {
-		part := &parts[index]
+	for _, tool := range tools {
+		part := tool.part
 		switch part.Tool {
 		case "read":
 			if path := toolInputValue(part.Input, "path"); path != "" {
