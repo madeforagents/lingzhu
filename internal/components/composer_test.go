@@ -1,0 +1,60 @@
+package components
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Enter sends the draft, and the field clears once the send went.
+func TestComposerSend(t *testing.T) {
+	text := ""
+	sent := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		Composer(c, ComposerProps{
+			Text:        &text,
+			Placeholder: "message",
+			ModelLabel:  "demo",
+			SendLabel:   "Send",
+			StopLabel:   "Stop",
+			OnSend: func(s string) bool {
+				sent = s
+				return true
+			},
+		})
+	}, 800, 300)
+	tt.Type("hello")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if sent != "hello" {
+		t.Fatalf("sent %q", sent)
+	}
+	if text != "" {
+		t.Fatalf("draft %q after sending", text)
+	}
+}
+
+// The busy composer reports the stop button, and does not send.
+func TestComposerStop(t *testing.T) {
+	text := "still here"
+	stopped := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		Composer(c, ComposerProps{
+			Text:       &text,
+			ModelLabel: "demo",
+			StopLabel:  "Stop",
+			Busy:       true,
+			OnSend: func(string) bool {
+				t.Error("sent while busy")
+				return false
+			},
+			OnStop: func() { stopped = true },
+		})
+	}, 800, 300)
+	if err := tt.Click("Stop"); err != nil {
+		t.Fatal(err)
+	}
+	if !stopped {
+		t.Error("stop not reported")
+	}
+}

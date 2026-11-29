@@ -1,0 +1,103 @@
+{
+  "@@locale": "zh-Hans",
+  "searchChats": "搜索会话",
+  "newChat": "新建对话",
+  "newChatTitle": "新对话",
+  "noMatchingChats": "没有匹配的会话",
+  "deleteChat": "删除对话",
+  "settings": "设置",
+  "preferences": "偏好设置",
+  "appearance": "外观",
+  "model": "模型",
+  "appearancePlaceholder": "外观设置暂未提供，后续会加入主题、字号等选项。",
+  "preferencesLanguage": "语言",
+  "preferencesLanguageHint": "界面语言会立即切换，并记住选择。",
+  "languageChinese": "简体中文",
+  "languageEnglish": "English",
+  "close": "关闭",
+  "demoMode": "本地演示",
+  "welcomeTitle": "你好，我是灵珠",
+  "welcomeDemo": "桌面里的 AI Agent，现在运行在本地演示模式。",
+  "welcomeModel": "桌面里的 AI Agent，当前模型 {model}。",
+  "@welcomeModel": {
+    "description": "The welcome line of an empty conversation, naming the configured model.",
+    "placeholders": {
+      "model": { "type": "String", "example": "deepseek-chat" }
+    }
+  },
+  "timeJustNow": "刚刚",
+  "timeMinutesAgo": "{n}分钟前",
+  "@timeMinutesAgo": {
+    "placeholders": {
+      "n": { "type": "int", "example": "5" }
+    }
+  },
+  "timeHoursAgo": "{n}小时前",
+  "@timeHoursAgo": {
+    "placeholders": {
+      "n": { "type": "int", "example": "3" }
+    }
+  },
+  "timeDaysAgo": "{n}天前",
+  "@timeDaysAgo": {
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "typing": "正在输入…",
+  "composerPlaceholder": "给灵珠发消息…",
+  "send": "发送",
+  "stop": "停止",
+  "modelSettings": "模型设置",
+  "modelDescription": "OpenAI 兼容接口，例如 DeepSeek、OpenAI 或本地 Ollama。服务地址和模型都留空时使用本地演示。",
+  "baseURL": "服务地址",
+  "apiKey": "API Key",
+  "keySavedHint": "已保存，留空保持不变",
+  "keyHint": "保存在系统凭据库中；本地服务可以留空",
+  "clearKey": "清除密钥",
+  "cancel": "取消",
+  "save": "保存",
+  "closeSearch": "关闭搜索",
+  "windowMinimize": "最小化",
+  "windowMaximize": "最大化",
+  "windowRestore": "还原",
+  "windowClose": "关闭",
+  "errDataDir": "读取应用数据目录失败：",
+  "errLoadSettings": "读取设置失败：",
+  "errLoadKey": "读取 API Key 失败：",
+  "errLoadChats": "读取会话失败：",
+  "errSaveChats": "保存会话失败：",
+  "errFillBoth": "服务地址和模型需要一起填写，或都留空使用本地演示。",
+  "errBaseURL": "服务地址需要是 http 或 https 的完整地址。",
+  "errNoDataDir": "没有可写入的应用数据目录。",
+  "errSaveKey": "保存 API Key 失败：",
+  "errSaveSettings": "保存设置失败：",
+  "errDeleteKey": "删除 API Key 失败：",
+  "modelStatus": "模型服务返回 {status}：{message}",
+  "@modelStatus": {
+    "description": "A model request that failed with an HTTP status.",
+    "placeholders": {
+      "status": { "type": "String", "example": "401 Unauthorized" },
+      "message": { "type": "String", "example": "invalid api key" }
+    }
+  },
+  "modelParse": "无法解析模型回复：{error}",
+  "@modelParse": {
+    "placeholders": {
+      "error": { "type": "String", "example": "unexpected end of JSON input" }
+    }
+  },
+  "modelServer": "模型服务出错：{message}",
+  "@modelServer": {
+    "placeholders": {
+      "message": { "type": "String", "example": "rate limit exceeded" }
+    }
+  },
+  "modelRead": "读取模型回复失败：{error}",
+  "@modelRead": {
+    "placeholders": {
+      "error": { "type": "String", "example": "connection reset by peer" }
+    }
+  },
+  "demoReply": "### 本地演示\n\n聊天界面已经跑通，但还没有接入模型，所以这条回复由本地生成。\n\n- 左侧可以新建、切换会话\n- 消息列表会跟随最新回复滚动\n- 回复支持 **Markdown**、代码块和表格\n\n```go\nfunc main() '{'\n\tfmt.Println(\"hello, 灵珠\")\n'}'\n```\n\n| 能力 | 状态 |\n|---|:-:|\n| 会话管理 | 已完成 |\n| 流式回复 | 已完成 |\n| 模型接入 | 进行中 |\n\n在左下角的「设置」里填写服务地址、模型和 API Key，就会改为请求真实模型。"
+}

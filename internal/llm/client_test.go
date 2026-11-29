@@ -1,0 +1,120 @@
+package llm
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"lingzhu/internal/agent"
+)
+
+type captured struct {
+	path string
+	auth string
+	body chatRequest
+}
+
+func TestStream(t *testing.T) {
+	got := make(chan captured, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		got <- captured{path: r.URL.Path, auth: r.Header.Get("Authorization"), body: body}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n\n")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"，世界\"}}]}\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL+"/v1", "test-model", "sk-test")
+	ch, err := c.Stream(context.Background(), []agent.Message{
+		{Role: agent.RoleUser, Text: "hi"},
+		{Role: agent.RoleAssistant, Text: "hello"},
+		{Role: agent.RoleUser, Text: "again"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	for chunk := range ch {
+		if chunk.Err != nil {
+			t.Fatal(chunk.Err)
+		}
+		text.WriteString(chunk.Text)
+	}
+	if got := text.String(); got != "你好，世界" {
+		t.Errorf("reply %q", got)
+	}
+
+	req := <-got
+	if req.path != "/v1/chat/completions" {
+		t.Errorf("path %q", req.path)
+	}
+	if req.auth != "Bearer sk-test" {
+		t.Errorf("authorization %q", req.auth)
+	}
+	if !req.body.Stream || req.body.Model != "test-model" {
+		t.Errorf("request %+v", req.body)
+	}
+	want := []chatMessage{
+		{Role: "user", Content: "hi"},
+		{Role: "assistant", Content: "hello"},
+		{Role: "user", Content: "again"},
+	}
+	if len(req.body.Messages) != len(want) {
+		t.Fatalf("messages %+v", req.body.Messages)
+	}
+	for i, m := range want {
+		if req.body.Messages[i] != m {
+			t.Errorf("message %d is %+v, want %+v", i, req.body.Messages[i], m)
+		}
+	}
+}
+
+// A failed request reports the status and what the service said.
+func TestStreamError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"error":{"message":"bad key"}}`)
+	}))
+	defer srv.Close()
+
+	_, err := New(srv.URL, "test-model", "bad").Stream(context.Background(), nil)
+	if err == nil {
+		t.Fatal("no error for a 401")
+	}
+	if !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "bad key") {
+		t.Errorf("error %q", err)
+	}
+}
+
+// ErrorText says the client's errors in the app's language.
+func TestStreamErrorText(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, "bad key")
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "test-model", "bad", ErrorText{
+		Status: func(status, body string) string {
+			return "本地化：" + status + " " + body
+		},
+	})
+	_, err := c.Stream(context.Background(), nil)
+	if err == nil {
+		t.Fatal("no error for a 401")
+	}
+	if !strings.Contains(err.Error(), "本地化：401 Unauthorized bad key") {
+		t.Errorf("error %q", err)
+	}
+}
