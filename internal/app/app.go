@@ -6,10 +6,12 @@ package app
 
 import (
 	"strings"
+	"sync"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/llm"
 	"lingzhu/internal/locales"
+	"lingzhu/internal/permission"
 	"lingzhu/internal/provider"
 	"lingzhu/internal/settings"
 	"lingzhu/internal/store"
@@ -26,19 +28,31 @@ type App struct {
 
 	// Application state: the conversations, the chosen one, the providers
 	// and the API keys.
-	chats       []*agent.Conversation
-	selected    string
-	nextID      uint64
-	dataDir     string
-	store       *store.Store
-	providers   []provider.Config
-	keys        map[string]string
-	text        locales.Messages
-	lister      modelLister
-	loadErr     string
-	chatErr     string
-	settingsErr string
-	closed      bool
+	chats      []*agent.Conversation
+	selected   string
+	nextID     uint64
+	dataDir    string
+	store      *store.Store
+	providers  []provider.Config
+	keys       map[string]string
+	rulesMu    sync.Mutex
+	savedRules []permission.Rule
+	// defaultWorkspace is where conversations without a choice start.
+	defaultWorkspace string
+	// recentWorkspaces are the folders the workspace menu lists, newest
+	// first.
+	recentWorkspaces []string
+	// lastModel is the model the user chose last, which conversations
+	// without one start from.
+	lastModel provider.Ref
+	// permissionAnswer answers requests without a window, as tests do.
+	permissionAnswer func(permission.Request) permission.Decision
+	text             locales.Messages
+	lister           modelLister
+	loadErr          string
+	chatErr          string
+	settingsErr      string
+	closed           bool
 
 	// view is what only the frames keep: scroll positions, markdown state
 	// and the dialogs' fields.
@@ -75,8 +89,10 @@ func (a *App) Load() {
 	}
 	if a.store != nil {
 		a.loadProviderState()
+		a.loadRecentWorkspaces()
 	}
 	a.loadChats()
+	a.initDefaultWorkspace()
 }
 
 // loadProviderState reads the configured providers and the API keys.
@@ -87,6 +103,7 @@ func (a *App) loadProviderState() {
 		return
 	}
 	a.providers = providers
+	a.loadLastModel()
 	for _, cfg := range providers {
 		key, err := settings.LoadKey(cfg.ID)
 		if err != nil {
@@ -97,6 +114,12 @@ func (a *App) loadProviderState() {
 			a.keys[cfg.ID] = key
 		}
 	}
+	rules, err := a.store.LoadPermissionRules()
+	if err != nil {
+		a.loadErr = a.text.ErrLoadSettings() + err.Error()
+		return
+	}
+	a.savedRules = rules
 }
 
 // openStore opens the SQLite database once.
@@ -146,11 +169,14 @@ func preferredLanguage(tag string) string {
 	return "en"
 }
 
-// modelRef is the model that answers conv: its own choice, or the first
-// model the configured providers offer.
+// modelRef is the model that answers conv: its own choice, the model the
+// user chose last, or the first model the configured providers offer.
 func (a *App) modelRef(conv *agent.Conversation) provider.Ref {
 	if conv != nil && conv.ModelProvider != "" && conv.ModelID != "" {
 		return provider.Ref{Provider: conv.ModelProvider, Model: conv.ModelID}
+	}
+	if a.availableModel(a.lastModel) {
+		return a.lastModel
 	}
 	return a.firstModelRef()
 }

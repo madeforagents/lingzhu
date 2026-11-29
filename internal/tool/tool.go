@@ -1,0 +1,234 @@
+// Package tool implements the file and shell tools a conversation can use
+// inside its workspace.
+package tool
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+
+	"lingzhu/internal/agent"
+	"lingzhu/internal/permission"
+)
+
+// Env is where a tool runs.
+type Env struct {
+	Workspace string
+	SessionID string
+}
+
+// Tool is one function a model may call.
+type Tool interface {
+	Name() string
+	Definition() agent.ToolDef
+	// Requests are the permissions this input needs, checked in order.
+	Requests(input json.RawMessage, env Env) ([]permission.Request, error)
+	Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error)
+}
+
+// Runtime offers a workspace's tools and checks their permissions.
+type Runtime struct {
+	env       Env
+	tools     []Tool
+	authorize func(context.Context, permission.Request) error
+}
+
+// NewRuntime makes the tools for a workspace. authorize is called for every
+// request; nil allows everything, as tests do.
+func NewRuntime(workspace, sessionID string, authorize func(context.Context, permission.Request) error) *Runtime {
+	if abs, err := filepath.Abs(workspace); err == nil {
+		workspace = abs
+	}
+	if resolved, err := filepath.EvalSymlinks(workspace); err == nil {
+		workspace = resolved
+	}
+	if authorize == nil {
+		authorize = func(context.Context, permission.Request) error { return nil }
+	}
+	return &Runtime{
+		env: Env{Workspace: workspace, SessionID: sessionID},
+		tools: []Tool{
+			Read{}, Glob{}, Grep{}, Edit{}, Write{}, Shell{},
+		},
+		authorize: authorize,
+	}
+}
+
+// Tools returns the definitions sent to the model.
+func (r *Runtime) Tools() []agent.ToolDef {
+	out := make([]agent.ToolDef, 0, len(r.tools))
+	for _, item := range r.tools {
+		out = append(out, item.Definition())
+	}
+	return out
+}
+
+// Execute checks the call's permissions and runs it.
+func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
+	item := r.find(call.Name)
+	if item == nil {
+		return agent.ToolResult{}, fmt.Errorf("unknown tool %q", call.Name)
+	}
+	input := json.RawMessage(strings.TrimSpace(call.Arguments))
+	if len(input) == 0 {
+		input = json.RawMessage("{}")
+	}
+	requests, err := item.Requests(input, r.env)
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	for _, req := range requests {
+		if len(req.Resources) == 0 {
+			continue
+		}
+		if err := r.authorize(ctx, req); err != nil {
+			return agent.ToolResult{}, err
+		}
+	}
+	return item.Run(ctx, input, r.env)
+}
+
+func (r *Runtime) find(name string) Tool {
+	for _, item := range r.tools {
+		if item.Name() == name {
+			return item
+		}
+	}
+	return nil
+}
+
+// definition builds a tool definition from a JSON schema object.
+func definition(name, description, schema string) agent.ToolDef {
+	return agent.ToolDef{
+		Name:        name,
+		Description: description,
+		Parameters:  json.RawMessage(schema),
+	}
+}
+
+// path is a resolved tool path and how the model sees it.
+type toolPath struct {
+	abs     string
+	display string
+	outside bool
+}
+
+// resolve turns a tool's path into an absolute path and checks whether it
+// leaves the workspace.
+func (env Env) resolve(value string) (toolPath, error) {
+	if env.Workspace == "" {
+		return toolPath{}, errors.New("no workspace is open")
+	}
+	value = strings.TrimSpace(value)
+	if value == "" {
+		value = "."
+	}
+	abs := value
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(env.Workspace, abs)
+	}
+	abs, err := filepath.Abs(abs)
+	if err != nil {
+		return toolPath{}, err
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
+	} else if dir, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+		abs = filepath.Join(dir, filepath.Base(abs))
+	}
+	outside := !within(env.Workspace, abs)
+	display := filepath.ToSlash(abs)
+	if !outside {
+		if rel, err := filepath.Rel(env.Workspace, abs); err == nil {
+			display = filepath.ToSlash(rel)
+			if display == "." {
+				display = "."
+			}
+		}
+	}
+	return toolPath{abs: abs, display: display, outside: outside}, nil
+}
+
+// within reports whether child is inside parent.
+func within(parent, child string) bool {
+	parent = filepath.Clean(parent)
+	child = filepath.Clean(child)
+	equal := parent == child
+	prefix := child
+	if len(child) >= len(parent) {
+		prefix = child[:len(parent)]
+	}
+	inside := len(child) > len(parent) && prefix == parent &&
+		(child[len(parent)] == os.PathSeparator || child[len(parent)] == '/')
+	if runtime.GOOS == "windows" {
+		equal = strings.EqualFold(parent, child)
+		inside = len(child) > len(parent) && strings.EqualFold(prefix, parent) &&
+			(child[len(parent)] == os.PathSeparator || child[len(parent)] == '/')
+	}
+	return equal || inside
+}
+
+// externalRequest asks for a path outside the workspace.
+func externalRequest(info toolPath) []permission.Request {
+	if !info.outside {
+		return nil
+	}
+	resource := permission.CleanResource(info.abs)
+	return []permission.Request{{
+		Action:    "external_directory",
+		Resources: []string{resource},
+		Save:      []string{resource},
+	}}
+}
+
+// decode reads a tool's input.
+func decode(input json.RawMessage, value any) error {
+	if len(input) == 0 {
+		input = json.RawMessage("{}")
+	}
+	if err := json.Unmarshal(input, value); err != nil {
+		return fmt.Errorf("invalid input: %w", err)
+	}
+	return nil
+}
+
+// cappedBuffer keeps at most limit bytes and notes what it dropped. It is
+// safe for stdout and stderr writing at once.
+type cappedBuffer struct {
+	mu        sync.Mutex
+	buf       strings.Builder
+	limit     int
+	truncated bool
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.buf.Len() >= b.limit {
+		b.truncated = true
+		return len(p), nil
+	}
+	room := b.limit - b.buf.Len()
+	if len(p) > room {
+		b.buf.Write(p[:room])
+		b.truncated = true
+		return len(p), nil
+	}
+	return b.buf.Write(p)
+}
+
+func (b *cappedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := b.buf.String()
+	if b.truncated {
+		out += "\n(output truncated)"
+	}
+	return out
+}

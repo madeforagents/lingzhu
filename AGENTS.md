@@ -20,7 +20,9 @@
 - `internal/app/`：业务与视图，状态与生命周期、会话动作与持久化、设置校验与凭据、视图与各对话框。
 - `internal/components/`：可复用 UI 组件（主题、标题栏、对比色按钮、导航行、胶囊、消息输入卡片）；只接收 props 与回调，不导入 `agent`/`settings`/`llm`。
 - `internal/locales/`：中英文文案与 `mygo generate` 生成的 `catalog_gen.go`。
-- `internal/agent/`：会话/消息模型、流式回复与本地演示。
+- `internal/agent/`：会话/消息模型、流式回复、工具调用循环、系统提示词与本地演示。
+- `internal/tool/`：工作区内的文件读写、搜索与 shell 工具。
+- `internal/permission/`：工具权限规则与已记住的审批。
 - `internal/store/`：SQLite 数据库中的会话与设置持久化。
 - `internal/llm/`：OpenAI 兼容的流式客户端。
 - `internal/settings/`：模型设置类型与系统凭据库中的 API Key。

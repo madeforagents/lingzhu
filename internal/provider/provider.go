@@ -49,8 +49,8 @@ type Model struct {
 
 // Ref names a model on a provider.
 type Ref struct {
-	Provider string
-	Model    string
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
 }
 
 // Preset describes a built-in provider's defaults.

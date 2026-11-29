@@ -456,6 +456,55 @@ func (a *App) modelOptions() []modelOption {
 	return out
 }
 
+// loadLastModel reads the model the user chose last.
+func (a *App) loadLastModel() {
+	if a.store == nil {
+		return
+	}
+	ref, err := a.store.LoadLastModel()
+	if err != nil {
+		a.loadErr = a.text.ErrLoadSettings() + err.Error()
+		return
+	}
+	a.lastModel = ref
+}
+
+// rememberModel saves ref as the model conversations without one start
+// from.
+func (a *App) rememberModel(ref provider.Ref) {
+	if ref.Provider == "" || ref.Model == "" {
+		return
+	}
+	a.lastModel = ref
+	if a.dataDir == "" {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.settingsErr = a.text.ErrSaveSettings() + err.Error()
+		return
+	}
+	if err := a.store.SaveLastModel(ref); err != nil {
+		a.settingsErr = a.text.ErrSaveSettings() + err.Error()
+	}
+}
+
+// availableModel reports whether a configured provider still offers ref.
+func (a *App) availableModel(ref provider.Ref) bool {
+	if ref.Provider == "" || ref.Model == "" {
+		return false
+	}
+	cfg, ok := a.providerByID(ref.Provider)
+	if !ok {
+		return false
+	}
+	for _, model := range cfg.Models {
+		if model.ID == ref.Model && !model.Disabled {
+			return true
+		}
+	}
+	return false
+}
+
 // firstModelRef is the model a conversation without a choice uses.
 func (a *App) firstModelRef() provider.Ref {
 	if options := a.modelOptions(); len(options) > 0 {
@@ -481,6 +530,7 @@ func (a *App) chooseModel(ref provider.Ref) {
 	conv.ModelProvider = ref.Provider
 	conv.ModelID = ref.Model
 	a.saveChats()
+	a.rememberModel(ref)
 	a.view.modelPickerOpen = false
 }
 

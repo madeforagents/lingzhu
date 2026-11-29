@@ -21,7 +21,7 @@ func (d Demo) text() string {
 }
 
 // Stream streams the demo reply in chunks.
-func (d Demo) Stream(ctx context.Context, messages []Message) (<-chan Chunk, error) {
+func (d Demo) Stream(ctx context.Context, messages []Message, tools []ToolDef) (<-chan Chunk, error) {
 	text := d.text()
 	ch := make(chan Chunk)
 	go func() {

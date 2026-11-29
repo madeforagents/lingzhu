@@ -86,22 +86,72 @@ type chatRequest struct {
 	Model    string        `json:"model"`
 	Messages []chatMessage `json:"messages"`
 	Stream   bool          `json:"stream"`
+	Tools    []chatTool    `json:"tools,omitempty"`
 }
 
 type chatMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string         `json:"role"`
+	Content    string         `json:"content"`
+	ToolCalls  []chatToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string         `json:"tool_call_id,omitempty"`
 }
 
-// Stream sends messages and streams the reply's text.
-func (c *Client) Stream(ctx context.Context, messages []agent.Message) (<-chan agent.Chunk, error) {
+type chatTool struct {
+	Type     string           `json:"type"`
+	Function chatToolFunction `json:"function"`
+}
+
+type chatToolFunction struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Parameters  any    `json:"parameters"`
+}
+
+type chatToolCall struct {
+	ID       string           `json:"id"`
+	Type     string           `json:"type"`
+	Function chatCallFunction `json:"function"`
+}
+
+type chatCallFunction struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+// Stream sends messages and the tools the model may call, then streams its
+// reply and tool calls.
+func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []agent.ToolDef) (<-chan agent.Chunk, error) {
 	body := chatRequest{Model: c.Model, Stream: true}
 	for _, m := range messages {
 		role := "user"
-		if m.Role == agent.RoleAssistant {
+		switch m.Role {
+		case agent.RoleAssistant:
 			role = "assistant"
+		case agent.RoleSystem:
+			role = "system"
+		case agent.RoleTool:
+			role = "tool"
 		}
-		body.Messages = append(body.Messages, chatMessage{Role: role, Content: m.Text})
+		message := chatMessage{Role: role, Content: m.Text, ToolCallID: m.ToolCallID}
+		for _, call := range m.ToolCalls {
+			message.ToolCalls = append(message.ToolCalls, chatToolCall{
+				ID:       call.ID,
+				Type:     "function",
+				Function: chatCallFunction{Name: call.Name, Arguments: call.Arguments},
+			})
+		}
+		body.Messages = append(body.Messages, message)
+	}
+	for _, tool := range tools {
+		item := chatTool{Type: "function"}
+		item.Function.Name = tool.Name
+		item.Function.Description = tool.Description
+		if len(tool.Parameters) > 0 {
+			if err := json.Unmarshal(tool.Parameters, &item.Function.Parameters); err != nil {
+				return nil, fmt.Errorf("tool %s schema: %w", tool.Name, err)
+			}
+		}
+		body.Tools = append(body.Tools, item)
 	}
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -157,7 +207,16 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message) (<-chan a
 			var event struct {
 				Choices []struct {
 					Delta struct {
-						Content string `json:"content"`
+						Content   string `json:"content"`
+						ToolCalls []struct {
+							Index    int    `json:"index"`
+							ID       string `json:"id"`
+							Type     string `json:"type"`
+							Function struct {
+								Name      string `json:"name"`
+								Arguments string `json:"arguments"`
+							} `json:"function"`
+						} `json:"tool_calls"`
 					} `json:"delta"`
 				} `json:"choices"`
 				Error *struct {
@@ -175,6 +234,14 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message) (<-chan a
 			for _, choice := range event.Choices {
 				if choice.Delta.Content != "" {
 					send(ctx, ch, agent.Chunk{Text: choice.Delta.Content})
+				}
+				for _, call := range choice.Delta.ToolCalls {
+					send(ctx, ch, agent.Chunk{ToolCall: &agent.ToolCallDelta{
+						Index:     call.Index,
+						ID:        call.ID,
+						Name:      call.Function.Name,
+						Arguments: call.Function.Arguments,
+					}})
 				}
 			}
 		}

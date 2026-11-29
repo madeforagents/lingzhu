@@ -21,6 +21,9 @@ type ComposerProps struct {
 	// only when it did.
 	OnSend func(text string) bool
 	OnStop func()
+	// OnChange reports the draft after the user edits it, so the app can
+	// keep it for the next launch.
+	OnChange func(text string)
 	// OnModel opens the model settings.
 	OnModel func()
 	// SendLabel, StopLabel and ModelAccessLabel name the submit button and
@@ -66,6 +69,9 @@ func Composer(c *ui.Context, p ComposerProps) {
 				}
 				return true
 			})
+			if in.Changed() && p.OnChange != nil && p.Text != nil {
+				p.OnChange(*p.Text)
+			}
 			ui.Row(c).Height(28).AlignItems(ui.Center).Gap(8).PaddingX(2).Children(func() {
 				dot := ui.Transparent
 				if p.ModelLive {

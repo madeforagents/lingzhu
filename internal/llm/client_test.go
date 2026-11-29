@@ -40,7 +40,7 @@ func TestStream(t *testing.T) {
 		{Role: agent.RoleUser, Text: "hi"},
 		{Role: agent.RoleAssistant, Text: "hello"},
 		{Role: agent.RoleUser, Text: "again"},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,9 +74,58 @@ func TestStream(t *testing.T) {
 		t.Fatalf("messages %+v", req.body.Messages)
 	}
 	for i, m := range want {
-		if req.body.Messages[i] != m {
-			t.Errorf("message %d is %+v, want %+v", i, req.body.Messages[i], m)
+		got := req.body.Messages[i]
+		if got.Role != m.Role || got.Content != m.Content {
+			t.Errorf("message %d is %+v, want %+v", i, got, m)
 		}
+	}
+}
+
+// A streamed tool call is reassembled from its deltas.
+func TestStreamToolCalls(t *testing.T) {
+	got := make(chan chatRequest, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		got <- body
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"content":"checking"}}]}`+"\n\n")
+		io.WriteString(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"read","arguments":"{\"path\":"}}]}}]}`+"\n\n")
+		io.WriteString(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"a.go\"}"}}]}}]}`+"\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "m", "key")
+	tools := []agent.ToolDef{{Name: "read", Description: "read", Parameters: []byte(`{"type":"object"}`)}}
+	ch, err := c.Stream(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "hi"}}, tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	var args strings.Builder
+	name := ""
+	for chunk := range ch {
+		if chunk.Err != nil {
+			t.Fatal(chunk.Err)
+		}
+		text.WriteString(chunk.Text)
+		if chunk.ToolCall != nil {
+			if chunk.ToolCall.Name != "" {
+				name = chunk.ToolCall.Name
+			}
+			args.WriteString(chunk.ToolCall.Arguments)
+		}
+	}
+	if text.String() != "checking" || name != "read" || args.String() != `{"path":"a.go"}` {
+		t.Errorf("text %q, call %q %q", text.String(), name, args.String())
+	}
+	body := <-got
+	if len(body.Tools) != 1 || body.Tools[0].Function.Name != "read" {
+		t.Errorf("tool definitions %+v", body.Tools)
 	}
 }
 
@@ -94,7 +143,7 @@ func TestStreamEndpoint(t *testing.T) {
 	c := New(srv.URL, "m", "key")
 	c.ChatPath = "/openai/v1/chat/completions"
 	c.Headers = map[string]string{"x-session": "ses_1", "User-Agent": "Test/1"}
-	ch, err := c.Stream(context.Background(), nil)
+	ch, err := c.Stream(context.Background(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +169,7 @@ func TestStreamError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := New(srv.URL, "test-model", "bad").Stream(context.Background(), nil)
+	_, err := New(srv.URL, "test-model", "bad").Stream(context.Background(), nil, nil)
 	if err == nil {
 		t.Fatal("no error for a 401")
 	}
@@ -142,7 +191,7 @@ func TestStreamErrorText(t *testing.T) {
 			return "本地化：" + status + " " + body
 		},
 	})
-	_, err := c.Stream(context.Background(), nil)
+	_, err := c.Stream(context.Background(), nil, nil)
 	if err == nil {
 		t.Fatal("no error for a 401")
 	}

@@ -233,6 +233,11 @@ func (a *App) searchResultRow(c *ui.Context, conv *agent.Conversation, i int) {
 				TextColor(t.Text).
 				MaxLines(1).
 				Grow(1)
+			if conv.Closed {
+				ui.Text(c, a.text.ClosedChat()).
+					FontSize(10).
+					TextColor(t.TextMuted)
+			}
 			if meta := a.relativeTime(conv.UpdatedAt); meta != "" {
 				ui.Text(c, meta).
 					FontSize(11).

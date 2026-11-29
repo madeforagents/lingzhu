@@ -74,14 +74,24 @@ func (msgs Messages) NoMatchingChats() string {
 	return Catalog.Format(msgs.locale, "noMatchingChats", nil)
 }
 
-// DeleteChat says "删除对话"
+// CloseChat says "关闭对话"
 // in the language the app shows.
-func DeleteChat() string { return In(i18n.Locale()).DeleteChat() }
+func CloseChat() string { return In(i18n.Locale()).CloseChat() }
 
-// DeleteChat says "删除对话"
+// CloseChat says "关闭对话"
 // in the language of msgs.
-func (msgs Messages) DeleteChat() string {
-	return Catalog.Format(msgs.locale, "deleteChat", nil)
+func (msgs Messages) CloseChat() string {
+	return Catalog.Format(msgs.locale, "closeChat", nil)
+}
+
+// ClosedChat says "已关闭"
+// in the language the app shows.
+func ClosedChat() string { return In(i18n.Locale()).ClosedChat() }
+
+// ClosedChat says "已关闭"
+// in the language of msgs.
+func (msgs Messages) ClosedChat() string {
+	return Catalog.Format(msgs.locale, "closedChat", nil)
 }
 
 // Settings says "设置"
@@ -212,6 +222,16 @@ func WelcomeDemo() string { return In(i18n.Locale()).WelcomeDemo() }
 // in the language of msgs.
 func (msgs Messages) WelcomeDemo() string {
 	return Catalog.Format(msgs.locale, "welcomeDemo", nil)
+}
+
+// NoChats says "没有打开的会话。可以新建，或在搜索中打开已关闭的会话。"
+// in the language the app shows.
+func NoChats() string { return In(i18n.Locale()).NoChats() }
+
+// NoChats says "没有打开的会话。可以新建，或在搜索中打开已关闭的会话。"
+// in the language of msgs.
+func (msgs Messages) NoChats() string {
+	return Catalog.Format(msgs.locale, "noChats", nil)
 }
 
 // WelcomeModel says "桌面里的 AI Agent，当前模型 {model}。"
@@ -510,6 +530,226 @@ func Advanced() string { return In(i18n.Locale()).Advanced() }
 // in the language of msgs.
 func (msgs Messages) Advanced() string {
 	return Catalog.Format(msgs.locale, "advanced", nil)
+}
+
+// NoWorkspace says "未选择工作区"
+// in the language the app shows.
+func NoWorkspace() string { return In(i18n.Locale()).NoWorkspace() }
+
+// NoWorkspace says "未选择工作区"
+// in the language of msgs.
+func (msgs Messages) NoWorkspace() string {
+	return Catalog.Format(msgs.locale, "noWorkspace", nil)
+}
+
+// ChooseWorkspace says "选择工作区"
+// in the language the app shows.
+func ChooseWorkspace() string { return In(i18n.Locale()).ChooseWorkspace() }
+
+// ChooseWorkspace says "选择工作区"
+// in the language of msgs.
+func (msgs Messages) ChooseWorkspace() string {
+	return Catalog.Format(msgs.locale, "chooseWorkspace", nil)
+}
+
+// AddWorkspace says "添加工作区…"
+// in the language the app shows.
+func AddWorkspace() string { return In(i18n.Locale()).AddWorkspace() }
+
+// AddWorkspace says "添加工作区…"
+// in the language of msgs.
+func (msgs Messages) AddWorkspace() string {
+	return Catalog.Format(msgs.locale, "addWorkspace", nil)
+}
+
+// ErrWorkspace says "打开工作区失败："
+// in the language the app shows.
+func ErrWorkspace() string { return In(i18n.Locale()).ErrWorkspace() }
+
+// ErrWorkspace says "打开工作区失败："
+// in the language of msgs.
+func (msgs Messages) ErrWorkspace() string {
+	return Catalog.Format(msgs.locale, "errWorkspace", nil)
+}
+
+// ErrLoadWorkspaces says "无法读取最近的工作区："
+// in the language the app shows.
+func ErrLoadWorkspaces() string { return In(i18n.Locale()).ErrLoadWorkspaces() }
+
+// ErrLoadWorkspaces says "无法读取最近的工作区："
+// in the language of msgs.
+func (msgs Messages) ErrLoadWorkspaces() string {
+	return Catalog.Format(msgs.locale, "errLoadWorkspaces", nil)
+}
+
+// ErrSaveWorkspaces says "无法保存最近的工作区："
+// in the language the app shows.
+func ErrSaveWorkspaces() string { return In(i18n.Locale()).ErrSaveWorkspaces() }
+
+// ErrSaveWorkspaces says "无法保存最近的工作区："
+// in the language of msgs.
+func (msgs Messages) ErrSaveWorkspaces() string {
+	return Catalog.Format(msgs.locale, "errSaveWorkspaces", nil)
+}
+
+// ToolRunning says "运行中…"
+// in the language the app shows.
+func ToolRunning() string { return In(i18n.Locale()).ToolRunning() }
+
+// ToolRunning says "运行中…"
+// in the language of msgs.
+func (msgs Messages) ToolRunning() string {
+	return Catalog.Format(msgs.locale, "toolRunning", nil)
+}
+
+// ToolFailed says "失败"
+// in the language the app shows.
+func ToolFailed() string { return In(i18n.Locale()).ToolFailed() }
+
+// ToolFailed says "失败"
+// in the language of msgs.
+func (msgs Messages) ToolFailed() string {
+	return Catalog.Format(msgs.locale, "toolFailed", nil)
+}
+
+// ToolCanceled says "已停止"
+// in the language the app shows.
+func ToolCanceled() string { return In(i18n.Locale()).ToolCanceled() }
+
+// ToolCanceled says "已停止"
+// in the language of msgs.
+func (msgs Messages) ToolCanceled() string {
+	return Catalog.Format(msgs.locale, "toolCanceled", nil)
+}
+
+// ToolDenied says "已拒绝"
+// in the language the app shows.
+func ToolDenied() string { return In(i18n.Locale()).ToolDenied() }
+
+// ToolDenied says "已拒绝"
+// in the language of msgs.
+func (msgs Messages) ToolDenied() string {
+	return Catalog.Format(msgs.locale, "toolDenied", nil)
+}
+
+// ToolLimit says "工具调用次数已达上限，回复已停止。"
+// in the language the app shows.
+func ToolLimit() string { return In(i18n.Locale()).ToolLimit() }
+
+// ToolLimit says "工具调用次数已达上限，回复已停止。"
+// in the language of msgs.
+func (msgs Messages) ToolLimit() string {
+	return Catalog.Format(msgs.locale, "toolLimit", nil)
+}
+
+// PermissionTitle says "需要确认"
+// in the language the app shows.
+func PermissionTitle() string { return In(i18n.Locale()).PermissionTitle() }
+
+// PermissionTitle says "需要确认"
+// in the language of msgs.
+func (msgs Messages) PermissionTitle() string {
+	return Catalog.Format(msgs.locale, "permissionTitle", nil)
+}
+
+// PermissionRead says "读取文件"
+// in the language the app shows.
+func PermissionRead() string { return In(i18n.Locale()).PermissionRead() }
+
+// PermissionRead says "读取文件"
+// in the language of msgs.
+func (msgs Messages) PermissionRead() string {
+	return Catalog.Format(msgs.locale, "permissionRead", nil)
+}
+
+// PermissionGlob says "查找文件"
+// in the language the app shows.
+func PermissionGlob() string { return In(i18n.Locale()).PermissionGlob() }
+
+// PermissionGlob says "查找文件"
+// in the language of msgs.
+func (msgs Messages) PermissionGlob() string {
+	return Catalog.Format(msgs.locale, "permissionGlob", nil)
+}
+
+// PermissionGrep says "搜索内容"
+// in the language the app shows.
+func PermissionGrep() string { return In(i18n.Locale()).PermissionGrep() }
+
+// PermissionGrep says "搜索内容"
+// in the language of msgs.
+func (msgs Messages) PermissionGrep() string {
+	return Catalog.Format(msgs.locale, "permissionGrep", nil)
+}
+
+// PermissionEdit says "修改文件"
+// in the language the app shows.
+func PermissionEdit() string { return In(i18n.Locale()).PermissionEdit() }
+
+// PermissionEdit says "修改文件"
+// in the language of msgs.
+func (msgs Messages) PermissionEdit() string {
+	return Catalog.Format(msgs.locale, "permissionEdit", nil)
+}
+
+// PermissionShell says "执行命令"
+// in the language the app shows.
+func PermissionShell() string { return In(i18n.Locale()).PermissionShell() }
+
+// PermissionShell says "执行命令"
+// in the language of msgs.
+func (msgs Messages) PermissionShell() string {
+	return Catalog.Format(msgs.locale, "permissionShell", nil)
+}
+
+// PermissionExternal says "访问工作区外的路径"
+// in the language the app shows.
+func PermissionExternal() string { return In(i18n.Locale()).PermissionExternal() }
+
+// PermissionExternal says "访问工作区外的路径"
+// in the language of msgs.
+func (msgs Messages) PermissionExternal() string {
+	return Catalog.Format(msgs.locale, "permissionExternal", nil)
+}
+
+// PermissionOther says "执行工具"
+// in the language the app shows.
+func PermissionOther() string { return In(i18n.Locale()).PermissionOther() }
+
+// PermissionOther says "执行工具"
+// in the language of msgs.
+func (msgs Messages) PermissionOther() string {
+	return Catalog.Format(msgs.locale, "permissionOther", nil)
+}
+
+// PermissionDeny says "拒绝"
+// in the language the app shows.
+func PermissionDeny() string { return In(i18n.Locale()).PermissionDeny() }
+
+// PermissionDeny says "拒绝"
+// in the language of msgs.
+func (msgs Messages) PermissionDeny() string {
+	return Catalog.Format(msgs.locale, "permissionDeny", nil)
+}
+
+// PermissionAlways says "始终允许"
+// in the language the app shows.
+func PermissionAlways() string { return In(i18n.Locale()).PermissionAlways() }
+
+// PermissionAlways says "始终允许"
+// in the language of msgs.
+func (msgs Messages) PermissionAlways() string {
+	return Catalog.Format(msgs.locale, "permissionAlways", nil)
+}
+
+// PermissionOnce says "本次允许"
+// in the language the app shows.
+func PermissionOnce() string { return In(i18n.Locale()).PermissionOnce() }
+
+// PermissionOnce says "本次允许"
+// in the language of msgs.
+func (msgs Messages) PermissionOnce() string {
+	return Catalog.Format(msgs.locale, "permissionOnce", nil)
 }
 
 // NoModelsHint says "暂无可用模型"

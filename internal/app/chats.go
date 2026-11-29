@@ -32,13 +32,33 @@ func (a *App) loadChats() {
 		}
 	}
 	a.selected = strconv.FormatUint(state.Selected, 10)
-	if !a.selectedExists() {
-		a.selected = strconv.FormatUint(a.chats[0].ID, 10)
+	if !a.selectedOpen() {
+		a.selected = a.firstOpenID()
 	}
 }
 
-// saveChats writes the conversations now, and remembers a failure for the
-// sidebar.
+// selectedOpen reports whether the sidebar's choice is an open conversation.
+func (a *App) selectedOpen() bool {
+	for _, conv := range a.chats {
+		if strconv.FormatUint(conv.ID, 10) == a.selected {
+			return !conv.Closed
+		}
+	}
+	return false
+}
+
+// firstOpenID is the first conversation the sidebar shows, or empty.
+func (a *App) firstOpenID() string {
+	for _, conv := range a.chats {
+		if !conv.Closed {
+			return strconv.FormatUint(conv.ID, 10)
+		}
+	}
+	return ""
+}
+
+// saveChats writes the conversations now, drafts included, and remembers a
+// failure for the sidebar.
 func (a *App) saveChats() {
 	if a.dataDir == "" {
 		return
@@ -47,7 +67,11 @@ func (a *App) saveChats() {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
 	}
-	state := store.Chats{Selected: a.current().ID, Conversations: a.chats}
+	var selected uint64
+	if current := a.current(); current != nil && !current.Closed {
+		selected = current.ID
+	}
+	state := store.Chats{Selected: selected, Conversations: a.chats}
 	if err := a.store.SaveChats(state); err != nil {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
@@ -55,25 +79,24 @@ func (a *App) saveChats() {
 	a.chatErr = ""
 }
 
-// selectedExists reports whether the sidebar's choice is one of the
-// conversations.
-func (a *App) selectedExists() bool {
-	for _, conv := range a.chats {
-		if strconv.FormatUint(conv.ID, 10) == a.selected {
-			return true
-		}
-	}
-	return false
-}
-
-// newChat adds a conversation and shows it. It starts with the model the
-// conversation it follows used.
+// newChat adds a temporary conversation and shows it. It becomes a saved
+// conversation when its first message is sent.
 func (a *App) newChat() *agent.Conversation {
 	a.nextID++
 	conv := agent.NewConversation(a.nextID)
+	conv.Temporary = true
 	if cur := a.current(); cur != nil && cur.ModelProvider != "" && cur.ModelID != "" {
 		conv.ModelProvider = cur.ModelProvider
 		conv.ModelID = cur.ModelID
+	} else if a.availableModel(a.lastModel) {
+		conv.ModelProvider = a.lastModel.Provider
+		conv.ModelID = a.lastModel.Model
+	}
+	if cur := a.current(); cur != nil && cur.Workspace != "" {
+		conv.Workspace = cur.Workspace
+	}
+	if conv.Workspace == "" {
+		conv.Workspace = a.defaultWorkspace
 	}
 	a.chats = append(a.chats, conv)
 	a.selected = strconv.FormatUint(conv.ID, 10)
@@ -81,17 +104,61 @@ func (a *App) newChat() *agent.Conversation {
 	return conv
 }
 
-// selectChat shows conv and remembers it.
+// selectChat shows conv and remembers it. Opening a closed conversation
+// from search brings it back to the sidebar.
 func (a *App) selectChat(conv *agent.Conversation) {
 	a.selected = strconv.FormatUint(conv.ID, 10)
+	if conv.Closed {
+		conv.Closed = false
+	}
 	a.saveChats()
 }
 
-// deleteChat removes a conversation and chooses another.
-func (a *App) deleteChat(id uint64) {
-	if len(a.chats) <= 1 {
+// saveSelected remembers the conversation the sidebar chose, so the next
+// launch opens it: a draft included.
+func (a *App) saveSelected() {
+	if a.dataDir == "" {
 		return
 	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	var id uint64
+	if current := a.current(); current != nil {
+		id = current.ID
+	}
+	if err := a.store.SaveSelected(id); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	}
+}
+
+// saveDraftText keeps the text typed in a conversation for the next launch,
+// as opencode keeps a prompt it has not sent.
+func (a *App) saveDraftText(conv *agent.Conversation) {
+	if a.dataDir == "" {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	position := 0
+	for i, c := range a.chats {
+		if c == conv {
+			position = i
+			break
+		}
+	}
+	if err := a.store.SaveDraftText(conv, position); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	}
+}
+
+// closeChat hides a conversation. Saved conversations keep their history in
+// the database and can be found and reopened through search; temporary ones
+// are dropped from memory.
+func (a *App) closeChat(id uint64) {
 	idx := -1
 	for i, conv := range a.chats {
 		if conv.ID == id {
@@ -102,28 +169,62 @@ func (a *App) deleteChat(id uint64) {
 	if idx < 0 {
 		return
 	}
-	a.chats[idx].Stop()
-	a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
+	target := a.chats[idx]
+	target.Stop()
+	if target.Temporary {
+		a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
+	} else {
+		target.Closed = true
+	}
 	if a.selected == strconv.FormatUint(id, 10) {
-		if idx >= len(a.chats) {
-			idx = len(a.chats) - 1
+		a.selected = ""
+		for i := idx + 1; i < len(a.chats); i++ {
+			if !a.chats[i].Closed {
+				a.selected = strconv.FormatUint(a.chats[i].ID, 10)
+				break
+			}
 		}
-		a.selected = strconv.FormatUint(a.chats[idx].ID, 10)
+		if a.selected == "" {
+			for i := idx - 1; i >= 0; i-- {
+				if !a.chats[i].Closed {
+					a.selected = strconv.FormatUint(a.chats[i].ID, 10)
+					break
+				}
+			}
+		}
 	}
 	a.saveChats()
 }
 
-// send sends text in conv, and saves the conversation once the reply is
-// whole. It reports whether it sent anything.
+// send sends text in conv, saves a draft that starts now, and saves the
+// conversation once the reply is whole. It reports whether it sent anything.
 func (a *App) send(conv *agent.Conversation, text string) bool {
+	if conv.ModelProvider == "" || conv.ModelID == "" {
+		ref := a.modelRef(conv)
+		conv.ModelProvider = ref.Provider
+		conv.ModelID = ref.Model
+	}
 	model := a.modelFor(conv)
 	if model == nil {
 		model = agent.Demo{Reply: a.text.DemoReply()}
 	}
-	if !conv.Send(text, a.postFor(conv), model) {
+	var tools agent.ToolExecutor
+	if a.modelSupportsTools(conv) {
+		tools = a.toolRuntime(conv)
+	}
+	if !conv.Send(text, agent.SendOptions{
+		Post:  a.postFor(conv),
+		Model: model,
+		Tools: tools,
+	}) {
 		return false
 	}
+	draft := conv.Temporary
+	conv.Temporary = false
 	a.saveChats()
+	if draft {
+		a.rememberWorkspace(conv.Workspace)
+	}
 	return true
 }
 
@@ -142,15 +243,13 @@ func (a *App) stop(conv *agent.Conversation) {
 	a.saveChats()
 }
 
-// current returns the conversation the sidebar chose.
+// current returns the open conversation the sidebar chose, or nil when the
+// sidebar has none.
 func (a *App) current() *agent.Conversation {
-	if len(a.chats) == 0 {
-		return nil
-	}
 	for _, conv := range a.chats {
-		if strconv.FormatUint(conv.ID, 10) == a.selected {
+		if strconv.FormatUint(conv.ID, 10) == a.selected && !conv.Closed {
 			return conv
 		}
 	}
-	return a.chats[0]
+	return nil
 }

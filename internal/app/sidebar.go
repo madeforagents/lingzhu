@@ -34,15 +34,20 @@ func (a *App) sidebar(c *ui.Context) {
 				Primary: true,
 				OnClick: func() { a.newChat() },
 			})
-			ui.Sidebar(c, &a.selected, func() {
+			list := ui.Sidebar(c, &a.selected, func() {
 				for _, conv := range a.chats {
-					a.conversationItem(c, conv)
+					if !conv.Closed {
+						a.conversationItem(c, conv)
+					}
 				}
 			}).
 				Background(ui.Transparent).
 				Padding(0).
 				Margin(10, 0, 0, 0).
 				Grow(1)
+			if list.Changed() {
+				a.saveSelected()
+			}
 			if a.chatErr != "" {
 				ui.Text(c, a.chatErr).
 					FontSize(11).
@@ -103,11 +108,27 @@ func (a *App) conversationItem(c *ui.Context, conv *agent.Conversation) {
 			ui.Box(c).Size(6, 6).Background(t.Accent).Radius(3).AccessHidden(true)
 		})
 	}
-	if len(a.chats) > 1 {
-		item.ContextMenu(func(m *ui.Menu) {
-			if m.Item(a.text.DeleteChat()).Chosen() {
-				a.deleteChat(conv.ID)
+	if item.Hovered() {
+		item.Children(func() {
+			ui.Spacer(c)
+			remove := ui.ButtonBase(c).
+				Size(18, 18).
+				Radius(4).
+				Label(a.text.CloseChat())
+			if remove.Hovered() {
+				remove.Background(t.Text.Alpha(0.08))
+			}
+			remove.Children(func() {
+				ui.Text(c, "×").FontSize(13).TextColor(t.TextMuted)
+			})
+			if remove.Clicked() {
+				a.closeChat(conv.ID)
 			}
 		})
 	}
+	item.ContextMenu(func(m *ui.Menu) {
+		if m.Item(a.text.CloseChat()).Chosen() {
+			a.closeChat(conv.ID)
+		}
+	})
 }

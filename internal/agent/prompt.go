@@ -1,0 +1,67 @@
+package agent
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// maxInstructions bounds the AGENTS.md text a system prompt carries.
+const maxInstructions = 256 * 1024
+
+// systemPrompt is what the model reads before a conversation: how to work,
+// which tools it has, and the workspace's own instructions.
+func systemPrompt(workspace string, tools []ToolDef) string {
+	names := make(map[string]bool, len(tools))
+	for _, tool := range tools {
+		names[tool.Name] = true
+	}
+	var b strings.Builder
+	b.WriteString("You are an AI coding agent running in Lingzhu, a desktop coding agent harness. Help the user accomplish their goals using the tools you have available.\n\n")
+	b.WriteString("# Harness\n")
+	b.WriteString("- Responses are rendered as GitHub-flavored Markdown.\n")
+	if names["shell"] {
+		b.WriteString("- Prefer dedicated tools over shell commands; fall back to the shell when a tool cannot do what you need.\n")
+		b.WriteString("- Do not chain shell commands with separators like `echo \"====\";` or `printf '---'`; the output becomes noisy in a way that makes the user's side of the conversation worse.\n")
+	}
+	if names["write"] {
+		b.WriteString("- Use the write tool to create files or completely replace their content. Prefer using the edit tool for targeted changes.\n")
+	}
+	if names["edit"] {
+		b.WriteString("- Use the edit tool for targeted changes to existing text files. It replaces the exact text in `oldString` with `newString`, and the values must differ. By default, `oldString` must occur exactly once. If it occurs multiple times, include more surrounding context to make it unique or set `replaceAll` to true to replace every occurrence.\n")
+	}
+	b.WriteString("\n# Communication\n")
+	b.WriteString("- Use clear file paths when referring to files.\n")
+	b.WriteString("- Keep responses clear and concise, and avoid unnecessary technical jargon.\n\n")
+	b.WriteString("# Working in codebases\n")
+	b.WriteString("- Keep changes consistent with the structure, naming, style, and patterns of the surrounding code.\n")
+	b.WriteString("- Treat unfamiliar files or changes as potential user work and investigate before deleting or overwriting them.\n")
+	if workspace != "" {
+		b.WriteString("\n# Workspace\n")
+		b.WriteString("The workspace is `")
+		b.WriteString(filepath.ToSlash(workspace))
+		b.WriteString("`. Relative paths in tool calls resolve there.\n")
+	}
+	if instructions := readInstructions(workspace); instructions != "" {
+		b.WriteString("\n# Project instructions\n")
+		b.WriteString(instructions)
+	}
+	return b.String()
+}
+
+// readInstructions reads the workspace's AGENTS.md, if it has one.
+func readInstructions(workspace string) string {
+	if workspace == "" {
+		return ""
+	}
+	path := filepath.Join(workspace, "AGENTS.md")
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxInstructions {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return "Instructions from: " + filepath.ToSlash(path) + "\n" + string(data)
+}

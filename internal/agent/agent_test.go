@@ -9,7 +9,7 @@ import (
 // Without a post function, as in tests, a reply comes whole.
 func TestSendWithoutPost(t *testing.T) {
 	conv := NewConversation(1)
-	if !conv.Send("  介绍一下你自己  ", nil, nil) {
+	if !conv.Send("  介绍一下你自己  ", SendOptions{}) {
 		t.Fatal("Send refused a message")
 	}
 	if conv.Draft != "" {
@@ -35,12 +35,12 @@ func TestSendWithoutPost(t *testing.T) {
 // Empty messages send nothing, and a streaming reply takes no other.
 func TestSendRefuses(t *testing.T) {
 	conv := NewConversation(1)
-	if conv.Send("   ", nil, nil) {
+	if conv.Send("   ", SendOptions{}) {
 		t.Error("sent an empty message")
 	}
 	conv.add(RoleUser, "第一条", true)
 	conv.add(RoleAssistant, "还在写", false)
-	if conv.Send("第二条", nil, nil) {
+	if conv.Send("第二条", SendOptions{}) {
 		t.Error("sent while streaming")
 	}
 }
@@ -74,7 +74,7 @@ func TestTitleFrom(t *testing.T) {
 func TestDemoStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ch, err := Demo{}.Stream(ctx, nil)
+	ch, err := Demo{}.Stream(ctx, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

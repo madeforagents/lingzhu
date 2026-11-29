@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 	"time"
 )
@@ -16,28 +17,104 @@ type Role uint8
 const (
 	RoleUser Role = iota
 	RoleAssistant
+	RoleSystem
+	RoleTool
 )
+
+// ToolCall is one function call a model asked for.
+type ToolCall struct {
+	ID        string
+	Name      string
+	Arguments string
+}
+
+// ToolDef describes a tool a model may call.
+type ToolDef struct {
+	Name        string
+	Description string
+	Parameters  json.RawMessage
+}
+
+// ToolResult is what a tool returned: text the model reads and a diff the
+// view shows when the tool changed files.
+type ToolResult struct {
+	Output string
+	Diff   string
+}
+
+// ToolExecutor offers tools to a model and runs the calls it makes.
+type ToolExecutor interface {
+	Tools() []ToolDef
+	Execute(ctx context.Context, call ToolCall) (ToolResult, error)
+}
+
+// ToolCallDelta is a piece of a streamed tool call. Providers split the name
+// and arguments across events, indexed from zero.
+type ToolCallDelta struct {
+	Index     int
+	ID        string
+	Name      string
+	Arguments string
+}
+
+// Part is one piece of a message: text or a tool call with its result.
+type Part struct {
+	Type       string `json:"type"`
+	Text       string `json:"text,omitempty"`
+	Status     string `json:"status,omitempty"`
+	ToolCallID string `json:"tool_call_id,omitempty"`
+	Tool       string `json:"tool,omitempty"`
+	Input      string `json:"input,omitempty"`
+	Output     string `json:"output,omitempty"`
+	Error      string `json:"error,omitempty"`
+	Diff       string `json:"diff,omitempty"`
+}
+
+// Part statuses.
+const (
+	PartStreaming = "streaming"
+	PartRunning   = "running"
+	PartDone      = "done"
+	PartError     = "error"
+)
+
+// ErrToolLimit says a reply stopped after too many tool calls.
+const ErrToolLimit = "tool call limit reached"
 
 // Message is one turn of a conversation. Text grows while an assistant
 // reply streams in; Done is true once it is whole, and Err says why a
-// request failed.
+// request failed. Parts keep the text and tool calls in the order they
+// arrived.
 type Message struct {
-	ID   uint64
-	Role Role
-	Text string
-	Done bool
-	Err  string
+	ID         uint64
+	Role       Role
+	Text       string
+	Done       bool
+	Err        string
+	Parts      []Part
+	ToolCalls  []ToolCall
+	ToolCallID string
 }
 
-// Chunk is a piece of a streaming reply, or the error that ended it.
+// Chunk is a piece of a streaming reply, a tool call being built, or the
+// error that ended it.
 type Chunk struct {
-	Text string
-	Err  error
+	Text     string
+	ToolCall *ToolCallDelta
+	Err      error
 }
 
 // Model answers a conversation's messages, streaming its reply.
 type Model interface {
-	Stream(ctx context.Context, messages []Message) (<-chan Chunk, error)
+	Stream(ctx context.Context, messages []Message, tools []ToolDef) (<-chan Chunk, error)
+}
+
+// SendOptions says what answers a message and how its progress reaches the
+// view. A nil Post completes synchronously, as tests do.
+type SendOptions struct {
+	Post  func(func())
+	Model Model
+	Tools ToolExecutor
 }
 
 // Conversation is one chat: its title, its draft, its messages, the model
@@ -50,7 +127,7 @@ type Conversation struct {
 	UpdatedAt time.Time
 
 	// ModelProvider and ModelID choose this conversation's model. Empty
-	// means it follows the app's default model.
+	// means it uses the first configured model.
 	ModelProvider string
 	ModelID       string
 
@@ -60,6 +137,15 @@ type Conversation struct {
 
 	// Workspace is the folder the agent works in. Empty means no tools.
 	Workspace string
+
+	// Closed hides a saved conversation from the sidebar while keeping its
+	// history in the database.
+	Closed bool
+
+	// Temporary is a draft conversation: its text and settings are kept
+	// between launches, but it becomes a saved session with its first
+	// message.
+	Temporary bool
 
 	cancel context.CancelFunc
 }
@@ -84,11 +170,9 @@ func (conv *Conversation) Streaming() bool {
 	return n > 0 && conv.Messages[n-1].Role == RoleAssistant && !conv.Messages[n-1].Done
 }
 
-// Send appends text as the user's message and streams the reply from
-// model, or the demo when model is nil. post runs a function on the UI
-// thread and draws a frame after it; nil, as in tests, completes the reply
-// at once. It reports whether it sent anything.
-func (conv *Conversation) Send(text string, post func(func()), model Model) bool {
+// Send appends text as the user's message and streams the reply from the
+// model, or the demo when it is nil. It reports whether it sent anything.
+func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	text = strings.TrimSpace(text)
 	if text == "" || conv.Streaming() {
 		return false
@@ -99,56 +183,225 @@ func (conv *Conversation) Send(text string, post func(func()), model Model) bool
 	if conv.Title == "" {
 		conv.Title = titleFrom(text)
 	}
-	history := conv.history()
-	reply := conv.add(RoleAssistant, "", false)
-	if post == nil {
-		reply.Text, reply.Done = demoReply, true
-		if d, ok := model.(Demo); ok && d.Reply != "" {
-			reply.Text = d.Reply
+	if opts.Post == nil {
+		if demo, ok := opts.Model.(Demo); opts.Model == nil || ok {
+			reply := conv.add(RoleAssistant, "", false)
+			if ok {
+				reply.Text = demo.text()
+			} else {
+				reply.Text = demoReply
+			}
+			reply.Done = true
+			reply.Parts = []Part{{Type: "text", Text: reply.Text, Status: PartDone}}
+			return true
 		}
-		return true
-	}
-	if model == nil {
-		model = Demo{}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	conv.cancel = cancel
+	if opts.Post == nil {
+		defer cancel()
+		conv.run(ctx, opts)
+		return true
+	}
 	go func() {
 		defer cancel()
-		ch, err := model.Stream(ctx, history)
+		conv.run(ctx, opts)
+	}()
+	return true
+}
+
+// maxToolSteps bounds a reply that keeps calling tools.
+const maxToolSteps = 24
+
+// run streams one reply, running its tool calls and asking the model again
+// until it answers without one.
+func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
+	post := opts.Post
+	if post == nil {
+		post = func(func()) {}
+	}
+	model := opts.Model
+	if model == nil {
+		model = Demo{}
+	}
+	var defs []ToolDef
+	if opts.Tools != nil {
+		defs = opts.Tools.Tools()
+	}
+	prompt := systemPrompt(conv.Workspace, defs)
+	for step := 0; step < maxToolSteps; step++ {
+		if ctx.Err() != nil {
+			return
+		}
+		messages := conv.history(prompt)
+		reply := conv.add(RoleAssistant, "", false)
+		ch, err := model.Stream(ctx, messages, defs)
 		if err != nil {
 			if ctx.Err() == nil {
-				post(func() {
-					reply.Err, reply.Done = err.Error(), true
-				})
+				reply.Err, reply.Done = err.Error(), true
+				reply.TextsDone()
+				post(func() {})
 			}
 			return
 		}
-		var text strings.Builder
+		textPart := -1
+		pending := map[int]*pendingCall{}
 		for chunk := range ch {
 			if chunk.Err != nil {
 				if ctx.Err() == nil {
-					post(func() {
-						reply.Err, reply.Done = chunk.Err.Error(), true
-					})
+					reply.Err, reply.Done = chunk.Err.Error(), true
+					reply.TextsDone()
+					post(func() {})
 				}
 				return
 			}
-			if chunk.Text == "" {
-				continue
-			}
-			text.WriteString(chunk.Text)
-			content := text.String()
-			post(func() {
-				if reply.Done {
-					return
+			if chunk.Text != "" {
+				if textPart < 0 {
+					reply.Parts = append(reply.Parts, Part{Type: "text", Status: PartStreaming})
+					textPart = len(reply.Parts) - 1
 				}
-				reply.Text = content
+				reply.Text += chunk.Text
+				reply.Parts[textPart].Text += chunk.Text
+				post(func() {})
+			}
+			if chunk.ToolCall != nil {
+				call := pending[chunk.ToolCall.Index]
+				if call == nil {
+					call = &pendingCall{}
+					pending[chunk.ToolCall.Index] = call
+				}
+				call.add(chunk.ToolCall)
+			}
+		}
+		if ctx.Err() != nil {
+			reply.Done = true
+			reply.TextsDone()
+			return
+		}
+		if textPart >= 0 {
+			reply.Parts[textPart].Status = PartDone
+		}
+		calls := orderedCalls(pending)
+		if len(calls) == 0 {
+			reply.Done = true
+			post(func() {})
+			return
+		}
+		reply.ToolCalls = calls
+		first := len(reply.Parts)
+		for _, call := range calls {
+			reply.Parts = append(reply.Parts, Part{
+				Type:       "tool",
+				Status:     PartRunning,
+				ToolCallID: call.ID,
+				Tool:       call.Name,
+				Input:      call.Arguments,
 			})
 		}
-		post(func() { reply.Done = true })
-	}()
-	return true
+		post(func() {})
+		for i, call := range calls {
+			part := &reply.Parts[first+i]
+			if opts.Tools == nil {
+				part.Status = PartError
+				part.Error = "no tools are available"
+				post(func() {})
+				continue
+			}
+			result, err := opts.Tools.Execute(ctx, call)
+			if ctx.Err() != nil {
+				part.Status = PartError
+				part.Error = ctx.Err().Error()
+				post(func() {})
+				reply.Done = true
+				return
+			}
+			if err != nil {
+				part.Status = PartError
+				part.Error = err.Error()
+			} else {
+				part.Status = PartDone
+				part.Output = result.Output
+				part.Diff = result.Diff
+			}
+			post(func() {})
+		}
+		reply.Done = true
+		post(func() {})
+		if step == maxToolSteps-1 {
+			last := conv.add(RoleAssistant, "", true)
+			last.Err = ErrToolLimit
+			post(func() {})
+			return
+		}
+	}
+}
+
+// StopTools marks the tool parts a stop cut short as canceled.
+func (m *Message) StopTools() {
+	for i := range m.Parts {
+		if m.Parts[i].Type == "tool" && m.Parts[i].Status == PartRunning {
+			m.Parts[i].Status = PartError
+			m.Parts[i].Error = context.Canceled.Error()
+		}
+	}
+}
+
+// TextsDone stops the streaming mark of every text part.
+func (m *Message) TextsDone() {
+	for i := range m.Parts {
+		if m.Parts[i].Type == "text" && m.Parts[i].Status == PartStreaming {
+			m.Parts[i].Status = PartDone
+		}
+	}
+}
+
+// pendingCall assembles the pieces of a streamed tool call.
+type pendingCall struct {
+	id, name, arguments strings.Builder
+}
+
+func (p *pendingCall) add(delta *ToolCallDelta) {
+	if delta.ID != "" {
+		p.id.Reset()
+		p.id.WriteString(delta.ID)
+	}
+	if delta.Name != "" {
+		p.name.WriteString(delta.Name)
+	}
+	if delta.Arguments != "" {
+		p.arguments.WriteString(delta.Arguments)
+	}
+}
+
+// orderedCalls returns the assembled calls in the order the model made them.
+func orderedCalls(pending map[int]*pendingCall) []ToolCall {
+	if len(pending) == 0 {
+		return nil
+	}
+	maxIndex := -1
+	for index := range pending {
+		if index > maxIndex {
+			maxIndex = index
+		}
+	}
+	calls := make([]ToolCall, 0, len(pending))
+	for index := 0; index <= maxIndex; index++ {
+		call := pending[index]
+		if call == nil {
+			continue
+		}
+		id := call.id.String()
+		if id == "" {
+			id = "call_" + time.Now().Format("150405.000000")
+		}
+		name := strings.TrimSpace(call.name.String())
+		arguments := strings.TrimSpace(call.arguments.String())
+		if arguments == "" {
+			arguments = "{}"
+		}
+		calls = append(calls, ToolCall{ID: id, Name: name, Arguments: arguments})
+	}
+	return calls
 }
 
 // Stop ends the reply that is streaming.
@@ -156,6 +409,8 @@ func (conv *Conversation) Stop() {
 	n := len(conv.Messages)
 	if n > 0 && conv.Messages[n-1].Role == RoleAssistant {
 		conv.Messages[n-1].Done = true
+		conv.Messages[n-1].StopTools()
+		conv.Messages[n-1].TextsDone()
 	}
 	if conv.cancel != nil {
 		conv.cancel()
@@ -164,13 +419,47 @@ func (conv *Conversation) Stop() {
 }
 
 // history copies the messages to send: what a model reads, without what it
-// is about to write.
-func (conv *Conversation) history() []Message {
-	out := make([]Message, len(conv.Messages))
-	for i, m := range conv.Messages {
-		out[i] = *m
+// is about to write. Tool results follow the assistant message that asked
+// for them.
+func (conv *Conversation) history(prompt string) []Message {
+	out := make([]Message, 0, len(conv.Messages)+4)
+	if prompt != "" {
+		out = append(out, Message{Role: RoleSystem, Text: prompt})
+	}
+	for _, m := range conv.Messages {
+		if m.Role == RoleAssistant && !m.Done {
+			continue
+		}
+		out = append(out, *m)
+		if m.Role != RoleAssistant || len(m.ToolCalls) == 0 {
+			continue
+		}
+		for _, call := range m.ToolCalls {
+			out = append(out, Message{
+				Role:       RoleTool,
+				ToolCallID: call.ID,
+				Text:       m.toolOutput(call.ID),
+			})
+		}
 	}
 	return out
+}
+
+// toolOutput is what a tool call returned, as the model reads it.
+func (m *Message) toolOutput(callID string) string {
+	for _, part := range m.Parts {
+		if part.Type != "tool" || part.ToolCallID != callID {
+			continue
+		}
+		if part.Error != "" {
+			return "Error: " + part.Error
+		}
+		if part.Output != "" {
+			return part.Output
+		}
+		return "Tool returned no output"
+	}
+	return "Tool returned no output"
 }
 
 // add appends a message and returns it.
@@ -188,4 +477,21 @@ func titleFrom(text string) string {
 		runes = append(runes[:24], '…')
 	}
 	return string(runes)
+}
+
+// ToolCallsFromParts restores the calls an assistant message made from its
+// persisted tool parts.
+func ToolCallsFromParts(parts []Part) []ToolCall {
+	var calls []ToolCall
+	for _, part := range parts {
+		if part.Type != "tool" || part.ToolCallID == "" {
+			continue
+		}
+		calls = append(calls, ToolCall{
+			ID:        part.ToolCallID,
+			Name:      part.Tool,
+			Arguments: part.Input,
+		})
+	}
+	return calls
 }

@@ -36,6 +36,10 @@ type viewState struct {
 	modelPickerConv uint64
 	modelPickerRef  provider.Ref
 
+	permissionOpen  bool
+	permission      *permissionPrompt
+	permissionQueue []*permissionPrompt
+
 	appearanceOpen  bool
 	preferencesOpen bool
 	language        string
@@ -116,6 +120,7 @@ func (a *App) View(c *ui.Context) {
 		a.searchDialog(c)
 		a.settingsDialog(c)
 		a.modelPickerDialog(c)
+		a.permissionDialog(c)
 		a.appearanceDialog(c)
 		a.preferencesDialog(c)
 	})

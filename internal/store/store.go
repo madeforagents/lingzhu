@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/permission"
 	"lingzhu/internal/provider"
 
 	_ "modernc.org/sqlite"
@@ -25,7 +26,7 @@ const (
 	chatsFile    = "conversations.json"
 	settingsFile = "settings.json"
 
-	schemaVersion = 2
+	schemaVersion = 5
 )
 
 // Store is the app's SQLite database.
@@ -101,6 +102,16 @@ func (s *Store) init(version int) error {
 			return err
 		}
 	}
+	if version < 4 {
+		if err := s.addColumn("conversations", "closed INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
+	}
+	if version < 5 {
+		if err := s.addColumn("conversations", "temporary INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
+	}
 	if _, err := s.db.Exec("PRAGMA user_version = " + strconv.Itoa(schemaVersion)); err != nil {
 		return fmt.Errorf("store: schema version: %w", err)
 	}
@@ -117,7 +128,9 @@ var schema = []string{
 		model_provider TEXT NOT NULL DEFAULT '',
 		model_id TEXT NOT NULL DEFAULT '',
 		session_id TEXT NOT NULL DEFAULT '',
-		workspace TEXT NOT NULL DEFAULT ''
+		workspace TEXT NOT NULL DEFAULT '',
+		closed INTEGER NOT NULL DEFAULT 0,
+		temporary INTEGER NOT NULL DEFAULT 0
 	)`,
 	`CREATE TABLE IF NOT EXISTS messages (
 		conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -153,6 +166,13 @@ var schema = []string{
 	`CREATE TABLE IF NOT EXISTS app_state (
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS permission_rules (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		action TEXT NOT NULL,
+		resource TEXT NOT NULL,
+		created_at INTEGER NOT NULL DEFAULT 0,
+		UNIQUE(action, resource)
 	)`,
 }
 
@@ -331,7 +351,7 @@ func (s *Store) Close() error {
 // comes back whole, and one that never got text goes.
 func (s *Store) LoadChats() (Chats, error) {
 	rows, err := s.db.Query(`SELECT id, title, draft, updated_at,
-		model_provider, model_id, session_id, workspace
+		model_provider, model_id, session_id, workspace, closed, temporary
 		FROM conversations ORDER BY position`)
 	if err != nil {
 		return Chats{}, err
@@ -348,8 +368,10 @@ func (s *Store) LoadChats() (Chats, error) {
 			model     string
 			sessionID string
 			workspace string
+			closed    int
+			temporary int
 		)
-		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &sessionID, &workspace); err != nil {
+		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &sessionID, &workspace, &closed, &temporary); err != nil {
 			rows.Close()
 			return Chats{}, err
 		}
@@ -365,6 +387,8 @@ func (s *Store) LoadChats() (Chats, error) {
 			ModelID:       model,
 			SessionID:     sessionID,
 			Workspace:     workspace,
+			Closed:        closed != 0,
+			Temporary:     temporary != 0,
 		}
 		out.Conversations = append(out.Conversations, conv)
 		byID[id] = conv
@@ -398,13 +422,25 @@ func (s *Store) LoadChats() (Chats, error) {
 		if conv == nil {
 			continue
 		}
-		conv.Messages = append(conv.Messages, &agent.Message{
+		message := &agent.Message{
 			ID:   id,
 			Role: agent.Role(role),
 			Text: textOrParts(text, parts),
 			Done: done != 0,
 			Err:  errMsg,
-		})
+		}
+		if stored := textParts(parts); len(stored) > 0 {
+			message.Parts = stored
+			message.ToolCalls = agent.ToolCallsFromParts(stored)
+			if message.Text == "" {
+				message.Text = textPartsText(stored)
+			} else if !hasTextPart(stored) {
+				message.Parts = append([]agent.Part{{Type: "text", Text: message.Text}}, stored...)
+			}
+		} else if message.Text != "" {
+			message.Parts = []agent.Part{{Type: "text", Text: message.Text}}
+		}
+		conv.Messages = append(conv.Messages, message)
 	}
 	if err := messages.Err(); err != nil {
 		messages.Close()
@@ -433,17 +469,40 @@ func textOrParts(text, parts string) string {
 	if text != "" {
 		return text
 	}
-	var stored []storedPart
-	if err := json.Unmarshal([]byte(parts), &stored); err != nil {
-		return ""
+	return textPartsText(textParts(parts))
+}
+
+// textParts reads a message's parts, keeping old rows readable.
+func textParts(parts string) []agent.Part {
+	if parts == "" || parts == "[]" {
+		return nil
 	}
+	var stored []agent.Part
+	if err := json.Unmarshal([]byte(parts), &stored); err != nil {
+		return nil
+	}
+	return stored
+}
+
+// textPartsText joins the text parts of a message.
+func textPartsText(parts []agent.Part) string {
 	var b strings.Builder
-	for _, part := range stored {
+	for _, part := range parts {
 		if part.Type == "text" {
 			b.WriteString(part.Text)
 		}
 	}
 	return b.String()
+}
+
+// hasTextPart reports whether a message already has a text part.
+func hasTextPart(parts []agent.Part) bool {
+	for _, part := range parts {
+		if part.Type == "text" {
+			return true
+		}
+	}
+	return false
 }
 
 // SaveChats writes the conversations and the chosen one, replacing what was
@@ -468,17 +527,17 @@ func (s *Store) SaveChats(state Chats) error {
 		}
 		if _, err := tx.Exec(
 			`INSERT INTO conversations
-			(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace, closed, temporary)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
-			conv.ModelProvider, conv.ModelID, sessionID, conv.Workspace,
+			conv.ModelProvider, conv.ModelID, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
 		); err != nil {
 			return err
 		}
 		for mpos, m := range conv.Messages {
-			parts := []storedPart{}
-			if m.Text != "" {
-				parts = append(parts, storedPart{Type: "text", Text: m.Text})
+			parts := m.Parts
+			if len(parts) == 0 && m.Text != "" {
+				parts = []agent.Part{{Type: "text", Text: m.Text}}
 			}
 			partsJSON, err := json.Marshal(parts)
 			if err != nil {
@@ -508,6 +567,98 @@ func (s *Store) SaveChats(state Chats) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// SaveDraftText writes a conversation's composer text as it changes. A
+// draft first typed in becomes a temporary conversation, so it comes back at
+// the next launch; the first send promotes it to a saved session.
+func (s *Store) SaveDraftText(conv *agent.Conversation, position int) error {
+	sessionID := conv.SessionID
+	if sessionID == "" {
+		sessionID = agent.NewSessionID()
+		conv.SessionID = sessionID
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO conversations
+		(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace, closed, temporary)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET draft = excluded.draft`,
+		conv.ID, position, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
+		conv.ModelProvider, conv.ModelID, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
+	)
+	return err
+}
+
+// SaveSelected writes the conversation the sidebar chose.
+func (s *Store) SaveSelected(id uint64) error {
+	_, err := s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('selected', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		strconv.FormatUint(id, 10),
+	)
+	return err
+}
+
+// LoadLastModel reads the model the user chose last, which conversations
+// without one start from.
+func (s *Store) LoadLastModel() (provider.Ref, error) {
+	var value string
+	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'last_model'").Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return provider.Ref{}, nil
+	}
+	if err != nil {
+		return provider.Ref{}, err
+	}
+	var ref provider.Ref
+	if err := json.Unmarshal([]byte(value), &ref); err != nil {
+		return provider.Ref{}, err
+	}
+	return ref, nil
+}
+
+// SaveLastModel writes the model the user chose last.
+func (s *Store) SaveLastModel(ref provider.Ref) error {
+	data, err := json.Marshal(ref)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('last_model', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		string(data),
+	)
+	return err
+}
+
+// LoadRecentWorkspaces reads the folders the user chose lately, newest
+// first.
+func (s *Store) LoadRecentWorkspaces() ([]string, error) {
+	var value string
+	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'recent_workspaces'").Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	if err := json.Unmarshal([]byte(value), &paths); err != nil {
+		return nil, err
+	}
+	return paths, nil
+}
+
+// SaveRecentWorkspaces writes the folders the user chose lately, newest
+// first.
+func (s *Store) SaveRecentWorkspaces(paths []string) error {
+	data, err := json.Marshal(paths)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('recent_workspaces', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		string(data),
+	)
+	return err
 }
 
 // LoadProviders reads the configured providers.
@@ -572,6 +723,38 @@ func (s *Store) SaveProvider(cfg provider.Config) error {
 // DeleteProvider removes a provider.
 func (s *Store) DeleteProvider(id string) error {
 	_, err := s.db.Exec("DELETE FROM provider_configs WHERE id = ?", id)
+	return err
+}
+
+// LoadPermissionRules reads the approvals the user chose to remember.
+func (s *Store) LoadPermissionRules() ([]permission.Rule, error) {
+	rows, err := s.db.Query("SELECT action, resource FROM permission_rules ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []permission.Rule
+	for rows.Next() {
+		var rule permission.Rule
+		if err := rows.Scan(&rule.Action, &rule.Resource); err != nil {
+			return nil, err
+		}
+		rule.Effect = permission.Allow
+		out = append(out, rule)
+	}
+	return out, rows.Err()
+}
+
+// SavePermissionRule remembers one approval.
+func (s *Store) SavePermissionRule(rule permission.Rule) error {
+	if rule.Action == "" || rule.Resource == "" {
+		return nil
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO permission_rules (action, resource, created_at) VALUES (?, ?, ?)
+		 ON CONFLICT(action, resource) DO NOTHING`,
+		rule.Action, rule.Resource, time.Now().UnixNano(),
+	)
 	return err
 }
 
@@ -705,10 +888,15 @@ func (s *Store) empty(table string) (bool, error) {
 func normalize(conv *agent.Conversation) {
 	for _, m := range conv.Messages {
 		m.Done = true
+		for i := range m.Parts {
+			if m.Parts[i].Status == agent.PartRunning || m.Parts[i].Status == agent.PartStreaming {
+				m.Parts[i].Status = agent.PartDone
+			}
+		}
 	}
 	if n := len(conv.Messages); n > 0 {
 		last := conv.Messages[n-1]
-		if last.Role == agent.RoleAssistant && last.Text == "" && last.Err == "" {
+		if last.Role == agent.RoleAssistant && last.Text == "" && last.Err == "" && len(last.Parts) == 0 {
 			conv.Messages = conv.Messages[:n-1]
 		}
 	}

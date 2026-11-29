@@ -89,6 +89,31 @@ func TestNewChat(t *testing.T) {
 	}
 }
 
+// A draft is not a session yet: its welcome and composer stay centered
+// together, and the first message sends the composer to the bottom.
+func TestTemporaryChatCentered(t *testing.T) {
+	a := New()
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	send, ok := tt.Find("发送")
+	if !ok {
+		t.Fatalf("no send button in %q", tt.Texts())
+	}
+	if center := send.Y + send.H/2; center > 500 {
+		t.Errorf("draft composer center is %.1f, not centered", center)
+	}
+	tt.Type("第一条消息")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	send, ok = tt.Find("发送")
+	if !ok {
+		t.Fatalf("no send button after sending in %q", tt.Texts())
+	}
+	if center := send.Y + send.H/2; center < 600 {
+		t.Errorf("composer center after sending is %.1f, not at the bottom", center)
+	}
+}
+
 // The settings menu opens the provider dialog.
 func TestProviderSettings(t *testing.T) {
 	a := New()
@@ -395,9 +420,55 @@ func TestConversationModel(t *testing.T) {
 	if got := a.modelRef(conv); got != (provider.Ref{Provider: "custom-1", Model: "b"}) {
 		t.Errorf("model ref %+v", got)
 	}
+	if a.lastModel != (provider.Ref{Provider: "custom-1", Model: "b"}) {
+		t.Errorf("last model %+v", a.lastModel)
+	}
 	next := a.newChat()
 	if got := a.modelRef(next); got != (provider.Ref{Provider: "custom-1", Model: "b"}) {
 		t.Errorf("new chat uses %+v", got)
+	}
+}
+
+// A conversation without its own model uses the one chosen last, and falls
+// back to the first when that model is gone.
+func TestLastModelFallback(t *testing.T) {
+	a := New()
+	a.providers = []provider.Config{{
+		ID: "openai", Preset: provider.OpenAI, Name: "OpenAI",
+		Models: []provider.Model{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}},
+	}}
+	a.lastModel = provider.Ref{Provider: "openai", Model: "b"}
+	conv := a.current()
+	if got := a.modelRef(conv); got != a.lastModel {
+		t.Errorf("unset conversation uses %+v", got)
+	}
+	a.lastModel = provider.Ref{Provider: "openai", Model: "gone"}
+	if got := a.modelRef(conv); got != (provider.Ref{Provider: "openai", Model: "a"}) {
+		t.Errorf("missing last model uses %+v", got)
+	}
+}
+
+// The model chosen last comes back after a restart, instead of the first.
+func TestLastModelPersists(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	a.providers = []provider.Config{{
+		ID: "custom-1", Preset: provider.Custom, Name: "Local",
+		Models: []provider.Model{{ID: "first"}, {ID: "b"}},
+	}}
+	a.rememberModel(provider.Ref{Provider: "custom-1", Model: "b"})
+	a.Close()
+
+	b := New()
+	b.dataDir = a.dataDir
+	b.providers = a.providers
+	defer b.Close()
+	if err := b.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	b.loadLastModel()
+	if got := b.modelRef(b.current()); got != (provider.Ref{Provider: "custom-1", Model: "b"}) {
+		t.Errorf("restarted model %+v", got)
 	}
 }
 
@@ -699,9 +770,8 @@ func TestSearchResults(t *testing.T) {
 	}
 }
 
-// The sidebar's context menu deletes a conversation and keeps the chosen
-// one.
-func TestDeleteChat(t *testing.T) {
+// Closing a saved conversation hides it and keeps the chosen open one.
+func TestCloseChat(t *testing.T) {
 	a := New()
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("第一个")
@@ -712,16 +782,246 @@ func TestDeleteChat(t *testing.T) {
 	tt.Type("第二个")
 	tt.Key(0, ui.KeyEnter)
 
+	first := a.chats[0]
 	if err := tt.RightClick("第一个"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("删除对话"); err != nil {
+	if err := tt.ChooseMenuItem("关闭对话"); err != nil {
 		t.Fatal(err)
 	}
-	if len(a.chats) != 1 {
-		t.Fatalf("%d conversations after deleting", len(a.chats))
+	tt.Frame()
+	if len(a.chats) != 2 || !first.Closed {
+		t.Fatalf("chats after closing: %+v", a.chats)
 	}
 	if got := a.current().Title; got != "第二个" {
-		t.Errorf("chose %q after deleting", got)
+		t.Errorf("chose %q after closing", got)
+	}
+	if err := tt.RightClick("第二个"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("关闭对话"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.current() != nil || !a.chats[1].Closed {
+		t.Fatalf("after closing the last open chat: %+v", a.chats)
+	}
+	if !tt.HasText(a.text.NoChats()) {
+		t.Errorf("no empty view in %q", tt.Texts())
+	}
+	a.view.searchQuery = "第一个"
+	results := a.searchResults()
+	if len(results) != 1 || results[0] != first {
+		t.Fatalf("search results %+v", results)
+	}
+	a.chooseSearchResult(first)
+	if first.Closed || a.current() != first {
+		t.Errorf("closed chat was not reopened: %+v", first)
+	}
+}
+
+// A new conversation is kept as a draft and becomes a saved session with
+// its first message.
+func TestDraftChat(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	a.saveChats()
+	stored, err := a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 1 || !stored.Conversations[0].Temporary {
+		t.Fatalf("drafts %+v", stored.Conversations)
+	}
+	if !a.send(a.current(), "开始会话") {
+		t.Fatal("send refused")
+	}
+	if a.current().Temporary {
+		t.Error("the sent conversation is still temporary")
+	}
+	stored, err = a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 1 || stored.Conversations[0].Temporary ||
+		stored.Conversations[0].Title != "开始会话" {
+		t.Errorf("saved conversations %+v", stored.Conversations)
+	}
+}
+
+// Unsent text typed in a draft comes back after a restart, as opencode
+// keeps a prompt it has not sent.
+func TestDraftTextPersists(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("还没发送的内容")
+	if got := a.current().Draft; got != "还没发送的内容" {
+		t.Fatalf("draft %q", got)
+	}
+	a.Close()
+
+	b := New()
+	b.dataDir = a.dataDir
+	defer b.Close()
+	if err := b.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	b.loadChats()
+	if len(b.chats) != 1 || !b.chats[0].Temporary || b.chats[0].Draft != "还没发送的内容" {
+		t.Fatalf("restored chats %+v", b.chats)
+	}
+	if b.current() != b.chats[0] {
+		t.Errorf("restored draft is not chosen")
+	}
+}
+
+// Unsent text in a saved conversation comes back too, as opencode keeps
+// every prompt it has not sent.
+func TestChatDraftPersists(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	if !a.send(a.current(), "第一条") {
+		t.Fatal("send refused")
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("下一条还没发")
+	if got := a.current().Draft; got != "下一条还没发" {
+		t.Fatalf("draft %q", got)
+	}
+	a.Close()
+
+	b := New()
+	b.dataDir = a.dataDir
+	defer b.Close()
+	if err := b.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	b.loadChats()
+	if len(b.chats) != 1 || b.chats[0].Draft != "下一条还没发" || len(b.chats[0].Messages) != 2 {
+		t.Fatalf("restored chats %+v", b.chats)
+	}
+}
+
+// Closing a draft forgets its text, as closing a draft tab in opencode
+// removes what it kept.
+func TestCloseDraftForgetsText(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("临时内容")
+	a.closeChat(a.current().ID)
+	if len(a.chats) != 0 {
+		t.Fatalf("chats after closing the draft: %+v", a.chats)
+	}
+	stored, err := a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 0 {
+		t.Errorf("drafts after close: %+v", stored.Conversations)
+	}
+}
+
+// Closing the last draft leaves an empty view, not another conversation.
+func TestCloseLastDraft(t *testing.T) {
+	a := New()
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	a.closeChat(a.current().ID)
+	if len(a.chats) != 0 || a.current() != nil {
+		t.Fatalf("chats after closing the last draft: %+v", a.chats)
+	}
+	tt.Frame()
+	if !tt.HasText(a.text.NoChats()) {
+		t.Errorf("no empty view in %q", tt.Texts())
+	}
+	if err := tt.Click("新建对话"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.chats) != 1 || !a.current().Temporary {
+		t.Errorf("new chat after empty view: %+v", a.chats)
+	}
+}
+
+// Closing the last saved conversation keeps it in the database, and search
+// reopens it.
+func TestCloseLastSavedChat(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	if !a.send(a.current(), "只有一个") {
+		t.Fatal("send refused")
+	}
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := a.store.LoadChats(); err != nil || len(stored.Conversations) != 1 {
+		t.Fatalf("stored before close: %+v, %v", stored, err)
+	}
+	closed := a.current()
+	a.closeChat(closed.ID)
+	if a.current() != nil || len(a.chats) != 1 || !closed.Closed {
+		t.Fatalf("after close: %+v", a.chats)
+	}
+	stored, err := a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 1 || !stored.Conversations[0].Closed {
+		t.Errorf("saved conversations after close: %+v", stored.Conversations)
+	}
+	a.view.searchQuery = "只有一个"
+	results := a.searchResults()
+	if len(results) != 1 || results[0] != closed {
+		t.Fatalf("search results %+v", results)
+	}
+	a.chooseSearchResult(closed)
+	if closed.Closed || a.current() != closed {
+		t.Errorf("closed chat was not reopened: %+v", closed)
+	}
+	stored, err = a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 1 || stored.Conversations[0].Closed {
+		t.Errorf("reopened conversation was not saved: %+v", stored.Conversations)
+	}
+}
+
+// Hovering a conversation shows a close button.
+func TestHoverCloseChat(t *testing.T) {
+	a := New()
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("要关闭的会话")
+	tt.Key(0, ui.KeyEnter)
+	if err := tt.Click("新建对话"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("保留的会话")
+	tt.Key(0, ui.KeyEnter)
+	rect, ok := tt.Find("要关闭的会话")
+	if !ok {
+		t.Fatal("conversation not found")
+	}
+	tt.Move(rect.X+20, rect.Y+rect.H/2)
+	tt.Frame()
+	if err := tt.Click("×"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.chats) != 2 || !a.chats[0].Closed || a.current().Title != "保留的会话" {
+		t.Errorf("chats after hover close: %+v", a.chats)
 	}
 }
