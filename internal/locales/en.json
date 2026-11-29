@@ -65,6 +65,21 @@
   "toolFailed": "Failed",
   "toolCanceled": "Stopped",
   "toolDenied": "Denied",
+  "toolRead": "Read",
+  "toolGlob": "Glob",
+  "toolGrep": "Grep",
+  "toolEdit": "Edit",
+  "toolWrite": "Write",
+  "toolShell": "Shell",
+  "toolOther": "Tool",
+  "toolExit": "exit {code}",
+  "@toolExit": {
+    "description": "The exit code a shell command ended with, beside its row.",
+    "placeholders": {
+      "code": { "type": "int", "example": "1" }
+    }
+  },
+  "toolTimeout": "timed out",
   "toolLimit": "The tool call limit was reached, so the reply stopped.",
   "permissionTitle": "Approval needed",
   "permissionRead": "Read a file",

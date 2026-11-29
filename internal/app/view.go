@@ -1,6 +1,9 @@
 package app
 
 import (
+	"strconv"
+	"strings"
+
 	"lingzhu/internal/agent"
 	"lingzhu/internal/components"
 	"lingzhu/internal/provider"
@@ -15,6 +18,10 @@ import (
 type viewState struct {
 	lists map[uint64]*ui.ListState
 	md    markdown.Options
+
+	// openParts keeps which tool calls are open, by conversation, message
+	// and part, so a row stays open as the view builds again.
+	openParts map[string]*bool
 
 	// searchOpen shows the conversation search dialog. searchQuery is what
 	// the field edits, searchSeen the query the results were last built for,
@@ -71,16 +78,24 @@ func newViewState() viewState {
 // sync drops what no conversation holds anymore, as the list of a deleted
 // chat.
 func (v *viewState) sync(chats []*agent.Conversation) {
+	live := make(map[uint64]bool, len(chats))
+	for _, conv := range chats {
+		live[conv.ID] = true
+	}
 	for id := range v.lists {
-		live := false
-		for _, conv := range chats {
-			if conv.ID == id {
-				live = true
-				break
-			}
-		}
-		if !live {
+		if !live[id] {
 			delete(v.lists, id)
+		}
+	}
+	for key := range v.openParts {
+		id, _, ok := strings.Cut(key, ":")
+		if !ok {
+			delete(v.openParts, key)
+			continue
+		}
+		parsed, err := strconv.ParseUint(id, 10, 64)
+		if err != nil || !live[parsed] {
+			delete(v.openParts, key)
 		}
 	}
 }
@@ -97,6 +112,20 @@ func (v *viewState) listFor(id uint64) *ui.ListState {
 		v.lists[id] = list
 	}
 	return list
+}
+
+// openPart returns the open state of a tool call, shared by the frames that
+// draw it and the clicks that open it.
+func (v *viewState) openPart(key string) *bool {
+	if v.openParts == nil {
+		v.openParts = map[string]*bool{}
+	}
+	open := v.openParts[key]
+	if open == nil {
+		open = new(bool)
+		v.openParts[key] = open
+	}
+	return open
 }
 
 // View builds the window: its title bar, the conversations beside the chat.

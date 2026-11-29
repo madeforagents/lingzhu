@@ -60,7 +60,8 @@ func TestDraftWorkspaceChoice(t *testing.T) {
 	}
 }
 
-// An assistant message with a tool call draws a card with its result.
+// An assistant message with a tool call draws one line, opening to its
+// result when clicked.
 func TestToolCard(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -80,14 +81,24 @@ func TestToolCard(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	for _, want := range []string{"read", "main.go", "package main"} {
+	for _, want := range []string{"读取", "main.go"} {
 		if !tt.HasText(want) {
 			t.Errorf("no %q in %q", want, tt.Texts())
 		}
 	}
+	if tt.HasText("package main") {
+		t.Fatalf("output shows while the row is closed: %q", tt.Texts())
+	}
+	if err := tt.Click("读取 main.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("package main") {
+		t.Errorf("no output after opening in %q", tt.Texts())
+	}
 }
 
-// A diff part shows added and removed lines.
+// A diff part counts its changes on the row and shows the diff when opened.
 func TestToolDiff(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -101,8 +112,124 @@ func TestToolDiff(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	if !tt.HasText("+1") || !tt.HasText("−1") {
+		t.Errorf("no change counts in %q", tt.Texts())
+	}
+	if tt.HasText("-old") || tt.HasText("+new") {
+		t.Fatalf("diff shows while the row is closed: %q", tt.Texts())
+	}
+	if err := tt.Click("编辑 main.go"); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText("-old") || !tt.HasText("+new") {
-		t.Errorf("no diff in %q", tt.Texts())
+		t.Errorf("no diff after opening in %q", tt.Texts())
+	}
+}
+
+// A shell command that exited non-zero says so on its row, before it is
+// opened.
+func TestToolShellExit(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{{
+			Type: "tool", Status: agent.PartDone, ToolCallID: "call_1", Tool: "shell",
+			Input: `{"command":"false"}`, Output: "(exit code 1)\n",
+		}},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.ToolExit(1)) {
+		t.Errorf("no exit code in %q", tt.Texts())
+	}
+}
+
+// A command that timed out says that on its row.
+func TestToolShellTimeout(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{{
+			Type: "tool", Status: agent.PartDone, ToolCallID: "call_1", Tool: "shell",
+			Input: `{"command":"sleep 10"}`, Output: "(command timed out after 2m0s)\n",
+		}},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.ToolTimeout()) {
+		t.Errorf("no timeout in %q", tt.Texts())
+	}
+}
+
+// A failed call shows that it failed, and its error when opened.
+func TestToolErrorRow(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{{
+			Type: "tool", Status: agent.PartError, ToolCallID: "call_1", Tool: "read",
+			Input: `{"path":"missing.go"}`, Error: "file not found",
+		}},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.ToolFailed()) {
+		t.Errorf("no failure in %q", tt.Texts())
+	}
+	if tt.HasText("file not found") {
+		t.Fatalf("error shows while the row is closed: %q", tt.Texts())
+	}
+	if err := tt.Click("读取 missing.go"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("file not found") {
+		t.Errorf("no error after opening in %q", tt.Texts())
+	}
+}
+
+// diffStats reads a diff's file and its added and removed lines.
+func TestDiffStats(t *testing.T) {
+	path, additions, deletions := diffStats("--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-old\n+new\n")
+	if path != "main.go" || additions != 1 || deletions != 1 {
+		t.Errorf("path %q, +%d, -%d", path, additions, deletions)
+	}
+}
+
+// shellExit reads the exit code a shell tool writes after its output.
+func TestShellExit(t *testing.T) {
+	if code, ok := shellExit("out\n(exit code 2)\n"); !ok || code != 2 {
+		t.Errorf("exit %d, %v", code, ok)
+	}
+	if _, ok := shellExit("all good\n"); ok {
+		t.Error("read an exit code from a successful command")
+	}
+}
+
+// diffLines drops only the diff's own file headers, not changed lines that
+// happen to begin with dashes or pluses.
+func TestDiffLinesKeepsChangedDashes(t *testing.T) {
+	lines := diffLines("--- a/x\n+++ b/x\n@@ -1 +1 @@\n--- old comment\n+++ new comment\n")
+	if len(lines) != 3 || lines[1] != "--- old comment" || lines[2] != "+++ new comment" {
+		t.Errorf("lines %q", lines)
+	}
+}
+
+// toolSummary names a call's subject on one line, whatever the tool.
+func TestToolSummary(t *testing.T) {
+	if got := toolSummary("shell", "{\"command\":\"go test\\n./...\"}"); got != "go test ./..." {
+		t.Errorf("command summary %q", got)
+	}
+	if got := toolSummary("read", `{"path":"main.go","pattern":"x"}`); got != "main.go" {
+		t.Errorf("path summary %q", got)
+	}
+	if got := toolSummary("grep", `{"path":"internal","pattern":"func main"}`); got != "func main" {
+		t.Errorf("grep summary %q", got)
+	}
+	if got := toolSummary("read", `not json`); got != "" {
+		t.Errorf("bad input summary %q", got)
 	}
 }
 

@@ -632,6 +632,100 @@ func (msgs Messages) ToolDenied() string {
 	return Catalog.Format(msgs.locale, "toolDenied", nil)
 }
 
+// ToolRead says "读取"
+// in the language the app shows.
+func ToolRead() string { return In(i18n.Locale()).ToolRead() }
+
+// ToolRead says "读取"
+// in the language of msgs.
+func (msgs Messages) ToolRead() string {
+	return Catalog.Format(msgs.locale, "toolRead", nil)
+}
+
+// ToolGlob says "查找"
+// in the language the app shows.
+func ToolGlob() string { return In(i18n.Locale()).ToolGlob() }
+
+// ToolGlob says "查找"
+// in the language of msgs.
+func (msgs Messages) ToolGlob() string {
+	return Catalog.Format(msgs.locale, "toolGlob", nil)
+}
+
+// ToolGrep says "搜索"
+// in the language the app shows.
+func ToolGrep() string { return In(i18n.Locale()).ToolGrep() }
+
+// ToolGrep says "搜索"
+// in the language of msgs.
+func (msgs Messages) ToolGrep() string {
+	return Catalog.Format(msgs.locale, "toolGrep", nil)
+}
+
+// ToolEdit says "编辑"
+// in the language the app shows.
+func ToolEdit() string { return In(i18n.Locale()).ToolEdit() }
+
+// ToolEdit says "编辑"
+// in the language of msgs.
+func (msgs Messages) ToolEdit() string {
+	return Catalog.Format(msgs.locale, "toolEdit", nil)
+}
+
+// ToolWrite says "写入"
+// in the language the app shows.
+func ToolWrite() string { return In(i18n.Locale()).ToolWrite() }
+
+// ToolWrite says "写入"
+// in the language of msgs.
+func (msgs Messages) ToolWrite() string {
+	return Catalog.Format(msgs.locale, "toolWrite", nil)
+}
+
+// ToolShell says "运行"
+// in the language the app shows.
+func ToolShell() string { return In(i18n.Locale()).ToolShell() }
+
+// ToolShell says "运行"
+// in the language of msgs.
+func (msgs Messages) ToolShell() string {
+	return Catalog.Format(msgs.locale, "toolShell", nil)
+}
+
+// ToolOther says "工具"
+// in the language the app shows.
+func ToolOther() string { return In(i18n.Locale()).ToolOther() }
+
+// ToolOther says "工具"
+// in the language of msgs.
+func (msgs Messages) ToolOther() string {
+	return Catalog.Format(msgs.locale, "toolOther", nil)
+}
+
+// ToolExit says "退出码 {code}"
+// in the language the app shows.
+//
+// The exit code a shell command ended with, beside its row.
+func ToolExit(code int) string { return In(i18n.Locale()).ToolExit(code) }
+
+// ToolExit says "退出码 {code}"
+// in the language of msgs.
+//
+// The exit code a shell command ended with, beside its row.
+func (msgs Messages) ToolExit(code int) string {
+	return Catalog.Format(msgs.locale, "toolExit", map[string]any{"code": code})
+}
+
+// ToolTimeout says "已超时"
+// in the language the app shows.
+func ToolTimeout() string { return In(i18n.Locale()).ToolTimeout() }
+
+// ToolTimeout says "已超时"
+// in the language of msgs.
+func (msgs Messages) ToolTimeout() string {
+	return Catalog.Format(msgs.locale, "toolTimeout", nil)
+}
+
 // ToolLimit says "工具调用次数已达上限，回复已停止。"
 // in the language the app shows.
 func ToolLimit() string { return In(i18n.Locale()).ToolLimit() }

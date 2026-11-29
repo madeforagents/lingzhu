@@ -3,6 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"lingzhu/internal/agent"
@@ -68,7 +71,7 @@ func (a *App) chat(c *ui.Context) {
 			})
 		} else {
 			ui.List(c, list, len(conv.Messages), func(i int) {
-				a.message(c, conv.Messages[i])
+				a.message(c, conv, conv.Messages[i])
 			}).
 				Grow(1).
 				Padding(18, 24).
@@ -121,7 +124,7 @@ func (a *App) welcome(c *ui.Context, conv *agent.Conversation) {
 
 // message builds one turn: the user's in a quiet bubble on the right, the
 // assistant's as Markdown, streaming while it comes.
-func (a *App) message(c *ui.Context, m *agent.Message) {
+func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
 	t := c.Theme()
 	if m.Role == agent.RoleUser {
 		ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
@@ -140,7 +143,7 @@ func (a *App) message(c *ui.Context, m *agent.Message) {
 	}
 	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Gap(6).Children(func() {
 		if m.Role == agent.RoleAssistant && len(m.Parts) > 0 {
-			a.messageParts(c, m)
+			a.messageParts(c, conv, m)
 		} else {
 			if m.Text == "" && !m.Done {
 				ui.Text(c, a.text.Typing()).FontSize(12).TextColor(t.TextMuted)
@@ -165,7 +168,7 @@ func (a *App) message(c *ui.Context, m *agent.Message) {
 }
 
 // messageParts draws an assistant turn's text and tool calls in order.
-func (a *App) messageParts(c *ui.Context, m *agent.Message) {
+func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
 	t := c.Theme()
 	shownText := false
 	for i := range m.Parts {
@@ -182,7 +185,7 @@ func (a *App) messageParts(c *ui.Context, m *agent.Message) {
 				markdown.View(c, part.Text, &a.view.md)
 			}
 		case "tool":
-			a.toolCard(c, part)
+			a.toolRow(c, conv, m, part, i)
 		}
 	}
 	if !shownText && !m.Done && len(m.Parts) == 0 {
@@ -190,107 +193,325 @@ func (a *App) messageParts(c *ui.Context, m *agent.Message) {
 	}
 }
 
-// toolCard draws one tool call and what it returned.
-func (a *App) toolCard(c *ui.Context, part *agent.Part) {
+// toolRow draws one tool call as a line of activity, opening to its output,
+// diff or error, as opencode's timeline does.
+func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int) {
 	t := c.Theme()
-	ui.Column(c).
-		FillWidth().
-		Border(1, t.Border).
-		Radius(8).
-		Padding(8, 10).
-		Gap(5).
-		Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, part.Tool).
-					Font("monospace").
-					FontSize(11).
-					FontWeight(600)
-				if summary := toolSummary(part.Input); summary != "" {
-					ui.Text(c, summary).
-						Font("monospace").
-						FontSize(11).
-						TextColor(t.TextMuted).
-						MaxLines(1).
-						Grow(1)
-				} else {
-					ui.Spacer(c)
-				}
-				switch part.Status {
-				case agent.PartRunning, agent.PartStreaming:
-					ui.Text(c, a.text.ToolRunning()).FontSize(11).TextColor(t.TextMuted)
-				case agent.PartError:
-					label := a.text.ToolFailed()
-					color := t.Danger
-					switch part.Error {
-					case context.Canceled.Error():
-						label, color = a.text.ToolCanceled(), t.TextMuted
-					case permission.ErrDenied.Error():
-						label, color = a.text.ToolDenied(), t.TextMuted
-					}
-					ui.Text(c, label).FontSize(11).TextColor(color)
-				}
-			})
-			if part.Diff != "" {
-				a.diffView(c, part.Diff)
-			} else if part.Error != "" && part.Error != context.Canceled.Error() && part.Error != permission.ErrDenied.Error() {
-				ui.Text(c, part.Error).
-					Font("monospace").
-					FontSize(11).
-					TextColor(t.Danger).
-					MaxLines(6)
-			} else if part.Output != "" {
-				output := part.Output
-				if len(output) > 4000 {
-					output = output[:4000] + "\n…"
-				}
-				ui.Text(c, output).
-					Font("monospace").
-					FontSize(11).
-					TextColor(t.TextMuted).
-					MaxLines(8).
-					Selectable()
-			}
-		})
-}
-
-// diffView draws a unified diff with quiet colors.
-func (a *App) diffView(c *ui.Context, diff string) {
-	t := c.Theme()
-	lines := strings.Split(strings.TrimRight(diff, "\n"), "\n")
-	if len(lines) > 80 {
-		lines = append(lines[:80], "…")
+	key := fmt.Sprintf("%d:%d:%d", conv.ID, m.ID, index)
+	label := a.toolLabel(part.Tool)
+	summary := toolSummary(part.Tool, part.Input)
+	name := label
+	if summary != "" {
+		name += " " + summary
 	}
-	ui.Column(c).Gap(1).Children(func() {
-		for _, line := range lines {
-			color := t.TextMuted
-			switch {
-			case strings.HasPrefix(line, "+"):
-				color = t.Success
-			case strings.HasPrefix(line, "-"):
-				color = t.Danger
-			}
-			ui.Text(c, line).
-				Font("monospace").
-				FontSize(11).
-				TextColor(color).
-				MaxLines(1)
+	detail := part.Output != "" || part.Diff != "" || part.Error != ""
+	open := a.view.openPart(key)
+
+	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
+		if !detail {
+			ui.Row(c).FillWidth().MinHeight(28).Padding(0, 6).AlignItems(ui.Center).Gap(8).
+				Children(func() { a.toolRowText(c, part, label, summary, false, false) })
+			return
 		}
+		disclosure := ui.CollapsibleBase(c, open)
+		row := disclosure.Trigger.
+			FillWidth().
+			MinHeight(28).
+			Padding(0, 6).
+			Radius(6).
+			AlignItems(ui.Center).
+			Gap(8).
+			Cursor(ui.CursorPointer)
+		if row.Hovered() {
+			row.Background(t.SurfaceHover)
+		}
+		row.Label(name)
+		row.Children(func() { a.toolRowText(c, part, label, summary, true, *open) })
+		disclosure.Panel(func() { a.toolDetails(c, part, summary) }).FillWidth()
 	})
 }
 
-// toolSummary is the short argument a tool card shows beside its name.
-func toolSummary(input string) string {
+// toolRowText is the line a tool call shows: its name, what it touched, how
+// it ended, and the arrow that opens it.
+func (a *App) toolRowText(c *ui.Context, part *agent.Part, label, summary string, expandable, open bool) {
+	t := c.Theme()
+	ui.Text(c, label).FontSize(12).FontWeight(530).TextColor(t.TextMuted).MaxLines(1).Shrink(0)
+	if summary == "" {
+		ui.Spacer(c)
+	} else {
+		text := ui.Text(c, summary).FontSize(12).TextColor(t.Text).MaxLines(1).Grow(1)
+		if part.Tool == "shell" {
+			text.Font("monospace").FontSize(11)
+		}
+	}
+	a.toolRowStatus(c, part, open)
+	if expandable {
+		toolArrow(c, open)
+	}
+}
+
+// toolArrow draws the chevron that opens a tool row.
+func toolArrow(c *ui.Context, open bool) {
+	t := c.Theme()
+	ui.Box(c).Size(10, 10).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		var path ui.Path
+		if open {
+			path.MoveTo(cx-3, cy-1.5).LineTo(cx, cy+1.5).LineTo(cx+3, cy-1.5)
+		} else {
+			path.MoveTo(cx-1.5, cy-3).LineTo(cx+1.5, cy).LineTo(cx-1.5, cy+3)
+		}
+		p.StrokePath(&path, 1.3, t.TextMuted)
+	})
+}
+
+// toolRowStatus says how a call ended, or counts a diff while it is closed.
+func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
+	t := c.Theme()
+	switch part.Status {
+	case agent.PartRunning, agent.PartStreaming:
+		ui.Text(c, a.text.ToolRunning()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		return
+	case agent.PartError:
+		label := a.text.ToolFailed()
+		color := t.Danger
+		switch part.Error {
+		case context.Canceled.Error():
+			label, color = a.text.ToolCanceled(), t.TextMuted
+		case permission.ErrDenied.Error():
+			label, color = a.text.ToolDenied(), t.TextMuted
+		}
+		ui.Text(c, label).FontSize(11).TextColor(color).Shrink(0)
+		return
+	}
+	if part.Tool == "shell" && part.Status == agent.PartDone {
+		if strings.Contains(part.Output, "(command timed out after ") {
+			ui.Text(c, a.text.ToolTimeout()).FontSize(10).TextColor(t.Danger).Shrink(0)
+			return
+		}
+		if code, ok := shellExit(part.Output); ok && code != 0 {
+			ui.Text(c, a.text.ToolExit(code)).FontSize(10).TextColor(t.Danger).Shrink(0)
+			return
+		}
+	}
+	if part.Diff == "" || open {
+		return
+	}
+	_, additions, deletions := diffStats(part.Diff)
+	if additions > 0 {
+		ui.Text(c, "+"+strconv.Itoa(additions)).FontSize(10).TextColor(t.Success).Shrink(0)
+	}
+	if deletions > 0 {
+		ui.Text(c, "−"+strconv.Itoa(deletions)).FontSize(10).TextColor(t.Danger).Shrink(0)
+	}
+}
+
+// toolDetails hangs a call's output, diff or error under its row, along a
+// quiet rail.
+func (a *App) toolDetails(c *ui.Context, part *agent.Part, summary string) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
+		ui.Column(c).FillWidth().
+			Margin(0, 0, 0, 6).
+			Padding(0, 0, 0, 10).
+			BorderWidth(0, 0, 0, 1).
+			BorderColor(t.Border).
+			Gap(6).
+			Children(func() {
+				switch {
+				case part.Diff != "":
+					a.toolDiff(c, part, summary)
+				case part.Error != "":
+					a.toolError(c, part)
+				case part.Output != "":
+					a.toolOutput(c, part)
+				}
+			})
+	})
+}
+
+// toolDiff shows a file's change: its path and line counts, then the diff.
+func (a *App) toolDiff(c *ui.Context, part *agent.Part, summary string) {
+	t := c.Theme()
+	path, additions, deletions := diffStats(part.Diff)
+	if path == "" {
+		path = summary
+	}
+	directory := strings.ReplaceAll(filepath.Dir(path), "\\", "/")
+	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Gap(6).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(0).Shrink(1).Children(func() {
+				if directory != "" && directory != "." {
+					ui.Text(c, directory+"/").FontSize(10).TextColor(t.TextMuted).MaxLines(1)
+				}
+				ui.Text(c, filepath.Base(path)).FontSize(11).FontWeight(530).MaxLines(1)
+			})
+			ui.Spacer(c)
+			ui.Row(c).Gap(4).Shrink(0).Children(func() {
+				if additions > 0 {
+					ui.Text(c, "+"+strconv.Itoa(additions)).FontSize(10).TextColor(t.Success)
+				}
+				if deletions > 0 {
+					ui.Text(c, "−"+strconv.Itoa(deletions)).FontSize(10).TextColor(t.Danger)
+				}
+			})
+		})
+		ui.Scroll(c).MaxHeight(320).Children(func() {
+			ui.Column(c).Gap(1).Children(func() {
+				for _, line := range diffLines(part.Diff) {
+					color := t.TextMuted
+					switch {
+					case strings.HasPrefix(line, "@@"):
+					case strings.HasPrefix(line, "+"):
+						color = t.Success
+					case strings.HasPrefix(line, "-"):
+						color = t.Danger
+					}
+					ui.Text(c, line).Font("monospace").FontSize(11).TextColor(color).MaxLines(1).Selectable()
+				}
+			})
+		})
+	})
+}
+
+// toolOutput shows a call's output, a shell's command above it, scrolling
+// inside a bounded box rather than cutting it off.
+func (a *App) toolOutput(c *ui.Context, part *agent.Part) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Gap(6).Children(func() {
+		if command := toolInputValue(part.Input, "command"); command != "" {
+			command = strings.ReplaceAll(command, "\r\n", "\n")
+			ui.Text(c, command).Font("monospace").FontSize(11).MaxLines(8).Selectable()
+			ui.Box(c).FillWidth().Height(1).Background(t.Border)
+		}
+		ui.Scroll(c).MaxHeight(240).Children(func() {
+			ui.Text(c, part.Output).Font("monospace").FontSize(11).TextColor(t.TextMuted).Selectable()
+		})
+	})
+}
+
+// toolError shows what a failed call said.
+func (a *App) toolError(c *ui.Context, part *agent.Part) {
+	t := c.Theme()
+	color := t.Danger
+	switch part.Error {
+	case context.Canceled.Error():
+		color = t.TextMuted
+	case permission.ErrDenied.Error():
+		color = t.TextMuted
+	}
+	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
+		ui.Scroll(c).MaxHeight(200).Children(func() {
+			ui.Text(c, part.Error).Font("monospace").FontSize(11).TextColor(color).Selectable()
+		})
+	})
+}
+
+// diffLines splits a unified diff into the lines the view draws, without
+// the file headers the row already names.
+func diffLines(diff string) []string {
+	raw := strings.Split(strings.TrimRight(diff, "\n"), "\n")
+	if len(raw) >= 2 && strings.HasPrefix(raw[0], "--- ") && strings.HasPrefix(raw[1], "+++ ") {
+		raw = raw[2:]
+	}
+	if len(raw) > 200 {
+		raw = append(raw[:200], "…")
+	}
+	return raw
+}
+
+// shellExit reads the exit code a shell tool appended to its output.
+func shellExit(output string) (int, bool) {
+	const marker = "(exit code "
+	at := strings.LastIndex(output, marker)
+	if at < 0 {
+		return 0, false
+	}
+	rest := output[at+len(marker):]
+	end := strings.IndexByte(rest, ')')
+	if end < 0 {
+		return 0, false
+	}
+	code, err := strconv.Atoi(strings.TrimSpace(rest[:end]))
+	if err != nil {
+		return 0, false
+	}
+	return code, true
+}
+
+// diffStats reads a unified diff's path and counts its changed lines.
+func diffStats(diff string) (path string, additions, deletions int) {
+	lines := strings.Split(strings.TrimRight(diff, "\n"), "\n")
+	if len(lines) >= 2 && strings.HasPrefix(lines[0], "--- ") && strings.HasPrefix(lines[1], "+++ ") {
+		if strings.HasPrefix(lines[0], "--- a/") {
+			path = strings.TrimPrefix(lines[0], "--- a/")
+		}
+		lines = lines[2:]
+	}
+	for _, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "+"):
+			additions++
+		case strings.HasPrefix(line, "-"):
+			deletions++
+		}
+	}
+	return path, additions, deletions
+}
+
+// toolInputValue reads a string argument of a tool call, without the line
+// breaks around it.
+func toolInputValue(input, key string) string {
 	var values map[string]any
 	if err := json.Unmarshal([]byte(input), &values); err != nil {
 		return ""
 	}
-	for _, key := range []string{"command", "path", "pattern"} {
-		value, ok := values[key].(string)
-		if ok && value != "" {
-			return value
+	value, _ := values[key].(string)
+	return strings.Trim(value, "\r\n")
+}
+
+// toolSummary is the short argument a tool row shows beside its name.
+func toolSummary(tool, input string) string {
+	keys := []string{"command", "path", "pattern", "query", "url"}
+	switch tool {
+	case "shell":
+		keys = []string{"command"}
+	case "read", "edit", "write":
+		keys = []string{"path"}
+	case "glob":
+		keys = []string{"pattern", "path"}
+	case "grep":
+		keys = []string{"pattern", "query", "path"}
+	}
+	for _, key := range keys {
+		if value := toolInputValue(input, key); value != "" {
+			value = strings.ReplaceAll(value, "\r\n", " ")
+			value = strings.ReplaceAll(value, "\n", " ")
+			return strings.ReplaceAll(value, "\r", " ")
 		}
 	}
 	return ""
+}
+
+// toolLabel names a tool in the interface.
+func (a *App) toolLabel(name string) string {
+	switch name {
+	case "read":
+		return a.text.ToolRead()
+	case "glob":
+		return a.text.ToolGlob()
+	case "grep":
+		return a.text.ToolGrep()
+	case "edit":
+		return a.text.ToolEdit()
+	case "write":
+		return a.text.ToolWrite()
+	case "shell":
+		return a.text.ToolShell()
+	case "":
+		return a.text.ToolOther()
+	}
+	return name
 }
 
 // draftWorkspace lets a draft choose its folder between the welcome and the
