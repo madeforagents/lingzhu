@@ -68,7 +68,7 @@ type grepMatch struct {
 	text string
 }
 
-func (t Grep) Run(_ context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
+func (t Grep) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
 	var in grepInput
 	if err := decode(input, &in); err != nil {
 		return agent.ToolResult{}, err
@@ -129,6 +129,7 @@ func (t Grep) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 	isDir := stat.IsDir()
 	var matches []grepMatch
 	truncated := false
+	progress := newProgressThrottle(ctx)
 	addFile := func(path string) error {
 		if len(matches) >= limit {
 			truncated = true
@@ -148,7 +149,14 @@ func (t Grep) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 		if err != nil {
 			return nil
 		}
-		matches = append(matches, found...)
+		if len(found) > 0 {
+			matches = append(matches, found...)
+			progress.report(func() string {
+				var b strings.Builder
+				grepMatches(&b, matches)
+				return b.String()
+			})
+		}
 		if len(found) > 0 && len(matches) >= limit {
 			truncated = true
 			return fs.SkipAll
@@ -189,6 +197,15 @@ func (t Grep) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 	} else {
 		fmt.Fprintf(&b, "Found %d matches\n", len(matches))
 	}
+	grepMatches(&b, matches)
+	if truncated {
+		b.WriteString(fmt.Sprintf("\n(Results are truncated: showing first %d results. Consider using a more specific path or pattern.)\n", len(matches)))
+	}
+	return agent.ToolResult{Output: b.String()}, nil
+}
+
+// grepMatches lists matches grouped by file, stopping at the byte cap.
+func grepMatches(b *strings.Builder, matches []grepMatch) {
 	current := ""
 	for _, match := range matches {
 		if match.path != current {
@@ -199,16 +216,12 @@ func (t Grep) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 			b.WriteString(current)
 			b.WriteString(":\n")
 		}
-		fmt.Fprintf(&b, "  Line %d: %s\n", match.line, match.text)
+		fmt.Fprintf(b, "  Line %d: %s\n", match.line, match.text)
 		if b.Len() >= grepMaxBytes {
 			b.WriteString("\n(output truncated)\n")
-			break
+			return
 		}
 	}
-	if truncated {
-		b.WriteString(fmt.Sprintf("\n(Results are truncated: showing first %d results. Consider using a more specific path or pattern.)\n", len(matches)))
-	}
-	return agent.ToolResult{Output: b.String()}, nil
 }
 
 // grepFile returns the matching lines of one file.

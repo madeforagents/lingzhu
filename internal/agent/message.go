@@ -38,11 +38,15 @@ func (m *Message) Finish() {
 
 // StopTools marks the tool parts a stop cut short as canceled.
 func (m *Message) StopTools() {
+	now := time.Now().UnixMilli()
 	for i := range m.Parts {
 		if m.Parts[i].Type == PartTool && m.Parts[i].Status == PartRunning {
 			m.Parts[i].Status = PartError
 			m.Parts[i].Error = context.Canceled.Error()
 			m.Parts[i].ErrorKind = ErrorCanceled
+			if m.Parts[i].CompletedAt == 0 {
+				m.Parts[i].CompletedAt = now
+			}
 		}
 	}
 }

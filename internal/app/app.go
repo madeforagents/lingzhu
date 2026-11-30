@@ -57,6 +57,9 @@ type App struct {
 	// lastModel is the model the user chose last, which conversations
 	// without one start from.
 	lastModel provider.Ref
+	// timelineStyle folds a run of tool calls into one row, or lists reads
+	// and file changes on rows of their own.
+	timelineStyle string
 	// permissionAnswer answers requests without a window, as tests do.
 	permissionAnswer func(permission.Request) permission.Decision
 	// questionAnswer answers the question tool without a window, as tests
@@ -90,12 +93,13 @@ type App struct {
 // follows the system's.
 func New() *App {
 	a := &App{
-		view:         newViewState(),
-		keys:         map[string]string{},
-		lister:       newLister(),
-		catalogFetch: fetchCatalog,
-		pausedQueues: map[uint64]bool{},
-		steerQueues:  map[uint64]string{},
+		view:          newViewState(),
+		keys:          map[string]string{},
+		lister:        newLister(),
+		catalogFetch:  fetchCatalog,
+		pausedQueues:  map[uint64]bool{},
+		steerQueues:   map[uint64]string{},
+		timelineStyle: timelineGrouped,
 	}
 	a.useLanguage("")
 	a.newChat()
@@ -123,6 +127,7 @@ func (a *App) Load() {
 	if a.store != nil {
 		a.loadProviderState()
 		a.loadRecentWorkspaces()
+		a.loadTimelineStyle()
 	}
 	a.loadCatalog()
 	a.cleanToolOutput()

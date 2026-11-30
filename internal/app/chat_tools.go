@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,8 +17,9 @@ import (
 
 // messageActivity draws a run of thoughts and calls: a summary line for its
 // calls, even a lone one, as opencode's timeline does, and thought rows when
-// there are no calls.
-func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []partRef) {
+// there are no calls. Reads and file changes named apart keep their own
+// labels.
+func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []partRef, kind activityKind) {
 	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Shrink(0).Children(func() {
 		if len(parts) == 0 {
 			return
@@ -30,7 +32,14 @@ func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []p
 			}
 		}
 		if calls {
-			a.toolGroup(c, conv, parts)
+			switch kind {
+			case activityRead:
+				a.activityGroup(c, conv, parts, a.readGroupLabel(parts))
+			case activityFile:
+				a.activityGroup(c, conv, parts, a.fileGroupLabel(parts))
+			default:
+				a.toolGroup(c, conv, parts)
+			}
 			return
 		}
 		if len(parts) == 1 {
@@ -53,7 +62,8 @@ func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message,
 	if summary != "" {
 		name += " " + summary
 	}
-	detail := part.Output != "" || part.Diff != "" || part.Error != ""
+	detail := part.Output != "" || part.Diff != "" || part.Error != "" ||
+		part.Status == agent.PartRunning || part.Status == agent.PartStreaming
 	open := a.view.openPart(key)
 
 	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
@@ -76,7 +86,7 @@ func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message,
 		}
 		row.Label(name)
 		row.Children(func() { a.toolRowText(c, part, label, summary, true, *open) })
-		disclosure.Panel(func() { a.toolDetails(c, part, summary) }).FillWidth()
+		disclosure.Panel(func() { a.toolDetails(c, part, summary, key) }).FillWidth()
 	})
 }
 
@@ -94,10 +104,15 @@ func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []partRef
 		a.toolRow(c, conv, tool.message, tool.part, tool.index)
 		return
 	}
+	a.activityGroup(c, conv, tools, a.toolGroupLabel(tools))
+}
+
+// activityGroup draws a run of calls as one line with label, opening to the
+// calls and thoughts it holds.
+func (a *App) activityGroup(c *ui.Context, conv *agent.Conversation, tools []partRef, label string) {
 	t := c.Theme()
 	first := tools[0]
 	key := fmt.Sprintf("%d:g%d:%d", conv.ID, first.message.ID, first.index)
-	label := a.toolGroupLabel(tools)
 	open := a.view.openPart(key)
 
 	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
@@ -121,6 +136,58 @@ func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []partRef
 		})
 		disclosure.Panel(func() { a.toolGroupDetails(c, conv, tools) }).FillWidth()
 	})
+}
+
+// readGroupLabel names the files a run of reads opened, as opencode's read
+// group does, and falls back to a count when there are many.
+func (a *App) readGroupLabel(tools []partRef) string {
+	names := toolFileNames(tools)
+	if len(names) == 0 {
+		return a.text.ToolGroupRead()
+	}
+	if len(names) > 3 {
+		return a.text.ToolGroupRead() + " " + a.groupFiles(len(names))
+	}
+	return a.text.ToolGroupRead() + " " + strings.Join(names, ", ")
+}
+
+// fileGroupLabel names the files a run of changes touched, and falls back to
+// a count when there are many.
+func (a *App) fileGroupLabel(tools []partRef) string {
+	names := toolFileNames(tools)
+	if len(names) == 0 {
+		return a.text.ToolGroupEdit()
+	}
+	if len(names) > 3 {
+		return a.text.ToolGroupEdit() + " " + a.groupFiles(len(names))
+	}
+	return a.text.ToolGroupEdit() + " " + strings.Join(names, ", ")
+}
+
+// toolFileNames lists the files a run of calls touched, once each, by name.
+func toolFileNames(tools []partRef) []string {
+	seen := map[string]bool{}
+	var names []string
+	for _, tool := range tools {
+		if tool.part.Type != agent.PartTool {
+			continue
+		}
+		path := toolInputValue(tool.part.Input, "path")
+		if path == "" {
+			continue
+		}
+		clean := filepath.Clean(path)
+		if seen[clean] {
+			continue
+		}
+		seen[clean] = true
+		name := filepath.Base(clean)
+		if name == "." || name == string(filepath.Separator) {
+			name = clean
+		}
+		names = append(names, name)
+	}
+	return names
 }
 
 // toolGroupDetails lists a group's calls and thoughts, each a row of its
@@ -179,6 +246,13 @@ func (a *App) toolGroupStatus(c *ui.Context, conv *agent.Conversation, tools []p
 	}
 	if running {
 		ui.Text(c, a.text.ToolRunning()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		if earliest := earliestToolStart(tools); earliest > 0 {
+			seconds := int((c.Now().UnixMilli() - earliest) / 1000)
+			if seconds > 0 {
+				ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+			}
+			c.After(time.Second)
+		}
 		return
 	}
 	if failed {
@@ -202,6 +276,22 @@ func (a *App) toolGroupStatus(c *ui.Context, conv *agent.Conversation, tools []p
 		}
 		c.After(time.Second)
 	}
+}
+
+// earliestToolStart is when a group's first call began, or zero when its
+// parts carry no time.
+func earliestToolStart(tools []partRef) int64 {
+	var earliest int64
+	for _, tool := range tools {
+		start := tool.part.StartedAt
+		if start == 0 {
+			continue
+		}
+		if earliest == 0 || start < earliest {
+			earliest = start
+		}
+	}
+	return earliest
 }
 
 // toolGroupLabel names a group by what it did: "Ran 2 commands · Read 3
@@ -274,12 +364,37 @@ func (a *App) toolRowText(c *ui.Context, part *agent.Part, label, summary string
 		}
 	}
 	a.toolRowStatus(c, part, open)
+	a.toolDuration(c, part)
 	if part.Truncated {
 		ui.Text(c, a.text.ToolOutputTruncated()).FontSize(10).TextColor(t.TextMuted).Shrink(0)
 	}
 	if expandable {
 		toolArrow(c, open)
 	}
+}
+
+// toolDuration says how long a call took, or how long it has run so far. A
+// running call schedules a frame per second, so its count keeps up.
+func (a *App) toolDuration(c *ui.Context, part *agent.Part) {
+	if part.StartedAt == 0 || part.Type != agent.PartTool {
+		return
+	}
+	t := c.Theme()
+	var seconds int
+	switch part.Status {
+	case agent.PartRunning, agent.PartStreaming:
+		seconds = int((c.Now().UnixMilli() - part.StartedAt) / 1000)
+		c.After(time.Second)
+	default:
+		if part.CompletedAt <= part.StartedAt {
+			return
+		}
+		seconds = int((part.CompletedAt - part.StartedAt) / 1000)
+	}
+	if seconds <= 0 {
+		return
+	}
+	ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(10).TextColor(t.TextMuted).Shrink(0)
 }
 
 // toolArrow draws the chevron that opens a tool row.
@@ -342,7 +457,7 @@ func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 
 // toolDetails hangs a call's output, diff or error under its row, along a
 // quiet rail.
-func (a *App) toolDetails(c *ui.Context, part *agent.Part, summary string) {
+func (a *App) toolDetails(c *ui.Context, part *agent.Part, summary, key string) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().
@@ -353,12 +468,14 @@ func (a *App) toolDetails(c *ui.Context, part *agent.Part, summary string) {
 			Gap(6).
 			Children(func() {
 				switch {
-				case part.Diff != "":
-					a.toolDiff(c, part, summary)
 				case part.Error != "":
 					a.toolError(c, part)
+				case part.Diff != "":
+					a.toolDiff(c, part, summary)
 				case part.Output != "":
-					a.toolOutput(c, part)
+					a.toolOutput(c, part, key)
+				case part.Status == agent.PartRunning || part.Status == agent.PartStreaming:
+					ui.Text(c, a.text.ToolRunning()).FontSize(11).TextColor(t.TextMuted)
 				}
 			})
 	})
@@ -409,8 +526,9 @@ func (a *App) toolDiff(c *ui.Context, part *agent.Part, summary string) {
 }
 
 // toolOutput shows a call's output, a shell's command above it, scrolling
-// inside a bounded box rather than cutting it off.
-func (a *App) toolOutput(c *ui.Context, part *agent.Part) {
+// inside a bounded box rather than cutting it off. A running call follows
+// its end until the user scrolls up.
+func (a *App) toolOutput(c *ui.Context, part *agent.Part, key string) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Gap(6).Children(func() {
 		if command := toolInputValue(part.Input, "command"); command != "" {
@@ -418,7 +536,13 @@ func (a *App) toolOutput(c *ui.Context, part *agent.Part) {
 			ui.Text(c, command).Font("monospace").FontSize(11).MaxLines(8).Selectable()
 			ui.Box(c).FillWidth().Height(1).Background(t.Border)
 		}
-		ui.Scroll(c).MaxHeight(240).Children(func() {
+		scroll := a.view.scrollFor(key)
+		if part.Status == agent.PartRunning || part.Status == agent.PartStreaming {
+			if scroll.MaxY == 0 || scroll.Y >= scroll.MaxY {
+				scroll.Y = math.MaxFloat32
+			}
+		}
+		ui.Scroll(c).TrackScroll(scroll).MaxHeight(240).Children(func() {
 			ui.Text(c, trimToolText(part.Output)).Font("monospace").FontSize(11).TextColor(t.TextMuted).Selectable()
 		})
 		if part.OutputPath != "" {

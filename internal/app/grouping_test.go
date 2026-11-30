@@ -122,7 +122,7 @@ func TestStreamingFinalThoughtJoinsGroup(t *testing.T) {
 // activityHolds reports whether the conversation's run of activity keeps a
 // reasoning part with this text.
 func activityHolds(a *App, conv *agent.Conversation, text string) bool {
-	for _, row := range a.view.rowsFor(conv) {
+	for _, row := range a.rowsFor(conv) {
 		if row.kind != chatRowActivity || len(row.parts) < 2 {
 			continue
 		}
@@ -200,5 +200,102 @@ func TestThoughtRunReadsAsOne(t *testing.T) {
 	}
 	if !tt.HasText("answer") {
 		t.Errorf("no answer in %q", tt.Texts())
+	}
+}
+
+// The separate style lists reads and file changes on rows of their own,
+// named by the files they touched.
+func TestTimelineSeparateRows(t *testing.T) {
+	a := New()
+	a.timelineStyle = timelineSeparate
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b"},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "edit", Input: `{"path":"main.go"}`, Diff: "--- main.go\n+++ main.go\n+one"},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "shell", Input: `{"command":"go test"}`, Output: "ok"},
+		},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	for _, want := range []string{"读取 a.go, b.go", "编辑 main.go", "运行 1 个命令"} {
+		if !tt.HasText(want) {
+			t.Errorf("no %q in %q", want, tt.Texts())
+		}
+	}
+	rows := a.rowsFor(conv)
+	wantKinds := []activityKind{activityRead, activityFile, activityContext}
+	if len(rows) != len(wantKinds) {
+		t.Fatalf("%d rows, want %d", len(rows), len(wantKinds))
+	}
+	for i, kind := range wantKinds {
+		if rows[i].kind != chatRowActivity || rows[i].activity != kind {
+			t.Errorf("row %d is %d/%d, want activity/%d", i, rows[i].kind, rows[i].activity, kind)
+		}
+	}
+	if err := tt.Click("读取 a.go, b.go"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"a.go", "b.go"} {
+		if !tt.HasText(want) {
+			t.Errorf("no %q after opening in %q", want, tt.Texts())
+		}
+	}
+}
+
+// In the separate style a failed call stands on a row of its own, apart from
+// the run that worked.
+func TestTimelineSeparateFailure(t *testing.T) {
+	a := New()
+	a.timelineStyle = timelineSeparate
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+			{Type: agent.PartTool, Status: agent.PartError, Tool: "read", Input: `{"path":"b.go"}`, Error: "file not found"},
+		},
+	}}
+	rows := a.rowsFor(conv)
+	if len(rows) != 2 {
+		t.Fatalf("%d rows, want 2", len(rows))
+	}
+	if rows[0].activity != activityRead || rows[1].activity != activityContext {
+		t.Errorf("row kinds %d/%d", rows[0].activity, rows[1].activity)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText("读取 a.go") {
+		t.Errorf("no read row in %q", tt.Texts())
+	}
+	if !tt.HasText(a.text.ToolFailed()) {
+		t.Errorf("no failure row in %q", tt.Texts())
+	}
+}
+
+// The timeline style survives a reopen.
+func TestTimelineStylePersists(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	a.setTimelineStyle(timelineSeparate)
+	if err := a.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	a.store = nil
+
+	b := New()
+	b.dataDir = a.dataDir
+	if err := b.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	b.loadTimelineStyle()
+	if b.timelineStyle != timelineSeparate {
+		t.Errorf("timeline style %q after reopen", b.timelineStyle)
 	}
 }

@@ -55,7 +55,7 @@ func (t Glob) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	}}, nil
 }
 
-func (t Glob) Run(_ context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
+func (t Glob) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
 	var in globInput
 	if err := decode(input, &in); err != nil {
 		return agent.ToolResult{}, err
@@ -92,6 +92,7 @@ func (t Glob) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 	}
 	var matches []string
 	truncated := false
+	progress := newProgressThrottle(ctx)
 	err = filepath.WalkDir(rootInfo, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			if entry != nil && entry.IsDir() {
@@ -129,6 +130,9 @@ func (t Glob) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 				display = filepath.ToSlash(path)
 			}
 			matches = append(matches, display)
+			progress.report(func() string {
+				return strings.Join(matches, "\n")
+			})
 			if len(matches) >= limit {
 				truncated = true
 				return fs.SkipAll

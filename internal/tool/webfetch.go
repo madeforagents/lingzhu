@@ -1,6 +1,7 @@
 package tool
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -92,6 +93,8 @@ func (WebFetch) Run(ctx context.Context, input json.RawMessage, _ Env) (agent.To
 	}
 	req.Header.Set("User-Agent", webFetchUserAgent)
 	req.Header.Set("Accept", webFetchAccept(format))
+	progress := newProgressThrottle(ctx)
+	progress.report(func() string { return "connecting to " + target.Host })
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -103,17 +106,30 @@ func (WebFetch) Run(ctx context.Context, input json.RawMessage, _ Env) (agent.To
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return agent.ToolResult{}, fmt.Errorf("the page returned %s", resp.Status)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, webFetchMaxBytes+1))
-	if err != nil {
-		if ctx.Err() != nil {
-			return agent.ToolResult{}, ctx.Err()
+	var body bytes.Buffer
+	reader := io.LimitReader(resp.Body, webFetchMaxBytes+1)
+	buf := make([]byte, 32*1024)
+	for {
+		n, readErr := reader.Read(buf)
+		if n > 0 {
+			body.Write(buf[:n])
+			received := body.Len()
+			progress.report(func() string { return "received " + byteSize(received) })
 		}
-		return agent.ToolResult{}, err
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			if ctx.Err() != nil {
+				return agent.ToolResult{}, ctx.Err()
+			}
+			return agent.ToolResult{}, readErr
+		}
 	}
-	if len(body) > webFetchMaxBytes {
+	if body.Len() > webFetchMaxBytes {
 		return agent.ToolResult{}, fmt.Errorf("the response is larger than %d bytes", webFetchMaxBytes)
 	}
-	content := string(body)
+	content := body.String()
 	contentType := resp.Header.Get("Content-Type")
 	mediaType, _, _ := mime.ParseMediaType(contentType)
 	if mediaType == "" {
@@ -126,8 +142,10 @@ func (WebFetch) Run(ctx context.Context, input json.RawMessage, _ Env) (agent.To
 	case strings.Contains(mediaType, "html"):
 		switch format {
 		case "markdown":
+			progress.report(func() string { return "converting page to markdown" })
 			content = htmlToMarkdown(content)
 		case "text":
+			progress.report(func() string { return "converting page to text" })
 			content = htmlToText(content)
 		}
 	case format == "markdown" && strings.Contains(mediaType, "json"):

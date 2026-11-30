@@ -31,6 +31,20 @@ func (a *App) preferencesDialog(c *ui.Context) {
 					}
 				}).Row().Gap(16)
 			})
+			ui.Field(c, a.text.PreferencesTimeline(), func() {
+				ui.RadioGroup(c, func() {
+					if ui.Radio(c, &a.timelineStyle, timelineGrouped, a.text.TimelineGrouped()).Changed() {
+						a.setTimelineStyle(timelineGrouped)
+					}
+					if ui.Radio(c, &a.timelineStyle, timelineSeparate, a.text.TimelineSeparate()).Changed() {
+						a.setTimelineStyle(timelineSeparate)
+					}
+				}).Row().Gap(16)
+			})
+			ui.Text(c, a.text.PreferencesTimelineHint()).
+				FontSize(11).
+				TextColor(t.TextMuted).
+				LineHeight(1.5)
 			ui.Row(c).Justify(ui.End).Children(func() {
 				components.ContrastButton(c, a.text.Close(), func() {
 					a.view.preferencesOpen = false

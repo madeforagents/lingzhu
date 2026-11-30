@@ -58,6 +58,19 @@ func ShellExit(output string) (int, bool) {
 	return code, true
 }
 
+// shellProgress writes a command's output to its buffer and reports what it
+// has printed so far, so a running command shows its output in the view.
+type shellProgress struct {
+	buf      *cappedBuffer
+	progress *progressThrottle
+}
+
+func (w *shellProgress) Write(p []byte) (int, error) {
+	n, err := w.buf.Write(p)
+	w.progress.report(w.buf.String)
+	return n, err
+}
+
 // Shell runs a command in the workspace.
 type Shell struct{}
 
@@ -134,8 +147,9 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "LINGZHU_SESSION_ID="+env.SessionID)
 	out := &cappedBuffer{limit: shellMaxOutput}
-	cmd.Stdout = out
-	cmd.Stderr = out
+	progress := &shellProgress{buf: out, progress: newProgressThrottle(ctx)}
+	cmd.Stdout = progress
+	cmd.Stderr = progress
 	runErr := cmd.Run()
 	text := out.String()
 	if ctx.Err() == context.DeadlineExceeded {

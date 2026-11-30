@@ -158,6 +158,36 @@ func TestToolDiff(t *testing.T) {
 	}
 }
 
+// A running change shows the diff progress reported, so an edit's diff is
+// visible before the call settles.
+func TestToolDiffWhileRunning(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant,
+		Parts: []agent.Part{{
+			Type: agent.PartTool, Status: agent.PartRunning, Tool: "edit",
+			Input: `{"path":"main.go"}`,
+			Diff:  "--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-old\n+new\n",
+		}},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.ToolRunning()) {
+		t.Fatalf("no running status in %q", tt.Texts())
+	}
+	if err := tt.Click("编辑 1 个文件"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(250 * time.Millisecond)
+	if err := tt.Click("编辑 main.go"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("+new") {
+		t.Errorf("no diff while the call runs in %q", tt.Texts())
+	}
+}
+
 // A truncated tool call says so on its row and names the saved full output.
 func TestToolOutputTruncated(t *testing.T) {
 	a := New()
@@ -523,7 +553,7 @@ func TestToolGroupAcrossMessagesTextBreak(t *testing.T) {
 		t.Errorf("closed summaries show their calls in %q", tt.Texts())
 	}
 	runs := 0
-	for _, row := range a.view.rowsFor(conv) {
+	for _, row := range a.rowsFor(conv) {
 		if row.kind != chatRowActivity {
 			continue
 		}
@@ -564,6 +594,47 @@ func TestToolGroupWithinMessageWithText(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Errorf("no %q after opening in %q", want, tt.Texts())
 		}
+	}
+}
+
+// A tool row says how long the call took.
+func TestToolRowDuration(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{{
+			Type: agent.PartTool, Status: agent.PartDone, Tool: "read",
+			Input: `{"path":"a.go"}`, Output: "a",
+			StartedAt: 1000, CompletedAt: 4200,
+		}},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if err := tt.Click("读取 1 个文件"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(a.text.ElapsedSeconds(3)) {
+		t.Errorf("no call time in %q", tt.Texts())
+	}
+}
+
+// A closed group says how long its running calls have been going.
+func TestToolGroupRunningDuration(t *testing.T) {
+	a := New()
+	conv := a.current()
+	tt := ui.NewTester(a.View, 1000, 700)
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant,
+		Parts: []agent.Part{{
+			Type: agent.PartTool, Status: agent.PartRunning, Tool: "read",
+			Input:     `{"path":"a.go"}`,
+			StartedAt: tt.Now().Add(-2500 * time.Millisecond).UnixMilli(),
+		}},
+	}}
+	tt.Frame()
+	if !tt.HasText(a.text.ToolRunning()) || !tt.HasText(a.text.ElapsedSeconds(2)) {
+		t.Errorf("no running time in %q", tt.Texts())
 	}
 }
 

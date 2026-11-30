@@ -48,7 +48,7 @@ func (t Edit) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	}), nil
 }
 
-func (t Edit) Run(_ context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
+func (t Edit) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
 	var in editInput
 	if err := decode(input, &in); err != nil {
 		return agent.ToolResult{}, err
@@ -85,6 +85,10 @@ func (t Edit) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 	if err != nil {
 		return agent.ToolResult{}, err
 	}
+	diff := UnifiedDiff(info.display, before, after)
+	// Publish the change before it reaches the disk, so a slow write shows the
+	// diff while the call is still running.
+	reportDiff(ctx, diff)
 	if err := os.WriteFile(info.abs, []byte(after), stat.Mode().Perm()); err != nil {
 		return agent.ToolResult{}, err
 	}
@@ -95,7 +99,7 @@ func (t Edit) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 	output += ")"
 	return agent.ToolResult{
 		Output: output,
-		Diff:   UnifiedDiff(info.display, before, after),
+		Diff:   diff,
 	}, nil
 }
 

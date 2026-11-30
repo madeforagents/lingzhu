@@ -24,6 +24,10 @@ type viewState struct {
 	// and part, so a row stays open as the view builds again.
 	openParts map[string]*bool
 
+	// scrolls keeps the output scroll of each tool call, so a running call
+	// follows its end while the user can still scroll back through it.
+	scrolls map[string]*ui.ScrollState
+
 	// waitStarts holds when a streaming message first showed, by
 	// conversation and message, for how long it has waited.
 	waitStarts map[string]time.Time
@@ -112,6 +116,7 @@ func newViewState() viewState {
 		lists:      map[uint64]*ui.ListState{},
 		draftSaves: map[uint64]*draftSave{},
 		rows:       map[uint64]*rowsCache{},
+		scrolls:    map[string]*ui.ScrollState{},
 	}
 }
 
@@ -123,6 +128,11 @@ func (v *viewState) forget(id uint64) {
 	for key := range v.openParts {
 		if strings.HasPrefix(key, prefix) {
 			delete(v.openParts, key)
+		}
+	}
+	for key := range v.scrolls {
+		if strings.HasPrefix(key, prefix) {
+			delete(v.scrolls, key)
 		}
 	}
 	for key := range v.waitStarts {
@@ -155,6 +165,17 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 		parsed, err := strconv.ParseUint(id, 10, 64)
 		if err != nil || !live[parsed] {
 			delete(v.openParts, key)
+		}
+	}
+	for key := range v.scrolls {
+		id, _, ok := strings.Cut(key, ":")
+		if !ok {
+			delete(v.scrolls, key)
+			continue
+		}
+		parsed, err := strconv.ParseUint(id, 10, 64)
+		if err != nil || !live[parsed] {
+			delete(v.scrolls, key)
 		}
 	}
 	for key := range v.waitStarts {
@@ -206,6 +227,20 @@ func (v *viewState) openPart(key string) *bool {
 		v.openParts[key] = open
 	}
 	return open
+}
+
+// scrollFor returns the output scroll of a tool call, kept from frame to
+// frame so a running call follows its end and the user can scroll back.
+func (v *viewState) scrollFor(key string) *ui.ScrollState {
+	if v.scrolls == nil {
+		v.scrolls = map[string]*ui.ScrollState{}
+	}
+	scroll := v.scrolls[key]
+	if scroll == nil {
+		scroll = &ui.ScrollState{}
+		v.scrolls[key] = scroll
+	}
+	return scroll
 }
 
 // waitStart returns when a streaming message first showed in the view.

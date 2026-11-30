@@ -44,7 +44,7 @@ func (t Write) Requests(input json.RawMessage, env Env) ([]permission.Request, e
 	}), nil
 }
 
-func (t Write) Run(_ context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
+func (t Write) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
 	var in writeInput
 	if err := decode(input, &in); err != nil {
 		return agent.ToolResult{}, err
@@ -59,6 +59,10 @@ func (t Write) Run(_ context.Context, input json.RawMessage, env Env) (agent.Too
 		before = string(data)
 		existed = true
 	}
+	diff := UnifiedDiff(info.display, before, in.Content)
+	// Publish the change before it reaches the disk, so a slow write shows the
+	// diff while the call is still running.
+	reportDiff(ctx, diff)
 	if err := os.MkdirAll(filepath.Dir(info.abs), 0o755); err != nil {
 		return agent.ToolResult{}, err
 	}
@@ -71,6 +75,6 @@ func (t Write) Run(_ context.Context, input json.RawMessage, env Env) (agent.Too
 	}
 	return agent.ToolResult{
 		Output: fmt.Sprintf("%s file successfully: %s", verb, info.display),
-		Diff:   UnifiedDiff(info.display, before, in.Content),
+		Diff:   diff,
 	}, nil
 }

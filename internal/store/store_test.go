@@ -251,6 +251,7 @@ func TestPartsAndPermissions(t *testing.T) {
 			{
 				Type: "tool", Status: agent.PartDone, ToolCallID: "call_1", Tool: "read",
 				Input: `{"path":"a.go"}`, Output: "package a", Diff: "--- a/a.go\n+++ b/a.go\n",
+				StartedAt: 100, CompletedAt: 250,
 			},
 		},
 		ToolCalls: []agent.ToolCall{{ID: "call_1", Name: "read", Arguments: `{"path":"a.go"}`}},
@@ -279,7 +280,8 @@ func TestPartsAndPermissions(t *testing.T) {
 	}
 	message := chats.Conversations[0].Messages[0]
 	if len(message.Parts) != 2 || message.Parts[1].Output != "package a" ||
-		message.Parts[1].ToolCallID != "call_1" || len(message.ToolCalls) != 1 {
+		message.Parts[1].ToolCallID != "call_1" || len(message.ToolCalls) != 1 ||
+		message.Parts[1].StartedAt != 100 || message.Parts[1].CompletedAt != 250 {
 		t.Errorf("message %+v", message)
 	}
 	rules, err := s.LoadPermissionRules()

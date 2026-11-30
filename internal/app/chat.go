@@ -48,7 +48,7 @@ func (a *App) chat(c *ui.Context) {
 			return
 		}
 		list := a.view.listFor(conv.ID)
-		rows := a.view.rowsFor(conv)
+		rows := a.rowsFor(conv)
 		list.Key = func(i int) any { return rows[i].key }
 		list.FollowEnd = true
 		list.FollowAnimation = &ui.Smooth
@@ -67,7 +67,7 @@ func (a *App) chat(c *ui.Context) {
 				case chatRowText:
 					a.messagePart(c, row.parts[0])
 				case chatRowActivity:
-					a.messageActivity(c, conv, row.parts)
+					a.messageActivity(c, conv, row.parts, row.activity)
 				}
 			}).
 				Grow(1).

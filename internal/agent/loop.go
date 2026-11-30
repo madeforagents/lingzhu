@@ -180,6 +180,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			return
 		}
 		first := len(reply.Parts)
+		started := time.Now().UnixMilli()
 		for _, call := range calls {
 			reply.Parts = append(reply.Parts, Part{
 				Type:       PartTool,
@@ -187,43 +188,96 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				ToolCallID: call.ID,
 				Tool:       call.Name,
 				Input:      call.Arguments,
+				StartedAt:  started,
 			})
 		}
 		emitMessage(opts, position, reply)
 		post(func() {})
-		for i, call := range calls {
-			part := &reply.Parts[first+i]
-			if opts.Tools == nil {
+		if opts.Tools == nil {
+			now := time.Now().UnixMilli()
+			for i := range calls {
+				part := &reply.Parts[first+i]
 				part.Status = PartError
 				part.Error = "no tools are available"
 				part.ErrorKind = ErrorNoTools
+				part.CompletedAt = now
 				emitMessage(opts, position, reply)
 				post(func() {})
-				continue
 			}
-			result, err := opts.Tools.Execute(ctx, call)
-			if ctx.Err() != nil {
-				part.Status = PartError
-				part.Error = ctx.Err().Error()
-				part.ErrorKind = ErrorCanceled
-				post(func() {})
-				finishCanceled(reply, ctx.Err())
-				emitMessage(opts, position, reply)
-				return
+		} else {
+			// The calls run at once, as opencode runs them, and hand their
+			// results back to this goroutine, which owns the message.
+			updates := make(chan toolUpdate, 64)
+			results := make(chan toolOutcome, len(calls))
+			for index, call := range calls {
+				go func(index int, call ToolCall) {
+					callCtx := WithToolProgress(ctx, func(progress ToolProgress) {
+						select {
+						case updates <- toolUpdate{index: index, progress: progress}:
+						default:
+							// A report the loop has no room for is dropped;
+							// the result carries the rest.
+						}
+					})
+					result, err := opts.Tools.Execute(callCtx, call)
+					results <- toolOutcome{index: index, result: result, err: err}
+				}(index, call)
 			}
-			if err != nil {
-				part.Status = PartError
-				part.Error = err.Error()
-				part.ErrorKind = errorKind(err)
-			} else {
-				part.Status = PartDone
-				part.Output = result.Output
-				part.Diff = result.Diff
-				part.OutputPath = result.OutputPath
-				part.Truncated = result.Truncated
+			var lastPost time.Time
+			var outcome toolOutcome
+			for settled := 0; settled < len(calls); {
+				select {
+				case update := <-updates:
+					part := &reply.Parts[first+update.index]
+					if part.Status != PartRunning {
+						continue
+					}
+					if update.progress.Output != "" {
+						part.Output = update.progress.Output
+					}
+					if update.progress.Diff != "" {
+						part.Diff = update.progress.Diff
+					}
+					// Progress redraws without saving; the settled part saves
+					// the whole output.
+					if now := time.Now(); lastPost.IsZero() || now.Sub(lastPost) >= toolProgressInterval {
+						lastPost = now
+						post(func() {})
+					}
+				case outcome = <-results:
+					settled++
+					if ctx.Err() != nil {
+						// The reply stopped as this call settled; its result
+						// is no longer wanted.
+						cancelRunningParts(reply, first, len(calls), ctx.Err())
+						finishCanceled(reply, ctx.Err())
+						emitMessage(opts, position, reply)
+						post(func() {})
+						return
+					}
+					part := &reply.Parts[first+outcome.index]
+					if outcome.err != nil {
+						part.Status = PartError
+						part.Error = outcome.err.Error()
+						part.ErrorKind = errorKind(outcome.err)
+					} else {
+						part.Status = PartDone
+						part.Output = outcome.result.Output
+						part.Diff = outcome.result.Diff
+						part.OutputPath = outcome.result.OutputPath
+						part.Truncated = outcome.result.Truncated
+					}
+					part.CompletedAt = time.Now().UnixMilli()
+					emitMessage(opts, position, reply)
+					post(func() {})
+				case <-ctx.Done():
+					cancelRunningParts(reply, first, len(calls), ctx.Err())
+					finishCanceled(reply, ctx.Err())
+					emitMessage(opts, position, reply)
+					post(func() {})
+					return
+				}
 			}
-			emitMessage(opts, position, reply)
-			post(func() {})
 		}
 		reply.SyncParts()
 		reply.Finish()
@@ -388,6 +442,40 @@ func errorKind(err error) string {
 		return ErrorDismissed
 	}
 	return ""
+}
+
+// toolProgressInterval is how often a running tool's progress redraws the
+// view. The settled result always draws once more.
+const toolProgressInterval = 100 * time.Millisecond
+
+// toolUpdate is a running call's progress so far, from the tool's goroutine.
+type toolUpdate struct {
+	index    int
+	progress ToolProgress
+}
+
+// toolOutcome is one parallel call's result, handed back to the run goroutine
+// that owns the message.
+type toolOutcome struct {
+	index  int
+	result ToolResult
+	err    error
+}
+
+// cancelRunningParts marks the calls still running when a stop settles, so a
+// reply stopped mid-step leaves no part that looks busy.
+func cancelRunningParts(m *Message, first, count int, err error) {
+	now := time.Now().UnixMilli()
+	for i := 0; i < count; i++ {
+		part := &m.Parts[first+i]
+		if part.Status != PartRunning {
+			continue
+		}
+		part.Status = PartError
+		part.Error = err.Error()
+		part.ErrorKind = ErrorCanceled
+		part.CompletedAt = now
+	}
 }
 
 // pendingCall assembles the pieces of a streamed tool call.

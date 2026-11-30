@@ -41,6 +41,30 @@ func (s *Store) SaveLastModel(ref provider.Ref) error {
 	return err
 }
 
+// LoadTimelineStyle reads how the timeline shows tool calls: "grouped" folds
+// them into one activity row, "separate" lists reads and file changes on rows
+// of their own. Empty means the default, grouped.
+func (s *Store) LoadTimelineStyle() (string, error) {
+	var value string
+	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'timeline_style'").Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+// SaveTimelineStyle writes how the timeline shows tool calls.
+func (s *Store) SaveTimelineStyle(style string) error {
+	_, err := s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('timeline_style', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		style,
+	)
+	return err
+}
+
 // LoadRecentWorkspaces reads the folders the user chose lately, newest
 // first.
 func (s *Store) LoadRecentWorkspaces() ([]string, error) {

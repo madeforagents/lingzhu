@@ -78,6 +78,10 @@ type Part struct {
 	// OutputPath names the saved full output when Output was cut short.
 	OutputPath string `json:"output_path,omitempty"`
 	Truncated  bool   `json:"truncated,omitempty"`
+	// StartedAt and CompletedAt say when a tool call began and settled, in
+	// Unix milliseconds, so the view can say how long it took.
+	StartedAt   int64 `json:"started_at,omitempty"`
+	CompletedAt int64 `json:"completed_at,omitempty"`
 }
 
 // Part types.

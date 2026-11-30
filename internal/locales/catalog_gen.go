@@ -174,6 +174,46 @@ func (msgs Messages) PreferencesLanguageHint() string {
 	return Catalog.Format(msgs.locale, "preferencesLanguageHint", nil)
 }
 
+// PreferencesTimeline says "工具调用"
+// in the language the app shows.
+func PreferencesTimeline() string { return In(i18n.Locale()).PreferencesTimeline() }
+
+// PreferencesTimeline says "工具调用"
+// in the language of msgs.
+func (msgs Messages) PreferencesTimeline() string {
+	return Catalog.Format(msgs.locale, "preferencesTimeline", nil)
+}
+
+// PreferencesTimelineHint says "合并成一行，或把读取和文件改动单独列出。"
+// in the language the app shows.
+func PreferencesTimelineHint() string { return In(i18n.Locale()).PreferencesTimelineHint() }
+
+// PreferencesTimelineHint says "合并成一行，或把读取和文件改动单独列出。"
+// in the language of msgs.
+func (msgs Messages) PreferencesTimelineHint() string {
+	return Catalog.Format(msgs.locale, "preferencesTimelineHint", nil)
+}
+
+// TimelineGrouped says "合并"
+// in the language the app shows.
+func TimelineGrouped() string { return In(i18n.Locale()).TimelineGrouped() }
+
+// TimelineGrouped says "合并"
+// in the language of msgs.
+func (msgs Messages) TimelineGrouped() string {
+	return Catalog.Format(msgs.locale, "timelineGrouped", nil)
+}
+
+// TimelineSeparate says "按类型分开"
+// in the language the app shows.
+func TimelineSeparate() string { return In(i18n.Locale()).TimelineSeparate() }
+
+// TimelineSeparate says "按类型分开"
+// in the language of msgs.
+func (msgs Messages) TimelineSeparate() string {
+	return Catalog.Format(msgs.locale, "timelineSeparate", nil)
+}
+
 // LanguageChinese says "简体中文"
 // in the language the app shows.
 func LanguageChinese() string { return In(i18n.Locale()).LanguageChinese() }

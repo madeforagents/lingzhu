@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 type loopModel struct {
@@ -323,5 +325,203 @@ func TestToolLoopStops(t *testing.T) {
 	conv.Stop()
 	if conv.Streaming() {
 		t.Error("reply still streams")
+	}
+}
+
+// twoCallModel asks for two reads in one step, then answers.
+type twoCallModel struct {
+	calls int
+}
+
+func (m *twoCallModel) Stream(_ context.Context, _ []Message, _ []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	ch := make(chan Chunk, 8)
+	if m.calls == 1 {
+		ch <- Chunk{Text: "reading"}
+		ch <- Chunk{ToolCall: &ToolCallDelta{Index: 0, ID: "call_1", Name: "read"}}
+		ch <- Chunk{ToolCall: &ToolCallDelta{Index: 0, Arguments: `{"path":"a.go"}`}}
+		ch <- Chunk{ToolCall: &ToolCallDelta{Index: 1, ID: "call_2", Name: "read"}}
+		ch <- Chunk{ToolCall: &ToolCallDelta{Index: 1, Arguments: `{"path":"b.go"}`}}
+	} else {
+		ch <- Chunk{Text: "done"}
+	}
+	close(ch)
+	return ch, nil
+}
+
+// parallelTools holds each call until both have started, so a sequential
+// loop times out instead of passing.
+type parallelTools struct {
+	mu      sync.Mutex
+	running int
+	peak    int
+	both    chan struct{}
+}
+
+func (t *parallelTools) Tools() []ToolDef {
+	return []ToolDef{{Name: "read", Description: "read a file"}}
+}
+
+func (t *parallelTools) Execute(_ context.Context, call ToolCall) (ToolResult, error) {
+	t.mu.Lock()
+	t.running++
+	if t.running > t.peak {
+		t.peak = t.running
+	}
+	if t.running == 2 {
+		close(t.both)
+	}
+	t.mu.Unlock()
+	select {
+	case <-t.both:
+	case <-time.After(time.Second):
+	}
+	t.mu.Lock()
+	t.running--
+	t.mu.Unlock()
+	return ToolResult{Output: call.ID}, nil
+}
+
+// Calls of one step run at once, and each records how long it took.
+func TestToolCallsRunInParallel(t *testing.T) {
+	conv := NewConversation(1)
+	tools := &parallelTools{both: make(chan struct{})}
+	if !conv.Send("read both", SendOptions{Model: &twoCallModel{}, Tools: tools}) {
+		t.Fatal("Send refused a message")
+	}
+	if tools.peak != 2 {
+		t.Errorf("peak concurrency %d, want 2", tools.peak)
+	}
+	reply := conv.Messages[1]
+	if len(reply.Parts) != 3 {
+		t.Fatalf("parts %+v", reply.Parts)
+	}
+	for i, part := range reply.Parts[1:] {
+		if part.Type != PartTool {
+			t.Fatalf("part %d is %q", i+1, part.Type)
+		}
+		if part.Status != PartDone || part.Output != part.ToolCallID {
+			t.Errorf("part %d %+v", i+1, part)
+		}
+		if part.StartedAt == 0 || part.CompletedAt < part.StartedAt {
+			t.Errorf("part %d has no time: %+v", i+1, part)
+		}
+	}
+}
+
+// blockTools holds every call until the reply is stopped.
+type blockTools struct {
+	started chan struct{}
+}
+
+func (t *blockTools) Tools() []ToolDef {
+	return []ToolDef{{Name: "read", Description: "read a file"}}
+}
+
+func (t *blockTools) Execute(ctx context.Context, _ ToolCall) (ToolResult, error) {
+	t.started <- struct{}{}
+	<-ctx.Done()
+	return ToolResult{}, ctx.Err()
+}
+
+// progressTools reports output before it settles, for the view to show.
+type progressTools struct{}
+
+func (t *progressTools) Tools() []ToolDef {
+	return []ToolDef{{Name: "read", Description: "read a file"}}
+}
+
+func (t *progressTools) Execute(ctx context.Context, _ ToolCall) (ToolResult, error) {
+	ReportToolProgress(ctx, ToolProgress{Output: "first", Diff: "--- a/one.go\n+++ b/one.go\n+one"})
+	time.Sleep(150 * time.Millisecond)
+	ReportToolProgress(ctx, ToolProgress{Output: "first and second"})
+	time.Sleep(150 * time.Millisecond)
+	return ToolResult{Output: "first and second and third"}, nil
+}
+
+// Progress from a running call reaches the view before the call settles.
+func TestToolProgressReachesTheView(t *testing.T) {
+	conv := NewConversation(1)
+	var mu sync.Mutex
+	var seen, diffs []string
+	done := make(chan struct{})
+	if !conv.Send("go", SendOptions{
+		Model: &loopModel{},
+		Tools: &progressTools{},
+		Post: func(f func()) {
+			f()
+			mu.Lock()
+			if len(conv.Messages) > 1 && len(conv.Messages[1].Parts) > 1 {
+				seen = append(seen, conv.Messages[1].Parts[1].Output)
+				diffs = append(diffs, conv.Messages[1].Parts[1].Diff)
+			}
+			mu.Unlock()
+		},
+		OnFinish: func() { close(done) },
+	}) {
+		t.Fatal("Send refused a message")
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the reply did not finish")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	output := false
+	for _, value := range seen {
+		if value == "first and second" {
+			output = true
+		}
+	}
+	if !output {
+		t.Errorf("progress did not reach the view: %q", seen)
+	}
+	diff := false
+	for _, value := range diffs {
+		if strings.Contains(value, "+one") {
+			diff = true
+		}
+	}
+	if !diff {
+		t.Errorf("a running diff did not reach the view: %q", diffs)
+	}
+}
+
+// Stopping a reply settles every call still running, so none looks busy.
+func TestToolCallsStopTogether(t *testing.T) {
+	conv := NewConversation(1)
+	tools := &blockTools{started: make(chan struct{}, 2)}
+	done := make(chan struct{})
+	go conv.Send("read both", SendOptions{
+		Model:    &twoCallModel{},
+		Tools:    tools,
+		Post:     func(f func()) { go f() },
+		OnFinish: func() { close(done) },
+	})
+	for i := 0; i < 2; i++ {
+		select {
+		case <-tools.started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("a call did not start")
+		}
+	}
+	conv.Stop()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the reply did not stop")
+	}
+	reply := conv.Messages[len(conv.Messages)-1]
+	if !reply.Done {
+		t.Error("reply is still open")
+	}
+	for i, part := range reply.Parts {
+		if part.Type != PartTool {
+			continue
+		}
+		if part.Status != PartError || part.ErrorKind != ErrorCanceled || part.CompletedAt == 0 {
+			t.Errorf("part %d still busy: %+v", i, part)
+		}
 	}
 }

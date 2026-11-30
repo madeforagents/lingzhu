@@ -55,7 +55,7 @@ func (t Read) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	}}, nil
 }
 
-func (t Read) Run(_ context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
+func (t Read) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {
 	var in readInput
 	if err := decode(input, &in); err != nil {
 		return agent.ToolResult{}, err
@@ -72,15 +72,15 @@ func (t Read) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 		return agent.ToolResult{}, err
 	}
 	if file.IsDir() {
-		out, err := readDir(info.abs, in.Offset, in.Limit)
+		out, err := readDir(ctx, info.abs, in.Offset, in.Limit)
 		return agent.ToolResult{Output: out}, err
 	}
-	out, err := readFile(info.abs, in.Offset, in.Limit)
+	out, err := readFile(ctx, info.abs, in.Offset, in.Limit)
 	return agent.ToolResult{Output: out}, err
 }
 
 // readFile returns numbered lines from a text file.
-func readFile(path string, offset, limit int) (string, error) {
+func readFile(ctx context.Context, path string, offset, limit int) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", err
@@ -116,6 +116,7 @@ func readFile(path string, offset, limit int) (string, error) {
 		return "", fmt.Errorf("offset %d is beyond the end of the file", offset)
 	}
 	var b strings.Builder
+	progress := newProgressThrottle(ctx)
 	shown := 0
 	for i := offset - 1; i < len(lines) && shown < limit; i++ {
 		line := fmt.Sprintf("%d: %s\n", i+1, lines[i])
@@ -124,6 +125,7 @@ func readFile(path string, offset, limit int) (string, error) {
 			return b.String(), nil
 		}
 		b.WriteString(line)
+		progress.report(b.String)
 		shown++
 	}
 	if shown == limit && offset-1+shown < len(lines) {
@@ -133,7 +135,7 @@ func readFile(path string, offset, limit int) (string, error) {
 }
 
 // readDir lists a directory's entries.
-func readDir(dir string, offset, limit int) (string, error) {
+func readDir(ctx context.Context, dir string, offset, limit int) (string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", err
@@ -154,6 +156,7 @@ func readDir(dir string, offset, limit int) (string, error) {
 		return "", fmt.Errorf("offset %d is beyond the end of the directory", offset)
 	}
 	var b strings.Builder
+	progress := newProgressThrottle(ctx)
 	shown := 0
 	for i := offset - 1; i < len(entries) && shown < limit; i++ {
 		name := entries[i].Name()
@@ -166,6 +169,7 @@ func readDir(dir string, offset, limit int) (string, error) {
 			return b.String(), nil
 		}
 		b.WriteString(line)
+		progress.report(b.String)
 		shown++
 	}
 	if shown == limit && offset-1+shown < len(entries) {

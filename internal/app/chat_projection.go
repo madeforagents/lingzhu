@@ -28,19 +28,37 @@ const (
 	chatRowCompaction
 )
 
+// activityKind says what a run of activity holds: calls and thoughts folded
+// together, reads alone, or file changes alone.
+type activityKind uint8
+
+const (
+	activityContext activityKind = iota
+	activityRead
+	activityFile
+)
+
+// Timeline styles: grouped folds a run of calls into one activity row, and
+// separate lists reads and file changes on rows of their own.
+const (
+	timelineGrouped  = "grouped"
+	timelineSeparate = "separate"
+)
+
 // chatRow is one row of the message list: a message, one text part of a
 // reply, a run of the agent's thoughts and calls, or a summary divider.
 type chatRow struct {
-	key     any
-	kind    chatRowKind
-	message *agent.Message
-	parts   []partRef
+	key      any
+	kind     chatRowKind
+	activity activityKind
+	message  *agent.Message
+	parts    []partRef
 }
 
 // chatRowSignature hashes the shape of a conversation's messages: what a row
 // projection depends on. Text and part contents grow in place, so only a new
 // message, a new part, or a change that shows or hides a row changes it.
-func chatRowSignature(conv *agent.Conversation) uint64 {
+func chatRowSignature(conv *agent.Conversation, separate bool) uint64 {
 	const (
 		offset64 = 14695981039346656037
 		prime64  = 1099511628211
@@ -49,6 +67,9 @@ func chatRowSignature(conv *agent.Conversation) uint64 {
 	mix := func(value uint64) {
 		h ^= value
 		h *= prime64
+	}
+	if separate {
+		mix(9)
 	}
 	mix(uint64(len(conv.Summary)))
 	mix(conv.SummaryCutoff)
@@ -127,15 +148,62 @@ func partJoinsActivity(part agent.Part) bool {
 	return true
 }
 
+// partActivity says which row a call belongs on in the separate timeline
+// style: reads together, file changes together, everything else folded.
+func partActivity(part agent.Part) activityKind {
+	if part.Type != agent.PartTool {
+		return activityContext
+	}
+	switch part.Tool {
+	case "read":
+		return activityRead
+	case "edit", "write":
+		return activityFile
+	}
+	return activityContext
+}
+
+// loadTimelineStyle reads how the timeline shows tool calls.
+func (a *App) loadTimelineStyle() {
+	if a.store == nil {
+		return
+	}
+	style, err := a.store.LoadTimelineStyle()
+	if err != nil {
+		a.loadErr = a.text.ErrLoadSettings() + err.Error()
+		return
+	}
+	if style == timelineSeparate {
+		a.timelineStyle = timelineSeparate
+	}
+}
+
+// setTimelineStyle shows tool calls the chosen way and remembers it.
+func (a *App) setTimelineStyle(style string) {
+	a.timelineStyle = style
+	if a.store == nil {
+		return
+	}
+	if err := a.store.SaveTimelineStyle(style); err != nil {
+		a.settingsErr = a.text.ErrSaveSettings() + err.Error()
+	}
+}
+
+// rowsFor projects the chosen conversation into list rows in the timeline
+// style the user chose.
+func (a *App) rowsFor(conv *agent.Conversation) []chatRow {
+	return a.view.rowsFor(conv, a.timelineStyle == timelineSeparate)
+}
+
 // rowsFor projects conv's messages into list rows, reusing the last
 // projection while their shape has not changed, so a long conversation is
 // not projected again on every frame.
-func (v *viewState) rowsFor(conv *agent.Conversation) []chatRow {
-	signature := chatRowSignature(conv)
+func (v *viewState) rowsFor(conv *agent.Conversation, separate bool) []chatRow {
+	signature := chatRowSignature(conv, separate)
 	if cached, ok := v.rows[conv.ID]; ok && cached.signature == signature {
 		return cached.rows
 	}
-	rows := chatRows(conv)
+	rows := chatRows(conv, separate)
 	v.rows[conv.ID] = &rowsCache{signature: signature, rows: rows}
 	return rows
 }
@@ -143,23 +211,28 @@ func (v *viewState) rowsFor(conv *agent.Conversation) []chatRow {
 // chatRows projects a conversation into rows by walking the parts in order,
 // as opencode's timeline does: thoughts and calls next to each other fold
 // into one run, whichever assistant message they came from, while text, a
-// question, a turn and a summary break the run.
-func chatRows(conv *agent.Conversation) []chatRow {
+// question, a turn and a summary break the run. In the separate style, reads
+// and file changes end the run they would join, so each reads as its own.
+func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 	messages := conv.Messages
 	rows := make([]chatRow, 0, len(messages)+1)
 	inserted := conv.Summary == ""
 	var activity []partRef
+	var kind activityKind
 
 	flush := func() {
 		if len(activity) == 0 {
 			return
 		}
 		parts := activity
+		groupKind := kind
 		activity = nil
+		kind = activityContext
 		rows = append(rows, chatRow{
-			key:   activityKey(conv, parts[0]),
-			kind:  chatRowActivity,
-			parts: parts,
+			key:      activityKey(conv, parts[0]),
+			kind:     chatRowActivity,
+			activity: groupKind,
+			parts:    parts,
 		})
 	}
 	insertCompaction := func() {
@@ -194,6 +267,24 @@ func chatRows(conv *agent.Conversation) []chatRow {
 			if partJoinsActivity(*part) {
 				if part.Type == agent.PartReasoning && !reasoningVisible(*part) {
 					continue
+				}
+				// In the separate style a failed call stands on its own row,
+				// so the failure is not buried in a run that worked.
+				if separate && part.Type == agent.PartTool && part.Status == agent.PartError {
+					flush()
+					activity = []partRef{{message: message, index: j, part: part}}
+					flush()
+					continue
+				}
+				next := activityContext
+				if separate {
+					next = partActivity(*part)
+				}
+				if len(activity) > 0 && next != kind {
+					flush()
+				}
+				if len(activity) == 0 {
+					kind = next
 				}
 				activity = append(activity, partRef{message: message, index: j, part: part})
 				continue
