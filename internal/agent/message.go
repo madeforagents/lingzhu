@@ -61,7 +61,7 @@ func ToolCallsFromParts(parts []Part) []ToolCall {
 
 // SyncParts makes Text and ToolCalls agree with Parts, which is the one
 // record of what a message holds. A message that only has text keeps a text
-// part for it, so older rows and the demo reply read the same way.
+// part for it, so older rows read the same way.
 func (m *Message) SyncParts() {
 	if len(m.Parts) == 0 {
 		if m.Text != "" {

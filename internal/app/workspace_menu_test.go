@@ -82,7 +82,7 @@ func TestSeedRecentWorkspaces(t *testing.T) {
 
 // A workspace chosen for a saved conversation is written to the database.
 func TestChooseWorkspaceSavesChat(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	a.dataDir = t.TempDir()
 	defer a.Close()
 	if !a.send(a.current(), "hi") {

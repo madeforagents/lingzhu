@@ -39,7 +39,7 @@ func textsContain(texts []string, s string) bool {
 
 // Enter sends the draft, and the reply, whole without a window, shows.
 func TestSendMessage(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("介绍一下你自己")
 	tt.Key(0, ui.KeyEnter)
@@ -63,14 +63,32 @@ func TestSendMessage(t *testing.T) {
 	if !textsContain(tt.Texts(), "介绍一下你自己") {
 		t.Errorf("no message in %q", tt.Texts())
 	}
-	if !textsContain(tt.Texts(), "本地演示") {
+	if !textsContain(tt.Texts(), testReply) {
 		t.Errorf("no reply in %q", tt.Texts())
+	}
+}
+
+// Sending without a configured model opens the model picker and keeps the
+// draft, instead of answering locally.
+func TestSendWithoutModel(t *testing.T) {
+	a := New()
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("hello")
+	tt.Key(0, ui.KeyEnter)
+	if !a.view.modelPickerOpen {
+		t.Error("the model picker did not open")
+	}
+	if len(a.current().Messages) != 0 {
+		t.Errorf("sent without a model: %+v", a.current().Messages)
+	}
+	if got := a.current().Draft; got != "hello" {
+		t.Errorf("draft %q after the refused send", got)
 	}
 }
 
 // A new conversation empties the chat pane and adds a sidebar item.
 func TestNewChat(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("第一条消息")
 	tt.Key(0, ui.KeyEnter)
@@ -92,7 +110,7 @@ func TestNewChat(t *testing.T) {
 // A draft is not a session yet: its welcome and composer stay centered
 // together, and the first message sends the composer to the bottom.
 func TestTemporaryChatCentered(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
 	send, ok := tt.Find("发送")
@@ -206,6 +224,31 @@ func TestModelPicker(t *testing.T) {
 	a.chooseModel(a.view.modelPickerRef)
 	if got := a.current().ModelID; got != "a" {
 		t.Errorf("conversation model %q", got)
+	}
+}
+
+// With no models, the picker shows the providers action instead of a
+// dropdown with nothing to choose.
+func TestModelPickerWithoutModels(t *testing.T) {
+	a := New()
+	tt := ui.NewTester(a.View, 1000, 700)
+	a.openModelPicker(a.current())
+	tt.Frame()
+	if !tt.HasText("管理供应商…") {
+		t.Fatalf("no providers action in %q", tt.Texts())
+	}
+	if tt.HasText("添加供应商") {
+		t.Errorf("the picker still offers a dropdown in %q", tt.Texts())
+	}
+	if err := tt.Click("管理供应商…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.view.modelPickerOpen {
+		t.Error("the model picker stayed open")
+	}
+	if !a.view.settingsOpen {
+		t.Error("the provider settings did not open")
 	}
 }
 
@@ -544,34 +587,10 @@ func TestPreferencesLanguage(t *testing.T) {
 	}
 }
 
-// The demo reply follows the interface language, with its code braces
-// unescaped.
-func TestDemoReplyLocalized(t *testing.T) {
-	a := New()
-	a.setLanguage("en")
-	tt := ui.NewTester(a.View, 1000, 700)
-	tt.Type("hello")
-	tt.Key(0, ui.KeyEnter)
-	conv := a.current()
-	if len(conv.Messages) != 2 {
-		t.Fatalf("%d messages after sending", len(conv.Messages))
-	}
-	reply := conv.Messages[1].Text
-	if !strings.Contains(reply, "### Local demo") {
-		t.Errorf("reply %q", reply)
-	}
-	if !strings.Contains(reply, "func main() {") || !strings.Contains(reply, "\n}") {
-		t.Errorf("code braces missing in %q", reply)
-	}
-	if !strings.Contains(reply, "| Capability | Status |") {
-		t.Errorf("table missing in %q", reply)
-	}
-}
-
 // A conversation sent in one run comes back in the next.
 func TestChatsPersist(t *testing.T) {
 	dir := t.TempDir()
-	a := New()
+	a := newTestApp(t)
 	a.dataDir = dir
 	defer a.Close()
 	tt := ui.NewTester(a.View, 1000, 700)
@@ -603,7 +622,7 @@ func TestChatsPersist(t *testing.T) {
 // The search dialog filters conversations, Enter opens a result, and
 // Escape closes it.
 func TestSearchChats(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("第一个话题")
 	tt.Key(0, ui.KeyEnter)
@@ -700,7 +719,7 @@ func TestRelativeTime(t *testing.T) {
 
 // The arrows move the search highlight, and Enter opens it.
 func TestSearchKeys(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("第一个")
 	tt.Key(0, ui.KeyEnter)
@@ -745,7 +764,7 @@ func TestSearchKeys(t *testing.T) {
 // The search matches labels without case and message text, and shows every
 // conversation for an empty query.
 func TestSearchResults(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	a.current().Title = "Go 并发"
 	a.newChat().Title = "SQL 索引"
 	a.view.searchQuery = "sql"
@@ -772,7 +791,7 @@ func TestSearchResults(t *testing.T) {
 
 // Closing a saved conversation hides it and keeps the chosen open one.
 func TestCloseChat(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("第一个")
 	tt.Key(0, ui.KeyEnter)
@@ -823,7 +842,7 @@ func TestCloseChat(t *testing.T) {
 // A new conversation is kept as a draft and becomes a saved session with
 // its first message.
 func TestDraftChat(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	a.dataDir = t.TempDir()
 	defer a.Close()
 	if err := a.openStore(); err != nil {
@@ -886,7 +905,7 @@ func TestDraftTextPersists(t *testing.T) {
 // Unsent text in a saved conversation comes back too, as opencode keeps
 // every prompt it has not sent.
 func TestChatDraftPersists(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	a.dataDir = t.TempDir()
 	if !a.send(a.current(), "第一条") {
 		t.Fatal("send refused")
@@ -959,7 +978,7 @@ func TestCloseLastDraft(t *testing.T) {
 // Closing the last saved conversation keeps it in the database, and search
 // reopens it.
 func TestCloseLastSavedChat(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	a.dataDir = t.TempDir()
 	defer a.Close()
 	if !a.send(a.current(), "只有一个") {
@@ -1003,7 +1022,7 @@ func TestCloseLastSavedChat(t *testing.T) {
 
 // Hovering a conversation shows a close button.
 func TestHoverCloseChat(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("要关闭的会话")
 	tt.Key(0, ui.KeyEnter)

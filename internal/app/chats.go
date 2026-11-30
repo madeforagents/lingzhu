@@ -252,14 +252,15 @@ func (a *App) closeChat(id uint64) {
 // send sends text in conv, saves a draft that starts now, and saves the
 // conversation once the reply is whole. It reports whether it sent anything.
 func (a *App) send(conv *agent.Conversation, text string) bool {
+	model := a.modelFor(conv)
+	if model == nil {
+		a.openModelPicker(conv)
+		return false
+	}
 	if conv.ModelProvider == "" || conv.ModelID == "" {
 		ref := a.modelRef(conv)
 		conv.ModelProvider = ref.Provider
 		conv.ModelID = ref.Model
-	}
-	model := a.modelFor(conv)
-	if model == nil {
-		model = agent.Demo{Reply: a.text.DemoReply()}
 	}
 	var tools agent.ToolExecutor
 	if a.modelSupportsTools(conv) {

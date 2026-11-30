@@ -194,16 +194,6 @@ func (msgs Messages) Close() string {
 	return Catalog.Format(msgs.locale, "close", nil)
 }
 
-// DemoMode says "本地演示"
-// in the language the app shows.
-func DemoMode() string { return In(i18n.Locale()).DemoMode() }
-
-// DemoMode says "本地演示"
-// in the language of msgs.
-func (msgs Messages) DemoMode() string {
-	return Catalog.Format(msgs.locale, "demoMode", nil)
-}
-
 // WelcomeTitle says "你好，我是灵珠"
 // in the language the app shows.
 func WelcomeTitle() string { return In(i18n.Locale()).WelcomeTitle() }
@@ -212,16 +202,6 @@ func WelcomeTitle() string { return In(i18n.Locale()).WelcomeTitle() }
 // in the language of msgs.
 func (msgs Messages) WelcomeTitle() string {
 	return Catalog.Format(msgs.locale, "welcomeTitle", nil)
-}
-
-// WelcomeDemo says "桌面里的 AI Agent，现在运行在本地演示模式。"
-// in the language the app shows.
-func WelcomeDemo() string { return In(i18n.Locale()).WelcomeDemo() }
-
-// WelcomeDemo says "桌面里的 AI Agent，现在运行在本地演示模式。"
-// in the language of msgs.
-func (msgs Messages) WelcomeDemo() string {
-	return Catalog.Format(msgs.locale, "welcomeDemo", nil)
 }
 
 // NoChats says "没有打开的会话。可以新建，或在搜索中打开已关闭的会话。"
@@ -246,6 +226,16 @@ func WelcomeModel(model string) string { return In(i18n.Locale()).WelcomeModel(m
 // The welcome line of an empty conversation, naming the configured model.
 func (msgs Messages) WelcomeModel(model string) string {
 	return Catalog.Format(msgs.locale, "welcomeModel", map[string]any{"model": model})
+}
+
+// WelcomeNoModel says "桌面里的 AI Agent。选择模型后开始对话。"
+// in the language the app shows.
+func WelcomeNoModel() string { return In(i18n.Locale()).WelcomeNoModel() }
+
+// WelcomeNoModel says "桌面里的 AI Agent。选择模型后开始对话。"
+// in the language of msgs.
+func (msgs Messages) WelcomeNoModel() string {
+	return Catalog.Format(msgs.locale, "welcomeNoModel", nil)
 }
 
 // TimeJustNow says "刚刚"
@@ -1634,14 +1624,4 @@ func ModelIdle() string { return In(i18n.Locale()).ModelIdle() }
 // in the language of msgs.
 func (msgs Messages) ModelIdle() string {
 	return Catalog.Format(msgs.locale, "modelIdle", nil)
-}
-
-// DemoReply says "### 本地演示\n\n聊天界面已经跑通，但还没有接入模型，所以这条回复由本地生成。\n\n- …"
-// in the language the app shows.
-func DemoReply() string { return In(i18n.Locale()).DemoReply() }
-
-// DemoReply says "### 本地演示\n\n聊天界面已经跑通，但还没有接入模型，所以这条回复由本地生成。\n\n- …"
-// in the language of msgs.
-func (msgs Messages) DemoReply() string {
-	return Catalog.Format(msgs.locale, "demoReply", nil)
 }

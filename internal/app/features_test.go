@@ -30,7 +30,7 @@ func TestFirstMessageStartsAtTop(t *testing.T) {
 // A prompt typed while a reply streams waits, then sends when the reply
 // ends.
 func TestQueueWhileBusyThenDrains(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	conv := a.current()
 	conv.Messages = []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "first", Done: true},
@@ -60,7 +60,7 @@ func TestQueueWhileBusyThenDrains(t *testing.T) {
 
 // Stopping a reply pauses its queue; the next send resumes it.
 func TestQueuePausesOnStop(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	conv := a.current()
 	conv.Messages = []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "first", Done: true},
@@ -88,7 +88,7 @@ func TestQueuePausesOnStop(t *testing.T) {
 // "Send now" stops the current reply and sends the chosen queued prompt
 // before the rest.
 func TestSteerQueued(t *testing.T) {
-	a := New()
+	a := newTestApp(t)
 	conv := a.current()
 	conv.Messages = []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "first", Done: true},

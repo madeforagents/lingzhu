@@ -3,13 +3,12 @@ package agent
 import (
 	"context"
 	"testing"
-	"time"
 )
 
 // Without a post function, as in tests, a reply comes whole.
 func TestSendWithoutPost(t *testing.T) {
 	conv := NewConversation(1)
-	if !conv.Send("  介绍一下你自己  ", SendOptions{}) {
+	if !conv.Send("  介绍一下你自己  ", SendOptions{Model: staticModel("reply")}) {
 		t.Fatal("Send refused a message")
 	}
 	if conv.Draft != "" {
@@ -32,15 +31,19 @@ func TestSendWithoutPost(t *testing.T) {
 	}
 }
 
-// Empty messages send nothing, and a streaming reply takes no other.
+// Empty messages send nothing, a streaming reply takes no other, and a
+// missing model refuses the message.
 func TestSendRefuses(t *testing.T) {
 	conv := NewConversation(1)
-	if conv.Send("   ", SendOptions{}) {
+	if conv.Send("   ", SendOptions{Model: staticModel("reply")}) {
 		t.Error("sent an empty message")
+	}
+	if conv.Send("no model", SendOptions{}) {
+		t.Error("sent without a model")
 	}
 	conv.add(RoleUser, "第一条", true)
 	conv.add(RoleAssistant, "还在写", false)
-	if conv.Send("第二条", SendOptions{}) {
+	if conv.Send("第二条", SendOptions{Model: staticModel("reply")}) {
 		t.Error("sent while streaming")
 	}
 }
@@ -70,29 +73,12 @@ func TestTitleFrom(t *testing.T) {
 	}
 }
 
-// The demo streams its reply, and stopping closes the channel.
-func TestDemoStops(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	ch, err := Demo{}.Stream(ctx, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case chunk, ok := <-ch:
-		if !ok || chunk.Text == "" {
-			t.Fatalf("first chunk %+v, open %v", chunk, ok)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("no first chunk")
-	}
-	cancel()
-	select {
-	case _, ok := <-ch:
-		for ok {
-			_, ok = <-ch
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("the stream did not stop")
-	}
+// staticModel streams one text chunk.
+type staticModel string
+
+func (m staticModel) Stream(context.Context, []Message, []ToolDef) (<-chan Chunk, error) {
+	ch := make(chan Chunk, 1)
+	ch <- Chunk{Text: string(m)}
+	close(ch)
+	return ch, nil
 }

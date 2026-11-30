@@ -16,11 +16,10 @@
   "languageChinese": "简体中文",
   "languageEnglish": "English",
   "close": "Close",
-  "demoMode": "Local demo",
   "welcomeTitle": "Hi, I'm Lingzhu",
-  "welcomeDemo": "A desktop AI agent, running in local demo mode.",
   "noChats": "No conversation is open. Start a new one, or find a closed conversation in search.",
   "welcomeModel": "A desktop AI agent, using {model}.",
+  "welcomeNoModel": "A desktop AI agent. Choose a model to start.",
   "timeJustNow": "Just now",
   "timeMinutesAgo": "{n}m ago",
   "timeHoursAgo": "{n}h ago",
@@ -243,6 +242,5 @@
   "modelParse": "Could not parse the model reply: {error}",
   "modelServer": "Model service error: {message}",
   "modelRead": "Could not read the model reply: {error}",
-  "modelIdle": "The model stopped responding, so the reply was ended.",
-  "demoReply": "### Local demo\n\nThe chat interface works, but no model is connected yet, so this reply is generated locally.\n\n- Create and switch conversations on the left\n- The message list follows the latest reply\n- Replies render **Markdown**, code blocks and tables\n\n```go\nfunc main() '{'\n\tfmt.Println(\"hello, Lingzhu\")\n'}'\n```\n\n| Capability | Status |\n|---|:-:|\n| Conversations | Done |\n| Streaming | Done |\n| Model | In progress |\n\nFill in the base URL, model and API key in Settings at the bottom left to use a real model."
+  "modelIdle": "The model stopped responding, so the reply was ended."
 }

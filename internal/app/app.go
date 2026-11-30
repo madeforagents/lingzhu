@@ -206,7 +206,8 @@ func (a *App) modelRef(conv *agent.Conversation) provider.Ref {
 	return a.firstModelRef()
 }
 
-// modelFor returns what answers conv's next message, or nil for the demo.
+// modelFor returns what answers conv's next message, or nil when no model is
+// configured.
 func (a *App) modelFor(conv *agent.Conversation) agent.Model {
 	ref := a.modelRef(conv)
 	if ref.Provider == "" || ref.Model == "" {
@@ -244,11 +245,11 @@ func (a *App) modelLimits(conv *agent.Conversation) (contextWindow, maxOutput in
 	return 0, 0
 }
 
-// modelLabel names what answers conv, or the local demo.
+// modelLabel names what answers conv, or says that no model is available.
 func (a *App) modelLabel(conv *agent.Conversation) string {
 	ref := a.modelRef(conv)
 	if ref.Provider == "" || ref.Model == "" {
-		return a.text.DemoMode()
+		return a.text.NoModelsHint()
 	}
 	cfg, ok := a.providerByID(ref.Provider)
 	if !ok {

@@ -82,10 +82,10 @@ func (conv *Conversation) Busy() bool {
 }
 
 // Send appends text as the user's message and streams the reply from the
-// model, or the demo when it is nil. It reports whether it sent anything.
+// model. It reports whether it sent anything; without a model it refuses.
 func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	text = strings.TrimSpace(text)
-	if text == "" || conv.Busy() {
+	if text == "" || conv.Busy() || opts.Model == nil {
 		return false
 	}
 	conv.Draft = ""
@@ -93,19 +93,6 @@ func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	conv.add(RoleUser, text, true)
 	if conv.Title == "" {
 		conv.Title = titleFrom(text)
-	}
-	if opts.Post == nil {
-		if demo, ok := opts.Model.(Demo); opts.Model == nil || ok {
-			reply := conv.add(RoleAssistant, "", false)
-			if ok {
-				reply.Text = demo.text()
-			} else {
-				reply.Text = demoReply
-			}
-			reply.Done = true
-			reply.Parts = []Part{{Type: PartText, Text: reply.Text, Status: PartDone}}
-			return true
-		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	conv.cancel = cancel

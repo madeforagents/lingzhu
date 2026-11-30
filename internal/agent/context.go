@@ -112,9 +112,6 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 	if budget <= 0 || opts.Model == nil || conv.historyTokens(prompt, tools) <= budget {
 		return false
 	}
-	if _, demo := opts.Model.(Demo); demo {
-		return false
-	}
 	conv.Compacting = true
 	if post != nil {
 		post(func() {})

@@ -139,7 +139,7 @@ func (a *App) emptyChat(c *ui.Context) {
 // welcome fills an empty conversation.
 func (a *App) welcome(c *ui.Context, conv *agent.Conversation) {
 	t := c.Theme()
-	subtitle := a.text.WelcomeDemo()
+	subtitle := a.text.WelcomeNoModel()
 	if a.hasModel(conv) {
 		subtitle = a.text.WelcomeModel(a.modelLabel(conv))
 	}

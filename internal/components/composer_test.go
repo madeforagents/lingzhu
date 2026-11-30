@@ -14,7 +14,7 @@ func TestComposerSend(t *testing.T) {
 		Composer(c, ComposerProps{
 			Text:        &text,
 			Placeholder: "message",
-			ModelLabel:  "demo",
+			ModelLabel:  "model",
 			SendLabel:   "Send",
 			StopLabel:   "Stop",
 			OnSend: func(s string) bool {
@@ -41,7 +41,7 @@ func TestComposerQueue(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		Composer(c, ComposerProps{
 			Text:             &text,
-			ModelLabel:       "demo",
+			ModelLabel:       "model",
 			Busy:             true,
 			QueueLabel:       "Queue",
 			QueuePlaceholder: "queue",
@@ -68,7 +68,7 @@ func TestComposerStop(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		Composer(c, ComposerProps{
 			Text:       &text,
-			ModelLabel: "demo",
+			ModelLabel: "model",
 			StopLabel:  "Stop",
 			Busy:       true,
 			OnSend: func(string) bool {

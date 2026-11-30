@@ -56,16 +56,16 @@ func TestChip(t *testing.T) {
 	clicked := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		Chip(c, ChipProps{
-			Label:   "demo",
+			Label:   "chip",
 			Chevron: true,
 			OnClick: func() { clicked = true },
 		})
 	}, 400, 200)
 	tt.Frame()
-	if !tt.HasText("demo") {
+	if !tt.HasText("chip") {
 		t.Fatalf("no label in %q", tt.Texts())
 	}
-	if err := tt.Click("demo"); err != nil {
+	if err := tt.Click("chip"); err != nil {
 		t.Fatal(err)
 	}
 	if !clicked {

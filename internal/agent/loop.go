@@ -26,9 +26,6 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		post = func(func()) {}
 	}
 	model := opts.Model
-	if model == nil {
-		model = Demo{}
-	}
 	var defs []ToolDef
 	if opts.Tools != nil {
 		defs = opts.Tools.Tools()
