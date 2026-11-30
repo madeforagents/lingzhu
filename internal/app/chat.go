@@ -63,6 +63,10 @@ func (a *App) chat(c *ui.Context) {
 		} else {
 			ui.List(c, list, len(rows), func(i int) {
 				row := rows[i]
+				if row.compaction {
+					a.compactionRow(c, conv)
+					return
+				}
 				if row.message != nil {
 					a.message(c, conv, row.message)
 					return
@@ -70,15 +74,16 @@ func (a *App) chat(c *ui.Context) {
 				a.messageActivity(c, conv, row.parts)
 			}).
 				Grow(1).
-				Padding(18, 24).
-				Gap(26).
-				Justify(ui.End)
+				Padding(24, 24, 18, 24).
+				Gap(26)
 			// Reading older messages stops the list following the reply, so
 			// a reply that arrives meanwhile would go unseen.
 			if !list.AtEnd() {
 				a.jumpToLatest(c, list)
 			}
 		}
+		a.compactingRow(c, conv)
+		a.queuedPrompts(c, conv)
 		a.composer(c, conv)
 	})
 }
@@ -152,13 +157,16 @@ func (a *App) composer(c *ui.Context, conv *agent.Conversation) {
 	components.Composer(c, components.ComposerProps{
 		Text:             &conv.Draft,
 		Placeholder:      a.text.ComposerPlaceholder(),
+		QueuePlaceholder: a.text.QueuePlaceholder(),
 		ModelLabel:       a.modelLabel(conv),
 		ModelLive:        a.hasModel(conv),
 		ModelAccessLabel: a.text.ChooseModel(),
-		Busy:             conv.Streaming(),
+		Busy:             conv.Busy(),
 		SendLabel:        a.text.Send(),
+		QueueLabel:       a.text.QueueLabel(),
 		StopLabel:        a.text.Stop(),
 		OnSend:           func(text string) bool { return a.send(conv, text) },
+		OnQueue:          func(text string) bool { return a.queue(conv, text) },
 		OnStop:           func() { a.stop(conv) },
 		OnModel:          func() { a.openModelPicker(conv) },
 		OnChange:         func(string) { a.saveDraftText(conv) },

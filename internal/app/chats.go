@@ -22,6 +22,8 @@ func (a *App) loadChats() {
 		a.chatErr = a.text.ErrLoadChats() + err.Error()
 		return
 	}
+	a.pausedQueues = map[uint64]bool{}
+	a.steerQueues = map[uint64]string{}
 	if len(state.Conversations) == 0 {
 		return
 	}
@@ -30,6 +32,9 @@ func (a *App) loadChats() {
 	for _, conv := range a.chats {
 		if conv.ID > a.nextID {
 			a.nextID = conv.ID
+		}
+		if len(conv.Queued) > 0 {
+			a.pausedQueues[conv.ID] = true
 		}
 	}
 	a.selected = strconv.FormatUint(state.Selected, 10)
@@ -214,6 +219,9 @@ func (a *App) closeChat(id uint64) {
 	}
 	target := a.chats[idx]
 	target.Stop()
+	target.Queued = nil
+	delete(a.pausedQueues, id)
+	delete(a.steerQueues, id)
 	a.dropDraftSave(id)
 	if target.Temporary {
 		a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
@@ -257,20 +265,30 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 	if a.modelSupportsTools(conv) {
 		tools = a.toolRuntime(conv)
 	}
+	post := a.postFor(conv)
+	contextWindow, maxOutput := a.modelLimits(conv)
 	if !conv.Send(text, agent.SendOptions{
-		Post:        a.postFor(conv),
-		Model:       model,
-		Tools:       tools,
-		FormatError: a.modelError,
-		OnFinish:    func() { a.update(a.saveChats) },
+		Post:          post,
+		Model:         model,
+		Tools:         tools,
+		ContextWindow: contextWindow,
+		MaxOutput:     maxOutput,
+		FormatError:   a.modelError,
+		OnFinish:      func() { a.finishTurn(conv, post != nil) },
 	}) {
 		return false
 	}
+	delete(a.pausedQueues, conv.ID)
 	draft := conv.Temporary
 	conv.Temporary = false
 	a.saveChats()
 	if draft {
 		a.rememberWorkspace(conv.Workspace)
+	}
+	// A test's send runs the whole reply before Send returns, so its queue
+	// continues here, after the conversation was promoted and saved.
+	if post == nil {
+		a.afterTurn(conv)
 	}
 	return true
 }
@@ -284,8 +302,10 @@ func (a *App) chatTitle(conv *agent.Conversation) string {
 	return a.text.NewChatTitle()
 }
 
-// stop ends the reply that is streaming in conv.
+// stop ends the reply that is streaming in conv and holds its queue until
+// the user sends again.
 func (a *App) stop(conv *agent.Conversation) {
+	a.pauseQueue(conv)
 	conv.Stop()
 	a.saveChats()
 }

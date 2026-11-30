@@ -98,6 +98,8 @@ func hasTextPart(parts []Part) bool {
 // when the app quit comes back finished, and one that never got anything
 // goes.
 func (conv *Conversation) Normalize() {
+	conv.Compacting = false
+	conv.running = false
 	for _, m := range conv.Messages {
 		m.Done = true
 		for i := range m.Parts {

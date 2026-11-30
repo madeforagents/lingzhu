@@ -14,7 +14,8 @@ import (
 // comes back whole, and one that never got text goes.
 func (s *Store) LoadChats() (Chats, error) {
 	rows, err := s.db.Query(`SELECT id, title, draft, updated_at,
-		model_provider, model_id, session_id, workspace, closed, temporary
+		model_provider, model_id, session_id, workspace, closed, temporary,
+		queued_json, summary, summary_cutoff
 		FROM conversations ORDER BY position`)
 	if err != nil {
 		return Chats{}, err
@@ -33,8 +34,11 @@ func (s *Store) LoadChats() (Chats, error) {
 			workspace string
 			closed    int
 			temporary int
+			queued    string
+			summary   string
+			cutoff    uint64
 		)
-		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &sessionID, &workspace, &closed, &temporary); err != nil {
+		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff); err != nil {
 			rows.Close()
 			return Chats{}, err
 		}
@@ -52,6 +56,9 @@ func (s *Store) LoadChats() (Chats, error) {
 			Workspace:     workspace,
 			Closed:        closed != 0,
 			Temporary:     temporary != 0,
+			Queued:        stringList(queued),
+			Summary:       summary,
+			SummaryCutoff: cutoff,
 		}
 		out.Conversations = append(out.Conversations, conv)
 		byID[id] = conv
@@ -119,6 +126,18 @@ func (s *Store) LoadChats() (Chats, error) {
 	return out, nil
 }
 
+// stringList reads a JSON string array, keeping old rows readable.
+func stringList(value string) []string {
+	if value == "" || value == "[]" {
+		return nil
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(value), &out); err != nil {
+		return nil
+	}
+	return out
+}
+
 // textParts reads a message's parts, keeping old rows readable.
 func textParts(parts string) []agent.Part {
 	if parts == "" || parts == "[]" {
@@ -153,10 +172,14 @@ func (s *Store) SaveChats(state Chats) error {
 			sessionID = agent.NewSessionID()
 			conv.SessionID = sessionID
 		}
+		queued, err := json.Marshal(conv.Queued)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(
 			`INSERT INTO conversations
-			(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace, closed, temporary)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET
 				position = excluded.position,
 				title = excluded.title,
@@ -167,9 +190,13 @@ func (s *Store) SaveChats(state Chats) error {
 				session_id = excluded.session_id,
 				workspace = excluded.workspace,
 				closed = excluded.closed,
-				temporary = excluded.temporary`,
+				temporary = excluded.temporary,
+				queued_json = excluded.queued_json,
+				summary = excluded.summary,
+				summary_cutoff = excluded.summary_cutoff`,
 			conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
 			conv.ModelProvider, conv.ModelID, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
+			string(queued), conv.Summary, conv.SummaryCutoff,
 		); err != nil {
 			return err
 		}
@@ -288,13 +315,18 @@ func (s *Store) SaveDraftText(conv *agent.Conversation, position int) error {
 		sessionID = agent.NewSessionID()
 		conv.SessionID = sessionID
 	}
-	_, err := s.db.Exec(
+	queued, err := json.Marshal(conv.Queued)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(
 		`INSERT INTO conversations
-		(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace, closed, temporary)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET draft = excluded.draft`,
 		conv.ID, position, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
 		conv.ModelProvider, conv.ModelID, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
+		string(queued), conv.Summary, conv.SummaryCutoff,
 	)
 	return err
 }

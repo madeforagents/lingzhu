@@ -79,8 +79,38 @@
     }
   },
   "toolTimeout": "timed out",
+  "toolOutputTruncated": "truncated",
+  "toolOutputSaved": "Full output: {path}",
+  "@toolOutputSaved": {
+    "description": "Where the full output of a truncated tool call was saved.",
+    "placeholders": {
+      "path": { "type": "String", "example": "C:/Users/me/AppData/Local/Lingzhu/tool-output/tool-1.txt" }
+    }
+  },
   "waitingModel": "Waiting for the model…",
   "jumpToLatest": "Jump to latest",
+  "queueTitle": "Queued ({n})",
+  "@queueTitle": {
+    "description": "How many prompts wait to be sent after the current reply.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "queuePaused": "Queue paused",
+  "queueSend": "Send next",
+  "queueSendNow": "Send now",
+  "queueRemove": "Remove",
+  "queuePlaceholder": "Reply in progress; press Enter to queue…",
+  "queueLabel": "Queue message",
+  "compactingContext": "Compacting context…",
+  "compactionDone": "Context compacted",
+  "contextTokens": "~{n} tokens",
+  "@contextTokens": {
+    "description": "The estimated size of the context sent to the model.",
+    "placeholders": {
+      "n": { "type": "int", "example": "12400" }
+    }
+  },
   "reasoningThinking": "Thinking…",
   "reasoningDone": "Thought process",
   "elapsedSeconds": "{n}s",

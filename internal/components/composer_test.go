@@ -34,6 +34,33 @@ func TestComposerSend(t *testing.T) {
 	}
 }
 
+// While busy, Enter queues the draft instead of sending it.
+func TestComposerQueue(t *testing.T) {
+	text := "next"
+	queued := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		Composer(c, ComposerProps{
+			Text:             &text,
+			ModelLabel:       "demo",
+			Busy:             true,
+			QueueLabel:       "Queue",
+			QueuePlaceholder: "queue",
+			OnQueue: func(value string) bool {
+				queued = value
+				text = ""
+				return true
+			},
+		})
+	}, 800, 300)
+	tt.Key(0, ui.KeyEnter)
+	if queued != "next" {
+		t.Fatalf("queued %q", queued)
+	}
+	if text != "" {
+		t.Fatalf("draft %q after queueing", text)
+	}
+}
+
 // The busy composer reports the stop button, and does not send.
 func TestComposerStop(t *testing.T) {
 	text := "still here"

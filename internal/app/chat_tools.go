@@ -251,6 +251,9 @@ func (a *App) toolRowText(c *ui.Context, part *agent.Part, label, summary string
 		}
 	}
 	a.toolRowStatus(c, part, open)
+	if part.Truncated {
+		ui.Text(c, a.text.ToolOutputTruncated()).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+	}
 	if expandable {
 		toolArrow(c, open)
 	}
@@ -393,6 +396,13 @@ func (a *App) toolOutput(c *ui.Context, part *agent.Part) {
 		ui.Scroll(c).MaxHeight(240).Children(func() {
 			ui.Text(c, part.Output).Font("monospace").FontSize(11).TextColor(t.TextMuted).Selectable()
 		})
+		if part.OutputPath != "" {
+			ui.Text(c, a.text.ToolOutputSaved(part.OutputPath)).
+				FontSize(10).
+				TextColor(t.TextMuted).
+				MaxLines(2).
+				Selectable()
+		}
 	})
 }
 

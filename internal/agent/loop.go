@@ -18,6 +18,9 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	if opts.OnFinish != nil {
 		defer opts.OnFinish()
 	}
+	// Clear running before OnFinish, so a continuation sees an idle
+	// conversation.
+	defer func() { conv.running = false }()
 	post := opts.Post
 	if post == nil {
 		post = func(func()) {}
@@ -36,6 +39,16 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			return
 		}
 		messages := conv.history(prompt)
+		conv.ContextTokens = estimateMessagesTokens(messages, defs)
+		post(func() {})
+		if conv.compactIfNeeded(ctx, opts, prompt, defs, post) {
+			messages = conv.history(prompt)
+			conv.ContextTokens = estimateMessagesTokens(messages, defs)
+			post(func() {})
+		}
+		messages = fitMessages(messages, defs, conv.contextBudget(opts))
+		conv.ContextTokens = estimateMessagesTokens(messages, defs)
+		post(func() {})
 		reply := conv.add(RoleAssistant, "", false)
 		ch, err := model.Stream(ctx, messages, defs)
 		if err != nil {
@@ -138,6 +151,8 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				part.Status = PartDone
 				part.Output = result.Output
 				part.Diff = result.Diff
+				part.OutputPath = result.OutputPath
+				part.Truncated = result.Truncated
 			}
 			post(func() {})
 		}

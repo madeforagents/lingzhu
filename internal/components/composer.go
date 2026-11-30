@@ -15,22 +15,29 @@ type ComposerProps struct {
 	// ModelLabel names what answers; ModelLive shows it as configured.
 	ModelLabel string
 	ModelLive  bool
-	// Busy turns the submit button into a stop button while a reply streams.
+	// Busy shows the stop button and queues a typed prompt while a reply
+	// streams.
 	Busy bool
 	// OnSend sends the text and reports whether it went; the field clears
 	// only when it did.
 	OnSend func(text string) bool
-	OnStop func()
+	// OnQueue holds the text until the streaming reply ends.
+	OnQueue func(text string) bool
+	OnStop  func()
 	// OnChange reports the draft after the user edits it, so the app can
 	// keep it for the next launch.
 	OnChange func(text string)
 	// OnModel opens the model settings.
 	OnModel func()
-	// SendLabel, StopLabel and ModelAccessLabel name the submit button and
-	// the model chip for assistive technology.
+	// SendLabel, QueueLabel, StopLabel and ModelAccessLabel name the submit
+	// buttons and the model chip for assistive technology.
 	SendLabel        string
+	QueueLabel       string
 	StopLabel        string
 	ModelAccessLabel string
+	// QueuePlaceholder replaces the field's placeholder while a reply
+	// streams, so queuing is discoverable.
+	QueuePlaceholder string
 }
 
 // Composer draws the floating message card: a borderless field, and below it
@@ -53,18 +60,28 @@ func Composer(c *ui.Context, p ComposerProps) {
 			card.Shadow(0, 4, 18, 0, ui.RGBA(0, 0, 0, 0.06))
 		}
 		card.Children(func() {
+			placeholder := p.Placeholder
+			if p.Busy && p.QueuePlaceholder != "" {
+				placeholder = p.QueuePlaceholder
+			}
 			in := ui.TextAreaBase(c, p.Text).
 				FillWidth().
 				Lines(1, 8).
 				MinHeight(0).
 				Padding(6, 6).
-				Placeholder(p.Placeholder).
+				Placeholder(placeholder).
 				AutoFocus()
 			in.OnTextKey(func(k ui.TextKey) bool {
 				if k.Key != ui.KeyEnter || k.Mods != 0 {
 					return false
 				}
-				if !p.Busy && p.OnSend != nil && p.OnSend(k.Text()) {
+				if p.Busy {
+					if p.OnQueue != nil && p.OnQueue(k.Text()) {
+						k.SetText("")
+					}
+					return true
+				}
+				if p.OnSend != nil && p.OnSend(k.Text()) {
 					k.SetText("")
 				}
 				return true
@@ -91,25 +108,27 @@ func Composer(c *ui.Context, p ComposerProps) {
 	})
 }
 
-// submitButton draws the contrast button that sends the draft, or stops the
-// reply that is streaming.
+// submitButton draws the contrast button that sends the draft, or the pair
+// that stops the streaming reply and queues the draft.
 func submitButton(c *ui.Context, p ComposerProps) {
+	if p.Busy {
+		ui.Row(c).Gap(4).Children(func() {
+			queueButton(c, p)
+			stopButton(c, p)
+		})
+		return
+	}
 	t := c.Theme()
 	empty := p.Text == nil || strings.TrimSpace(*p.Text) == ""
-	label := p.SendLabel
-	if p.Busy {
-		label = p.StopLabel
-	}
 	button := ui.ButtonBase(c).
 		Width(28).
 		Height(28).
 		Radius(6).
-		Label(label)
-	if !p.Busy {
-		button = button.Disabled(empty).DimDisabled(false)
-	}
+		Label(p.SendLabel).
+		Disabled(empty).
+		DimDisabled(false)
 	bg, ink := t.Text, t.Background
-	if !p.Busy && empty {
+	if empty {
 		bg, ink = t.Surface, t.TextMuted
 	} else if button.Pressed() {
 		button = button.Opacity(0.78)
@@ -117,23 +136,60 @@ func submitButton(c *ui.Context, p ComposerProps) {
 		button = button.Opacity(0.9)
 	}
 	button.Background(bg).Draw(func(painter *ui.Painter, r ui.Rect) {
-		if p.Busy {
-			drawStopGlyph(painter, r, ink)
-		} else {
-			drawSendGlyph(painter, r, ink)
-		}
+		drawSendGlyph(painter, r, ink)
 	})
-	if !button.Clicked() {
-		return
-	}
-	if p.Busy {
-		if p.OnStop != nil {
-			p.OnStop()
-		}
-		return
-	}
-	if p.OnSend != nil && p.Text != nil {
+	if button.Clicked() && p.OnSend != nil && p.Text != nil {
 		p.OnSend(*p.Text)
+	}
+}
+
+// queueButton sends the draft once the streaming reply ends.
+func queueButton(c *ui.Context, p ComposerProps) {
+	t := c.Theme()
+	empty := p.Text == nil || strings.TrimSpace(*p.Text) == ""
+	button := ui.ButtonBase(c).
+		Width(28).
+		Height(28).
+		Radius(6).
+		Label(p.QueueLabel).
+		Disabled(empty).
+		DimDisabled(false)
+	bg, ink := t.Text, t.Background
+	if empty {
+		bg, ink = t.Surface, t.TextMuted
+	} else if button.Pressed() {
+		button = button.Opacity(0.78)
+	} else if button.Hovered() {
+		button = button.Opacity(0.9)
+	}
+	button.Background(bg).Draw(func(painter *ui.Painter, r ui.Rect) {
+		drawSendGlyph(painter, r, ink)
+	})
+	if button.Clicked() && p.OnQueue != nil && p.Text != nil {
+		p.OnQueue(*p.Text)
+	}
+}
+
+// stopButton ends the streaming reply; its queue stays for the user.
+func stopButton(c *ui.Context, p ComposerProps) {
+	t := c.Theme()
+	button := ui.ButtonBase(c).
+		Width(28).
+		Height(28).
+		Radius(6).
+		Label(p.StopLabel).
+		Background(t.Surface).
+		Border(1, t.Border)
+	if button.Pressed() {
+		button = button.Opacity(0.78)
+	} else if button.Hovered() {
+		button = button.Background(t.SurfaceHover)
+	}
+	button.Draw(func(painter *ui.Painter, r ui.Rect) {
+		drawStopGlyph(painter, r, t.Text)
+	})
+	if button.Clicked() && p.OnStop != nil {
+		p.OnStop()
 	}
 }
 

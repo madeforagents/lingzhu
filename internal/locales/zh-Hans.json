@@ -100,8 +100,38 @@
     }
   },
   "toolTimeout": "已超时",
+  "toolOutputTruncated": "已截断",
+  "toolOutputSaved": "完整输出：{path}",
+  "@toolOutputSaved": {
+    "description": "Where the full output of a truncated tool call was saved.",
+    "placeholders": {
+      "path": { "type": "String", "example": "C:/Users/me/AppData/Local/Lingzhu/tool-output/tool-1.txt" }
+    }
+  },
   "waitingModel": "等待模型…",
   "jumpToLatest": "回到最新",
+  "queueTitle": "待发送（{n}）",
+  "@queueTitle": {
+    "description": "How many prompts wait to be sent after the current reply.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "queuePaused": "队列已暂停",
+  "queueSend": "发送下一条",
+  "queueSendNow": "立即发送",
+  "queueRemove": "移除",
+  "queuePlaceholder": "回复中，回车加入队列…",
+  "queueLabel": "加入队列",
+  "compactingContext": "正在压缩上下文…",
+  "compactionDone": "上下文已压缩",
+  "contextTokens": "约 {n} tokens",
+  "@contextTokens": {
+    "description": "The estimated size of the context sent to the model.",
+    "placeholders": {
+      "n": { "type": "int", "example": "12400" }
+    }
+  },
   "reasoningThinking": "思考中…",
   "reasoningDone": "思考过程",
   "elapsedSeconds": "{n} 秒",

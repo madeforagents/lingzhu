@@ -103,7 +103,7 @@ func (a *App) conversationItem(c *ui.Context, conv *agent.Conversation) {
 		// focus; a faint overlay keeps the list quiet either way.
 		item.Background(t.Text.Alpha(0.07))
 	}
-	if conv.Streaming() {
+	if conv.Busy() {
 		item.Children(func() {
 			ui.Box(c).Size(6, 6).Background(t.Accent).Radius(3).AccessHidden(true)
 		})

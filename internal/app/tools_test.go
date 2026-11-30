@@ -127,6 +127,36 @@ func TestToolDiff(t *testing.T) {
 	}
 }
 
+// A truncated tool call says so on its row and names the saved full output.
+func TestToolOutputTruncated(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{{
+			Type:       "tool",
+			Status:     agent.PartDone,
+			ToolCallID: "call_1",
+			Tool:       "shell",
+			Input:      `{"command":"yes"}`,
+			Output:     "preview\n(output truncated: showing lines 1-1 of 2)",
+			OutputPath: `C:\data\tool-output\tool-1.txt`,
+			Truncated:  true,
+		}},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.ToolOutputTruncated()) {
+		t.Fatalf("no truncation label in %q", tt.Texts())
+	}
+	if err := tt.Click("运行 yes"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(a.text.ToolOutputSaved(conv.Messages[0].Parts[0].OutputPath)) {
+		t.Errorf("no saved path in %q", tt.Texts())
+	}
+}
+
 // A shell command that exited non-zero says so on its row, before it is
 // opened.
 func TestToolShellExit(t *testing.T) {

@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"time"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/permission"
@@ -32,7 +34,19 @@ func (a *App) toolRuntime(conv *agent.Conversation) agent.ToolExecutor {
 	if conv.Workspace == "" {
 		return nil
 	}
-	return tool.NewRuntime(conv.Workspace, conv.SessionID, a.authorizeTool)
+	runtime := tool.NewRuntime(conv.Workspace, conv.SessionID, a.authorizeTool)
+	if a.dataDir != "" {
+		runtime.SetOutputDir(filepath.Join(a.dataDir, "tool-output"))
+	}
+	return runtime
+}
+
+// cleanToolOutput removes saved tool outputs older than a week.
+func (a *App) cleanToolOutput() {
+	if a.dataDir == "" {
+		return
+	}
+	go tool.CleanupOutput(filepath.Join(a.dataDir, "tool-output"), 7*24*time.Hour)
 }
 
 // authorizeTool checks a tool request and asks the user when the rules do.

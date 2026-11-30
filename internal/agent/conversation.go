@@ -38,7 +38,21 @@ type Conversation struct {
 	// message.
 	Temporary bool
 
-	cancel context.CancelFunc
+	// Queued holds prompts typed while a reply streamed, sent in order once
+	// it ends.
+	Queued []string
+
+	// Summary compacts the messages up to SummaryCutoff, which stays in the
+	// history so long conversations do not exceed the model's window.
+	Summary       string
+	SummaryCutoff uint64
+	// Compacting reports that the old history is being summarized.
+	Compacting bool
+	// ContextTokens is the estimated size of the last request.
+	ContextTokens int
+
+	running bool
+	cancel  context.CancelFunc
 }
 
 // NewConversation makes an empty conversation with id.
@@ -61,11 +75,17 @@ func (conv *Conversation) Streaming() bool {
 	return n > 0 && conv.Messages[n-1].Role == RoleAssistant && !conv.Messages[n-1].Done
 }
 
+// Busy reports whether the conversation is running a reply, streaming or
+// compacting its history, so it takes no new prompt yet.
+func (conv *Conversation) Busy() bool {
+	return conv.running || conv.Streaming() || conv.Compacting
+}
+
 // Send appends text as the user's message and streams the reply from the
 // model, or the demo when it is nil. It reports whether it sent anything.
 func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	text = strings.TrimSpace(text)
-	if text == "" || conv.Streaming() {
+	if text == "" || conv.Busy() {
 		return false
 	}
 	conv.Draft = ""
@@ -89,6 +109,7 @@ func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	conv.cancel = cancel
+	conv.running = true
 	if opts.Post == nil {
 		defer cancel()
 		conv.run(ctx, opts)
@@ -113,6 +134,7 @@ func (conv *Conversation) Stop() {
 		conv.cancel()
 		conv.cancel = nil
 	}
+	conv.Compacting = false
 }
 
 // history copies the messages to send: what a model reads, without what it
@@ -120,10 +142,17 @@ func (conv *Conversation) Stop() {
 // for them.
 func (conv *Conversation) history(prompt string) []Message {
 	out := make([]Message, 0, len(conv.Messages)+4)
-	if prompt != "" {
-		out = append(out, Message{Role: RoleSystem, Text: prompt})
+	system := prompt
+	if conv.Summary != "" {
+		system = strings.TrimSpace(system + "\n\n# Previous conversation summary\n" + conv.Summary)
+	}
+	if system != "" {
+		out = append(out, Message{Role: RoleSystem, Text: system})
 	}
 	for _, m := range conv.Messages {
+		if conv.Summary != "" && m.ID <= conv.SummaryCutoff {
+			continue
+		}
 		if m.Role == RoleAssistant && !m.Done {
 			continue
 		}

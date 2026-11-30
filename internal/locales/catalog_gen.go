@@ -716,6 +716,30 @@ func (msgs Messages) ToolTimeout() string {
 	return Catalog.Format(msgs.locale, "toolTimeout", nil)
 }
 
+// ToolOutputTruncated says "已截断"
+// in the language the app shows.
+func ToolOutputTruncated() string { return In(i18n.Locale()).ToolOutputTruncated() }
+
+// ToolOutputTruncated says "已截断"
+// in the language of msgs.
+func (msgs Messages) ToolOutputTruncated() string {
+	return Catalog.Format(msgs.locale, "toolOutputTruncated", nil)
+}
+
+// ToolOutputSaved says "完整输出：{path}"
+// in the language the app shows.
+//
+// Where the full output of a truncated tool call was saved.
+func ToolOutputSaved(path string) string { return In(i18n.Locale()).ToolOutputSaved(path) }
+
+// ToolOutputSaved says "完整输出：{path}"
+// in the language of msgs.
+//
+// Where the full output of a truncated tool call was saved.
+func (msgs Messages) ToolOutputSaved(path string) string {
+	return Catalog.Format(msgs.locale, "toolOutputSaved", map[string]any{"path": path})
+}
+
 // WaitingModel says "等待模型…"
 // in the language the app shows.
 func WaitingModel() string { return In(i18n.Locale()).WaitingModel() }
@@ -734,6 +758,114 @@ func JumpToLatest() string { return In(i18n.Locale()).JumpToLatest() }
 // in the language of msgs.
 func (msgs Messages) JumpToLatest() string {
 	return Catalog.Format(msgs.locale, "jumpToLatest", nil)
+}
+
+// QueueTitle says "待发送（{n}）"
+// in the language the app shows.
+//
+// How many prompts wait to be sent after the current reply.
+func QueueTitle(n int) string { return In(i18n.Locale()).QueueTitle(n) }
+
+// QueueTitle says "待发送（{n}）"
+// in the language of msgs.
+//
+// How many prompts wait to be sent after the current reply.
+func (msgs Messages) QueueTitle(n int) string {
+	return Catalog.Format(msgs.locale, "queueTitle", map[string]any{"n": n})
+}
+
+// QueuePaused says "队列已暂停"
+// in the language the app shows.
+func QueuePaused() string { return In(i18n.Locale()).QueuePaused() }
+
+// QueuePaused says "队列已暂停"
+// in the language of msgs.
+func (msgs Messages) QueuePaused() string {
+	return Catalog.Format(msgs.locale, "queuePaused", nil)
+}
+
+// QueueSend says "发送下一条"
+// in the language the app shows.
+func QueueSend() string { return In(i18n.Locale()).QueueSend() }
+
+// QueueSend says "发送下一条"
+// in the language of msgs.
+func (msgs Messages) QueueSend() string {
+	return Catalog.Format(msgs.locale, "queueSend", nil)
+}
+
+// QueueSendNow says "立即发送"
+// in the language the app shows.
+func QueueSendNow() string { return In(i18n.Locale()).QueueSendNow() }
+
+// QueueSendNow says "立即发送"
+// in the language of msgs.
+func (msgs Messages) QueueSendNow() string {
+	return Catalog.Format(msgs.locale, "queueSendNow", nil)
+}
+
+// QueueRemove says "移除"
+// in the language the app shows.
+func QueueRemove() string { return In(i18n.Locale()).QueueRemove() }
+
+// QueueRemove says "移除"
+// in the language of msgs.
+func (msgs Messages) QueueRemove() string {
+	return Catalog.Format(msgs.locale, "queueRemove", nil)
+}
+
+// QueuePlaceholder says "回复中，回车加入队列…"
+// in the language the app shows.
+func QueuePlaceholder() string { return In(i18n.Locale()).QueuePlaceholder() }
+
+// QueuePlaceholder says "回复中，回车加入队列…"
+// in the language of msgs.
+func (msgs Messages) QueuePlaceholder() string {
+	return Catalog.Format(msgs.locale, "queuePlaceholder", nil)
+}
+
+// QueueLabel says "加入队列"
+// in the language the app shows.
+func QueueLabel() string { return In(i18n.Locale()).QueueLabel() }
+
+// QueueLabel says "加入队列"
+// in the language of msgs.
+func (msgs Messages) QueueLabel() string {
+	return Catalog.Format(msgs.locale, "queueLabel", nil)
+}
+
+// CompactingContext says "正在压缩上下文…"
+// in the language the app shows.
+func CompactingContext() string { return In(i18n.Locale()).CompactingContext() }
+
+// CompactingContext says "正在压缩上下文…"
+// in the language of msgs.
+func (msgs Messages) CompactingContext() string {
+	return Catalog.Format(msgs.locale, "compactingContext", nil)
+}
+
+// CompactionDone says "上下文已压缩"
+// in the language the app shows.
+func CompactionDone() string { return In(i18n.Locale()).CompactionDone() }
+
+// CompactionDone says "上下文已压缩"
+// in the language of msgs.
+func (msgs Messages) CompactionDone() string {
+	return Catalog.Format(msgs.locale, "compactionDone", nil)
+}
+
+// ContextTokens says "约 {n} tokens"
+// in the language the app shows.
+//
+// The estimated size of the context sent to the model.
+func ContextTokens(n int) string { return In(i18n.Locale()).ContextTokens(n) }
+
+// ContextTokens says "约 {n} tokens"
+// in the language of msgs.
+//
+// The estimated size of the context sent to the model.
+func (msgs Messages) ContextTokens(n int) string {
+	return Catalog.Format(msgs.locale, "contextTokens", map[string]any{"n": n})
 }
 
 // ReasoningThinking says "思考中…"

@@ -36,6 +36,7 @@ type Tool interface {
 type Runtime struct {
 	env       Env
 	tools     []Tool
+	outputDir string
 	authorize func(context.Context, permission.Request) error
 }
 
@@ -91,7 +92,11 @@ func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolR
 			return agent.ToolResult{}, err
 		}
 	}
-	return item.Run(ctx, input, r.env)
+	result, err := item.Run(ctx, input, r.env)
+	if err != nil {
+		return result, err
+	}
+	return r.clip(result), nil
 }
 
 func (r *Runtime) find(name string) Tool {

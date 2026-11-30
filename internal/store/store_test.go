@@ -98,6 +98,47 @@ func TestDraftRoundTrip(t *testing.T) {
 	}
 }
 
+// Queued prompts and a compaction summary come back from a reopened
+// database.
+func TestQueueAndSummaryRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv := agent.NewConversation(8)
+	conv.Queued = []string{"接着改测试", "再看一眼 README"}
+	conv.Summary = "Earlier: fixed the store schema."
+	conv.SummaryCutoff = 12
+	conv.Messages = []*agent.Message{
+		{ID: 12, Role: agent.RoleUser, Text: "old", Done: true},
+		{ID: 13, Role: agent.RoleUser, Text: "new", Done: true},
+	}
+	if err := s.SaveChats(Chats{Selected: 8, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := got.Conversations[0]
+	if len(back.Queued) != 2 || back.Queued[0] != conv.Queued[0] || back.Queued[1] != conv.Queued[1] {
+		t.Errorf("queued %+v", back.Queued)
+	}
+	if back.Summary != conv.Summary || back.SummaryCutoff != conv.SummaryCutoff {
+		t.Errorf("summary %q cutoff %d", back.Summary, back.SummaryCutoff)
+	}
+}
+
 // Typing into a conversation keeps its text, and the first save inserts the
 // draft row.
 func TestSaveDraftText(t *testing.T) {

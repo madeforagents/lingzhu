@@ -38,6 +38,12 @@ type App struct {
 	keys       map[string]string
 	rulesMu    sync.Mutex
 	savedRules []permission.Rule
+	// pausedQueues holds conversations whose queued prompts wait for the
+	// user after they stopped a reply.
+	pausedQueues map[uint64]bool
+	// steerQueues holds the prompt to send after an interrupted reply, so
+	// "send now" resumes with it first.
+	steerQueues map[uint64]string
 	// defaultWorkspace is where conversations without a choice start.
 	defaultWorkspace string
 	// recentWorkspaces are the folders the workspace menu lists, newest
@@ -64,9 +70,11 @@ type App struct {
 // follows the system's.
 func New() *App {
 	a := &App{
-		view:   newViewState(),
-		keys:   map[string]string{},
-		lister: newLister(),
+		view:         newViewState(),
+		keys:         map[string]string{},
+		lister:       newLister(),
+		pausedQueues: map[uint64]bool{},
+		steerQueues:  map[uint64]string{},
 	}
 	a.useLanguage("")
 	a.newChat()
@@ -92,6 +100,7 @@ func (a *App) Load() {
 		a.loadProviderState()
 		a.loadRecentWorkspaces()
 	}
+	a.cleanToolOutput()
 	a.loadChats()
 	a.initDefaultWorkspace()
 }
@@ -134,6 +143,16 @@ func (a *App) openStore() error {
 	}
 	a.store = s
 	return nil
+}
+
+// Focus brings the window to the front, as a second launch does.
+func (a *App) Focus() {
+	if a.Win == nil {
+		return
+	}
+	a.Win.Show()
+	a.Win.Restore()
+	a.Win.Focus()
 }
 
 // Close stops late background updates and closes the database.
@@ -203,6 +222,22 @@ func (a *App) modelFor(conv *agent.Conversation) agent.Model {
 // hasModel reports whether conv has a usable model.
 func (a *App) hasModel(conv *agent.Conversation) bool {
 	return a.modelFor(conv) != nil
+}
+
+// modelLimits returns the context window and output limit of conv's model,
+// or zeros when its provider does not list them.
+func (a *App) modelLimits(conv *agent.Conversation) (contextWindow, maxOutput int) {
+	ref := a.modelRef(conv)
+	cfg, ok := a.providerByID(ref.Provider)
+	if !ok {
+		return 0, 0
+	}
+	for _, model := range cfg.Models {
+		if model.ID == ref.Model {
+			return model.ContextWindow, model.MaxOutput
+		}
+	}
+	return 0, 0
 }
 
 // modelLabel names what answers conv, or the local demo.

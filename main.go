@@ -11,7 +11,13 @@ import (
 )
 
 func main() {
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	a := app.New()
+	mygo.App.OnSecondInstance(func([]string, string) {
+		a.Focus()
+	})
 	mygo.App.WhenReady(func() {
 		a.Load()
 		mygo.App.OnQuit(a.Close)

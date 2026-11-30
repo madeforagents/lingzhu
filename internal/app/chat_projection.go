@@ -19,9 +19,10 @@ type partRef struct {
 // chatRow is one row of the message list: a message, or a run of activity
 // messages folded into one group.
 type chatRow struct {
-	key     any
-	message *agent.Message
-	parts   []partRef
+	key        any
+	message    *agent.Message
+	parts      []partRef
+	compaction bool
 }
 
 // chatRowSignature hashes the shape of a conversation's messages: what a row
@@ -37,6 +38,8 @@ func chatRowSignature(conv *agent.Conversation) uint64 {
 		h ^= value
 		h *= prime64
 	}
+	mix(uint64(len(conv.Summary)))
+	mix(conv.SummaryCutoff)
 	for _, m := range conv.Messages {
 		mix(m.ID)
 		mix(uint64(m.Role))
@@ -90,8 +93,22 @@ func (v *viewState) rowsFor(conv *agent.Conversation) []chatRow {
 // an error or a new turn breaks the run.
 func chatRows(conv *agent.Conversation) []chatRow {
 	messages := conv.Messages
-	rows := make([]chatRow, 0, len(messages))
+	rows := make([]chatRow, 0, len(messages)+1)
+	inserted := conv.Summary == ""
+	insertCompaction := func() {
+		if inserted {
+			return
+		}
+		rows = append(rows, chatRow{
+			key:        fmt.Sprintf("compaction:%d:%d", conv.ID, conv.SummaryCutoff),
+			compaction: true,
+		})
+		inserted = true
+	}
 	for i := 0; i < len(messages); {
+		if !inserted && messages[i].ID > conv.SummaryCutoff {
+			insertCompaction()
+		}
 		message := messages[i]
 		if !messageActivityOnly(message) {
 			rows = append(rows, chatRow{key: message.ID, message: message})
@@ -131,6 +148,7 @@ func chatRows(conv *agent.Conversation) []chatRow {
 		}
 		i = j
 	}
+	insertCompaction()
 	return rows
 }
 
