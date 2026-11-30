@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,11 +17,11 @@ import (
 )
 
 const (
-	fileName     = "lingzhu.db"
-	chatsFile    = "conversations.json"
-	settingsFile = "settings.json"
+	fileName = "lingzhu.db"
 
-	schemaVersion = 8
+	// schemaVersion stays 0 while the app is unreleased: the schema is
+	// created whole, without migrations.
+	schemaVersion = 0
 )
 
 // Store is the app's SQLite database.
@@ -36,9 +35,9 @@ type Chats struct {
 	Conversations []*agent.Conversation
 }
 
-// Open opens the database in dir, creating it, migrating older schemas and
-// importing the JSON files earlier versions wrote when the database is
-// empty.
+// Open opens the database in dir, creating it and its tables. The app is
+// unreleased, so there are no migrations: a database from an older build is
+// not upgraded.
 func Open(dir string) (*Store, error) {
 	if dir == "" {
 		return nil, errors.New("store: no app data directory")
@@ -54,30 +53,15 @@ func Open(dir string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	s := &Store{db: db}
-	version, err := s.userVersion()
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-	if version > 0 && version < schemaVersion {
-		if err := backup(path); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
-	if err := s.init(version); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := s.migrateJSON(dir); err != nil {
+	if err := s.init(); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return s, nil
 }
 
-// init turns on the pragmas the app wants, creates or upgrades the schema.
-func (s *Store) init(version int) error {
+// init turns on the pragmas the app wants and creates the schema.
+func (s *Store) init() error {
 	if _, err := s.db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
 		return fmt.Errorf("store: busy timeout: %w", err)
 	}
@@ -93,42 +77,6 @@ func (s *Store) init(version int) error {
 			return fmt.Errorf("store: schema: %w", err)
 		}
 	}
-	if version < 2 {
-		if err := s.migrateV2(); err != nil {
-			return err
-		}
-	}
-	if version < 4 {
-		if err := s.addColumn("conversations", "closed INTEGER NOT NULL DEFAULT 0"); err != nil {
-			return err
-		}
-	}
-	if version < 5 {
-		if err := s.addColumn("conversations", "temporary INTEGER NOT NULL DEFAULT 0"); err != nil {
-			return err
-		}
-	}
-	if version < 6 {
-		for _, column := range []string{
-			"queued_json TEXT NOT NULL DEFAULT '[]'",
-			"summary TEXT NOT NULL DEFAULT ''",
-			"summary_cutoff INTEGER NOT NULL DEFAULT 0",
-		} {
-			if err := s.addColumn("conversations", column); err != nil {
-				return err
-			}
-		}
-	}
-	if version < 7 {
-		if err := s.addColumn("conversations", "reasoning_effort TEXT NOT NULL DEFAULT ''"); err != nil {
-			return err
-		}
-	}
-	if version < 8 {
-		if err := s.addColumn("conversations", "instructions_json TEXT NOT NULL DEFAULT ''"); err != nil {
-			return err
-		}
-	}
 	if _, err := s.db.Exec("PRAGMA user_version = " + strconv.Itoa(schemaVersion)); err != nil {
 		return fmt.Errorf("store: schema version: %w", err)
 	}
@@ -138,51 +86,6 @@ func (s *Store) init(version int) error {
 // Close closes the database.
 func (s *Store) Close() error {
 	return s.db.Close()
-}
-
-// userVersion reads the schema version.
-func (s *Store) userVersion() (int, error) {
-	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		return 0, err
-	}
-	return version, nil
-}
-
-// backup copies a database from before the schema migration, with its WAL
-// files, once.
-func backup(path string) error {
-	dst := path + ".v1.bak"
-	if _, err := os.Stat(dst); err == nil {
-		return nil
-	}
-	if err := copyFile(path, dst); err != nil {
-		return fmt.Errorf("store: backup: %w", err)
-	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if err := copyFile(path+suffix, dst+suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("store: backup: %w", err)
-		}
-	}
-	return nil
-}
-
-// copyFile copies src to dst.
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
 }
 
 func boolInt(value bool) int {

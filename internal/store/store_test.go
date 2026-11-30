@@ -1,9 +1,6 @@
 package store
 
 import (
-	"database/sql"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -418,127 +415,6 @@ func TestChatsNormalize(t *testing.T) {
 	}
 	if !msgs[1].Done || msgs[1].Text != "部分回答" {
 		t.Errorf("reply %+v", msgs[1])
-	}
-}
-
-// The JSON files of earlier versions are imported when the database is
-// empty.
-func TestMigratesJSON(t *testing.T) {
-	dir := t.TempDir()
-	chats := `{
-  "selected": 7,
-  "conversations": [
-    {"id": 7, "title": "旧会话", "messages": [
-      {"id": 1, "role": 0, "text": "旧问题", "done": true}
-    ]}
-  ]
-}`
-	config := `{"base_url": "https://old.example.com/v1", "model": "old-model"}`
-	if err := os.WriteFile(filepath.Join(dir, chatsFile), []byte(chats), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, settingsFile), []byte(config), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	s, err := Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	got, err := s.LoadChats()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Selected != 7 || len(got.Conversations) != 1 || got.Conversations[0].Title != "旧会话" {
-		t.Fatalf("chats %+v", got)
-	}
-	if len(got.Conversations[0].Messages) != 1 || got.Conversations[0].Messages[0].Text != "旧问题" {
-		t.Errorf("messages %+v", got.Conversations[0].Messages)
-	}
-	providers, err := s.LoadProviders()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(providers) != 1 || providers[0].BaseURL != "https://old.example.com/v1" {
-		t.Fatalf("providers %+v", providers)
-	}
-	if _, err := os.Stat(filepath.Join(dir, fileName)); err != nil {
-		t.Errorf("database file: %v", err)
-	}
-}
-
-// A version 1 database gains provider settings, sessions and message parts.
-func TestMigratesV1(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, fileName)
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	statements := []string{
-		`CREATE TABLE conversations (
-			id INTEGER PRIMARY KEY, position INTEGER NOT NULL,
-			title TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '',
-			updated_at INTEGER NOT NULL DEFAULT 0)`,
-		`CREATE TABLE messages (
-			conversation_id INTEGER NOT NULL, id INTEGER NOT NULL,
-			position INTEGER NOT NULL, role INTEGER NOT NULL,
-			text TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0,
-			err_text TEXT NOT NULL DEFAULT '',
-			PRIMARY KEY (conversation_id, id))`,
-		`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
-		`CREATE TABLE app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
-		`INSERT INTO conversations (id, position, title, updated_at) VALUES (1, 0, 'Old', 100)`,
-		`INSERT INTO messages (conversation_id, id, position, role, text, done) VALUES (1, 1, 0, 0, 'hello', 1)`,
-		`INSERT INTO messages (conversation_id, id, position, role, text, done) VALUES (1, 2, 1, 1, 'hi', 1)`,
-		`INSERT INTO settings (key, value) VALUES ('base_url', 'https://old.example.com/v1')`,
-		`INSERT INTO settings (key, value) VALUES ('model', 'old-model')`,
-		`INSERT INTO app_state (key, value) VALUES ('selected', '1')`,
-		`PRAGMA user_version = 1`,
-	}
-	for _, statement := range statements {
-		if _, err := db.Exec(statement); err != nil {
-			db.Close()
-			t.Fatal(err)
-		}
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	s, err := Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		t.Fatal(err)
-	}
-	if version != schemaVersion {
-		t.Errorf("version %d", version)
-	}
-	providers, err := s.LoadProviders()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(providers) != 1 || providers[0].ID != "custom" ||
-		providers[0].BaseURL != "https://old.example.com/v1" {
-		t.Errorf("providers %+v", providers)
-	}
-	chats, err := s.LoadChats()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(chats.Conversations) != 1 || chats.Conversations[0].SessionID == "" {
-		t.Errorf("chats %+v", chats)
-	}
-	if got := chats.Conversations[0].Messages[1].Text; got != "hi" {
-		t.Errorf("message %q", got)
-	}
-	if _, err := os.Stat(path + ".v1.bak"); err != nil {
-		t.Errorf("backup: %v", err)
 	}
 }
 
