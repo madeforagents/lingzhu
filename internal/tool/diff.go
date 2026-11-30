@@ -8,6 +8,39 @@ import (
 // diffMaxLines bounds the diff a tool records for the view.
 const diffMaxLines = 200
 
+// DiffLines splits a unified diff into the lines a view draws, without the
+// file headers the row already names.
+func DiffLines(diff string) []string {
+	raw := strings.Split(strings.TrimRight(diff, "\n"), "\n")
+	if len(raw) >= 2 && strings.HasPrefix(raw[0], "--- ") && strings.HasPrefix(raw[1], "+++ ") {
+		raw = raw[2:]
+	}
+	if len(raw) > diffMaxLines {
+		raw = append(raw[:diffMaxLines], "…")
+	}
+	return raw
+}
+
+// DiffStats reads a unified diff's path and counts its changed lines.
+func DiffStats(diff string) (path string, additions, deletions int) {
+	lines := strings.Split(strings.TrimRight(diff, "\n"), "\n")
+	if len(lines) >= 2 && strings.HasPrefix(lines[0], "--- ") && strings.HasPrefix(lines[1], "+++ ") {
+		if strings.HasPrefix(lines[0], "--- a/") {
+			path = strings.TrimPrefix(lines[0], "--- a/")
+		}
+		lines = lines[2:]
+	}
+	for _, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "+"):
+			additions++
+		case strings.HasPrefix(line, "-"):
+			deletions++
+		}
+	}
+	return path, additions, deletions
+}
+
 // UnifiedDiff makes a small unified diff of two texts, with enough context
 // to show what changed.
 func UnifiedDiff(path, before, after string) string {

@@ -191,8 +191,7 @@ func (a *App) modelFor(conv *agent.Conversation) agent.Model {
 	if !ok {
 		return nil
 	}
-	client := llm.New(cfg.BaseURL, ref.Model, a.keys[ref.Provider], a.errorText())
-	client.ChatPath = cfg.ChatPath
+	client := llm.New(cfg, ref.Model, a.keys[ref.Provider], a.errorText())
 	if conv != nil {
 		client.Headers = cfg.Headers(conv.SessionID)
 	}

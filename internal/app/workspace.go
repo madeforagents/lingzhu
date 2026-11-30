@@ -10,12 +10,7 @@ import (
 	"lingzhu/internal/agent"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
-
-// defaultWorkspaceName is the folder conversations use until the user picks
-// another.
-const defaultWorkspaceName = "默认工作区"
 
 // maxRecentWorkspaces is how many picked folders the workspace menu keeps.
 const maxRecentWorkspaces = 8
@@ -25,10 +20,10 @@ const maxRecentWorkspaces = 8
 func (a *App) initDefaultWorkspace() {
 	docs, err := mygo.App.Path(mygo.PathDocuments)
 	if err != nil || docs == "" {
-		a.chatErr = a.text.ErrWorkspace() + "documents folder is unavailable"
+		a.chatErr = a.text.ErrWorkspace() + a.text.ErrDocumentsDir()
 		return
 	}
-	start := filepath.Join(docs, defaultWorkspaceName)
+	start := filepath.Join(docs, a.text.DefaultWorkspaceName())
 	if len(a.recentWorkspaces) > 0 {
 		if last := filepath.Clean(a.recentWorkspaces[0]); isDir(last) {
 			start = last
@@ -136,26 +131,6 @@ func (a *App) chooseWorkspace(conv *agent.Conversation, path string) {
 	a.defaultWorkspace = path
 	a.saveChats()
 	a.rememberWorkspace(path)
-}
-
-// workspaceMenu lists the folders the user worked in, newest first, and
-// opens the system's picker for another.
-func (a *App) workspaceMenu(conv *agent.Conversation) func(*ui.Menu) {
-	return func(m *ui.Menu) {
-		m.MaxWidth(360)
-		for _, path := range a.recentWorkspaces {
-			item := m.Item(workspaceName(path)).ID(path).Subtitle(path)
-			if item.Radio(samePath(conv.Workspace, path)).Chosen() {
-				a.chooseWorkspace(conv, path)
-			}
-		}
-		if len(a.recentWorkspaces) > 0 {
-			m.Separator()
-		}
-		if m.Item(a.text.AddWorkspace()).Chosen() {
-			a.pickWorkspace(conv)
-		}
-	}
 }
 
 // workspaceName is the folder a chip or menu row names.

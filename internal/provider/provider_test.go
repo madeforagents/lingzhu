@@ -10,13 +10,28 @@ import (
 	"testing"
 )
 
+// presetConfig is a preset's defaults as a configured provider, as the app's
+// settings form builds one.
+func presetConfig(t *testing.T, id PresetID) Config {
+	t.Helper()
+	preset, ok := PresetByID(id)
+	if !ok {
+		t.Fatalf("no %q preset", id)
+	}
+	return Config{
+		ID:          string(preset.ID),
+		Preset:      preset.ID,
+		Name:        preset.Name,
+		BaseURL:     preset.BaseURL,
+		ChatPath:    preset.ChatPath,
+		ModelsPath:  preset.ModelsPath,
+		KeyRequired: preset.KeyRequired,
+	}
+}
+
 // Built-in providers build the endpoints the services expect.
 func TestPresetURLs(t *testing.T) {
-	preset, ok := PresetByID(OpenCodeGo)
-	if !ok {
-		t.Fatal("no OpenCode Go preset")
-	}
-	cfg := ConfigFromPreset(preset)
+	cfg := presetConfig(t, OpenCodeGo)
 	if got := cfg.ChatURL(); got != "https://opencode.ai/inference/go/openai/v1/chat/completions" {
 		t.Errorf("chat URL %q", got)
 	}
@@ -57,8 +72,7 @@ func TestListOpenAI(t *testing.T) {
 		]}`)
 	}))
 	defer srv.Close()
-	preset, _ := PresetByID(OpenAI)
-	cfg := ConfigFromPreset(preset)
+	cfg := presetConfig(t, OpenAI)
 	cfg.BaseURL = srv.URL
 	models, err := (Lister{HTTP: srv.Client()}).List(context.Background(), cfg, "key")
 	if err != nil {

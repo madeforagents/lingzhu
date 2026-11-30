@@ -113,19 +113,6 @@ func PresetByID(id PresetID) (Preset, bool) {
 	return Preset{}, false
 }
 
-// ConfigFromPreset makes a config with the preset's defaults.
-func ConfigFromPreset(p Preset) Config {
-	return Config{
-		ID:          string(p.ID),
-		Preset:      p.ID,
-		Name:        p.Name,
-		BaseURL:     p.BaseURL,
-		ChatPath:    p.ChatPath,
-		ModelsPath:  p.ModelsPath,
-		KeyRequired: p.KeyRequired,
-	}
-}
-
 // NewCustomID returns an id for a new custom provider.
 func NewCustomID() string {
 	var b [4]byte
@@ -135,7 +122,8 @@ func NewCustomID() string {
 	return "custom-" + hex.EncodeToString(b[:])
 }
 
-// ChatURL is where chat requests go.
+// ChatURL is where chat requests go, or empty when the provider has no base
+// URL. It is the one place the chat path is assembled.
 func (c Config) ChatURL() string {
 	base := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
 	if base == "" {

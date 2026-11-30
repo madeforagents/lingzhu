@@ -141,6 +141,8 @@ var schema = []string{
 		done INTEGER NOT NULL DEFAULT 0,
 		err_text TEXT NOT NULL DEFAULT '',
 		parts_json TEXT NOT NULL DEFAULT '[]',
+		-- status and usage_json are left from earlier versions and are no
+		-- longer read or written; drop them with the next schema change.
 		status TEXT NOT NULL DEFAULT '',
 		usage_json TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (conversation_id, id)
@@ -155,6 +157,8 @@ var schema = []string{
 		models_path TEXT NOT NULL DEFAULT '',
 		key_required INTEGER NOT NULL DEFAULT 0,
 		models_json TEXT NOT NULL DEFAULT '[]',
+		-- enabled and updated_at are left from earlier versions and are no
+		-- longer read or written; drop them with the next schema change.
 		enabled INTEGER NOT NULL DEFAULT 1,
 		created_at INTEGER NOT NULL DEFAULT 0,
 		updated_at INTEGER NOT NULL DEFAULT 0
@@ -543,18 +547,11 @@ func (s *Store) SaveChats(state Chats) error {
 			if err != nil {
 				return err
 			}
-			status := "done"
-			if !m.Done {
-				status = "streaming"
-			}
-			if m.Err != "" {
-				status = "error"
-			}
 			if _, err := tx.Exec(
 				`INSERT INTO messages
-				(conversation_id, id, position, role, text, done, err_text, parts_json, status)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				conv.ID, m.ID, mpos, int(m.Role), m.Text, m.Done, m.Err, string(partsJSON), status,
+				(conversation_id, id, position, role, text, done, err_text, parts_json)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				conv.ID, m.ID, mpos, int(m.Role), m.Text, m.Done, m.Err, string(partsJSON),
 			); err != nil {
 				return err
 			}
@@ -702,8 +699,8 @@ func (s *Store) SaveProvider(cfg provider.Config) error {
 	now := time.Now().UnixNano()
 	_, err = s.db.Exec(
 		`INSERT INTO provider_configs
-		(id, preset, name, base_url, chat_path, models_path, key_required, models_json, enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+		(id, preset, name, base_url, chat_path, models_path, key_required, models_json, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			preset = excluded.preset,
 			name = excluded.name,
@@ -711,11 +708,9 @@ func (s *Store) SaveProvider(cfg provider.Config) error {
 			chat_path = excluded.chat_path,
 			models_path = excluded.models_path,
 			key_required = excluded.key_required,
-			models_json = excluded.models_json,
-			enabled = excluded.enabled,
-			updated_at = excluded.updated_at`,
+			models_json = excluded.models_json`,
 		cfg.ID, string(cfg.Preset), cfg.Name, cfg.BaseURL, cfg.ChatPath, cfg.ModelsPath,
-		boolInt(cfg.KeyRequired), string(models), now, now,
+		boolInt(cfg.KeyRequired), string(models), now,
 	)
 	return err
 }

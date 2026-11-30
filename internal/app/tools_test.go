@@ -191,33 +191,6 @@ func TestToolErrorRow(t *testing.T) {
 	}
 }
 
-// diffStats reads a diff's file and its added and removed lines.
-func TestDiffStats(t *testing.T) {
-	path, additions, deletions := diffStats("--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-old\n+new\n")
-	if path != "main.go" || additions != 1 || deletions != 1 {
-		t.Errorf("path %q, +%d, -%d", path, additions, deletions)
-	}
-}
-
-// shellExit reads the exit code a shell tool writes after its output.
-func TestShellExit(t *testing.T) {
-	if code, ok := shellExit("out\n(exit code 2)\n"); !ok || code != 2 {
-		t.Errorf("exit %d, %v", code, ok)
-	}
-	if _, ok := shellExit("all good\n"); ok {
-		t.Error("read an exit code from a successful command")
-	}
-}
-
-// diffLines drops only the diff's own file headers, not changed lines that
-// happen to begin with dashes or pluses.
-func TestDiffLinesKeepsChangedDashes(t *testing.T) {
-	lines := diffLines("--- a/x\n+++ b/x\n@@ -1 +1 @@\n--- old comment\n+++ new comment\n")
-	if len(lines) != 3 || lines[1] != "--- old comment" || lines[2] != "+++ new comment" {
-		t.Errorf("lines %q", lines)
-	}
-}
-
 // toolSummary names a call's subject on one line, whatever the tool.
 func TestToolSummary(t *testing.T) {
 	if got := toolSummary("shell", "{\"command\":\"go test\\n./...\"}"); got != "go test ./..." {

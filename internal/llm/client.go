@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/provider"
 )
 
 // Client is an OpenAI-compatible chat completion endpoint.
@@ -72,10 +73,10 @@ func (t ErrorText) read(err error) string {
 	return fmt.Sprintf("could not read the model reply: %v", err)
 }
 
-// New makes a client for the API at baseURL, such as
-// "https://api.deepseek.com/v1", saying its errors through text, if given.
-func New(baseURL, model, key string, text ...ErrorText) *Client {
-	c := &Client{BaseURL: baseURL, Model: model, APIKey: key}
+// New makes a client for the provider at cfg, saying its errors through text,
+// if given.
+func New(cfg provider.Config, model, key string, text ...ErrorText) *Client {
+	c := &Client{BaseURL: cfg.BaseURL, ChatPath: cfg.ChatPath, Model: model, APIKey: key}
 	if len(text) > 0 {
 		c.text = text[0]
 	}
@@ -164,7 +165,7 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
 	if req.Header.Get("User-Agent") == "" {
-		req.Header.Set("User-Agent", "Lingzhu/0.1.0")
+		req.Header.Set("User-Agent", provider.UserAgent)
 	}
 	for name, value := range c.Headers {
 		req.Header.Set(name, value)
@@ -298,22 +299,7 @@ func reasoningText(raw json.RawMessage) string {
 
 // endpoint is BaseURL with the chat completions path.
 func (c *Client) endpoint() string {
-	base := strings.TrimRight(c.BaseURL, "/")
-	if strings.HasSuffix(base, "/chat/completions") {
-		return base
-	}
-	if c.ChatPath != "" {
-		return base + slash(c.ChatPath)
-	}
-	return base + "/chat/completions"
-}
-
-// slash puts one leading slash on path.
-func slash(path string) string {
-	if strings.HasPrefix(path, "/") {
-		return path
-	}
-	return "/" + path
+	return provider.Config{BaseURL: c.BaseURL, ChatPath: c.ChatPath}.ChatURL()
 }
 
 // send sends chunk unless the request was canceled first.

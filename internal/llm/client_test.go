@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/provider"
 )
 
 type captured struct {
@@ -35,7 +36,7 @@ func TestStream(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL+"/v1", "test-model", "sk-test")
+	c := New(provider.Config{BaseURL: srv.URL + "/v1"}, "test-model", "sk-test")
 	ch, err := c.Stream(context.Background(), []agent.Message{
 		{Role: agent.RoleUser, Text: "hi"},
 		{Role: agent.RoleAssistant, Text: "hello"},
@@ -93,7 +94,7 @@ func TestStreamReasoning(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL, "m", "")
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
 	ch, err := c.Stream(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "hi"}}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +130,7 @@ func TestStreamToolCalls(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL, "m", "key")
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "key")
 	tools := []agent.ToolDef{{Name: "read", Description: "read", Parameters: []byte(`{"type":"object"}`)}}
 	ch, err := c.Stream(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "hi"}}, tools)
 	if err != nil {
@@ -170,8 +171,7 @@ func TestStreamEndpoint(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL, "m", "key")
-	c.ChatPath = "/openai/v1/chat/completions"
+	c := New(provider.Config{BaseURL: srv.URL, ChatPath: "/openai/v1/chat/completions"}, "m", "key")
 	c.Headers = map[string]string{"x-session": "ses_1", "User-Agent": "Test/1"}
 	ch, err := c.Stream(context.Background(), nil, nil)
 	if err != nil {
@@ -199,7 +199,7 @@ func TestStreamError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := New(srv.URL, "test-model", "bad").Stream(context.Background(), nil, nil)
+	_, err := New(provider.Config{BaseURL: srv.URL}, "test-model", "bad").Stream(context.Background(), nil, nil)
 	if err == nil {
 		t.Fatal("no error for a 401")
 	}
@@ -216,7 +216,7 @@ func TestStreamErrorText(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL, "test-model", "bad", ErrorText{
+	c := New(provider.Config{BaseURL: srv.URL}, "test-model", "bad", ErrorText{
 		Status: func(status, body string) string {
 			return "本地化：" + status + " " + body
 		},

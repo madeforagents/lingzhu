@@ -47,13 +47,10 @@ func (d Demo) Stream(ctx context.Context, messages []Message, tools []ToolDef) (
 	return ch, nil
 }
 
-// demoReply stands in for the model until the app talks to one. It shows
-// what the conversation view can render.
-const demoReply = "### 本地演示\n\n" +
-	"聊天界面已经跑通，但还没有接入模型，所以这条回复由本地生成。\n\n" +
-	"- 左侧可以新建、切换会话\n" +
-	"- 消息列表会跟随最新回复滚动\n" +
-	"- 回复支持 **Markdown**、代码块和表格\n\n" +
-	"```go\nfunc main() {\n\tfmt.Println(\"hello, 灵珠\")\n}\n```\n\n" +
-	"| 能力 | 状态 |\n|---|:-:|\n| 会话管理 | 已完成 |\n| 流式回复 | 已完成 |\n| 模型接入 | 进行中 |\n\n" +
-	"在左下角的「设置」里填写服务地址、模型和 API Key，就会改为请求真实模型。"
+// demoReply stands in for the model until the app talks to one. The app
+// passes its own localized reply; this is the fallback for direct use.
+const demoReply = "### Local demo\n\n" +
+	"No model is connected, so this reply is generated locally.\n\n" +
+	"- Create and switch conversations on the left\n" +
+	"- The message list follows the latest reply\n" +
+	"- Replies render **Markdown**, code blocks and tables\n"

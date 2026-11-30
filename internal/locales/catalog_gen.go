@@ -318,26 +318,6 @@ func (msgs Messages) Stop() string {
 	return Catalog.Format(msgs.locale, "stop", nil)
 }
 
-// ModelSettings says "模型设置"
-// in the language the app shows.
-func ModelSettings() string { return In(i18n.Locale()).ModelSettings() }
-
-// ModelSettings says "模型设置"
-// in the language of msgs.
-func (msgs Messages) ModelSettings() string {
-	return Catalog.Format(msgs.locale, "modelSettings", nil)
-}
-
-// ModelDescription says "OpenAI 兼容接口，例如 DeepSeek、OpenAI 或本地 Ollama。服务地址和模型都留空时使用本地演示。"
-// in the language the app shows.
-func ModelDescription() string { return In(i18n.Locale()).ModelDescription() }
-
-// ModelDescription says "OpenAI 兼容接口，例如 DeepSeek、OpenAI 或本地 Ollama。服务地址和模型都留空时使用本地演示。"
-// in the language of msgs.
-func (msgs Messages) ModelDescription() string {
-	return Catalog.Format(msgs.locale, "modelDescription", nil)
-}
-
 // BaseURL says "服务地址"
 // in the language the app shows.
 func BaseURL() string { return In(i18n.Locale()).BaseURL() }
@@ -560,6 +540,26 @@ func ErrWorkspace() string { return In(i18n.Locale()).ErrWorkspace() }
 // in the language of msgs.
 func (msgs Messages) ErrWorkspace() string {
 	return Catalog.Format(msgs.locale, "errWorkspace", nil)
+}
+
+// ErrDocumentsDir says "找不到文档目录。"
+// in the language the app shows.
+func ErrDocumentsDir() string { return In(i18n.Locale()).ErrDocumentsDir() }
+
+// ErrDocumentsDir says "找不到文档目录。"
+// in the language of msgs.
+func (msgs Messages) ErrDocumentsDir() string {
+	return Catalog.Format(msgs.locale, "errDocumentsDir", nil)
+}
+
+// DefaultWorkspaceName says "默认工作区"
+// in the language the app shows.
+func DefaultWorkspaceName() string { return In(i18n.Locale()).DefaultWorkspaceName() }
+
+// DefaultWorkspaceName says "默认工作区"
+// in the language of msgs.
+func (msgs Messages) DefaultWorkspaceName() string {
+	return Catalog.Format(msgs.locale, "defaultWorkspaceName", nil)
 }
 
 // ErrLoadWorkspaces says "无法读取最近的工作区："
@@ -1172,26 +1172,6 @@ func (msgs Messages) ModelUnavailable() string {
 	return Catalog.Format(msgs.locale, "modelUnavailable", nil)
 }
 
-// Cancel says "取消"
-// in the language the app shows.
-func Cancel() string { return In(i18n.Locale()).Cancel() }
-
-// Cancel says "取消"
-// in the language of msgs.
-func (msgs Messages) Cancel() string {
-	return Catalog.Format(msgs.locale, "cancel", nil)
-}
-
-// Save says "保存"
-// in the language the app shows.
-func Save() string { return In(i18n.Locale()).Save() }
-
-// Save says "保存"
-// in the language of msgs.
-func (msgs Messages) Save() string {
-	return Catalog.Format(msgs.locale, "save", nil)
-}
-
 // CloseSearch says "关闭搜索"
 // in the language the app shows.
 func CloseSearch() string { return In(i18n.Locale()).CloseSearch() }
@@ -1300,16 +1280,6 @@ func ErrSaveChats() string { return In(i18n.Locale()).ErrSaveChats() }
 // in the language of msgs.
 func (msgs Messages) ErrSaveChats() string {
 	return Catalog.Format(msgs.locale, "errSaveChats", nil)
-}
-
-// ErrFillBoth says "服务地址和模型需要一起填写，或都留空使用本地演示。"
-// in the language the app shows.
-func ErrFillBoth() string { return In(i18n.Locale()).ErrFillBoth() }
-
-// ErrFillBoth says "服务地址和模型需要一起填写，或都留空使用本地演示。"
-// in the language of msgs.
-func (msgs Messages) ErrFillBoth() string {
-	return Catalog.Format(msgs.locale, "errFillBoth", nil)
 }
 
 // ErrBaseURL says "服务地址需要是 http 或 https 的完整地址。"

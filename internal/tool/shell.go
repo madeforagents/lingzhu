@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,36 @@ const (
 	shellMaxTimeout     = 600 * time.Second
 	shellMaxOutput      = 128 * 1024
 )
+
+// Markers the shell tool writes after its output, so a view can read how a
+// command ended without parsing prose.
+const (
+	shellTimeoutMarker = "(command timed out after "
+	shellExitMarker    = "(exit code "
+)
+
+// ShellTimedOut reports whether a shell result ended at its timeout.
+func ShellTimedOut(output string) bool {
+	return strings.Contains(output, shellTimeoutMarker)
+}
+
+// ShellExit reads the exit code a shell result appended to its output.
+func ShellExit(output string) (int, bool) {
+	at := strings.LastIndex(output, shellExitMarker)
+	if at < 0 {
+		return 0, false
+	}
+	rest := output[at+len(shellExitMarker):]
+	end := strings.IndexByte(rest, ')')
+	if end < 0 {
+		return 0, false
+	}
+	code, err := strconv.Atoi(strings.TrimSpace(rest[:end]))
+	if err != nil {
+		return 0, false
+	}
+	return code, true
+}
 
 // Shell runs a command in the workspace.
 type Shell struct{}
@@ -104,7 +135,7 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 		if text != "" && !strings.HasSuffix(text, "\n") {
 			text += "\n"
 		}
-		text += fmt.Sprintf("(command timed out after %s)", timeout)
+		text += fmt.Sprintf("%s%s)", shellTimeoutMarker, timeout)
 		return agent.ToolResult{Output: text}, nil
 	}
 	if runErr != nil {
@@ -112,7 +143,7 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 			if text != "" && !strings.HasSuffix(text, "\n") {
 				text += "\n"
 			}
-			text += fmt.Sprintf("(exit code %d)", exit.ExitCode())
+			text += fmt.Sprintf("%s%d)", shellExitMarker, exit.ExitCode())
 			return agent.ToolResult{Output: text}, nil
 		}
 		return agent.ToolResult{}, runErr
