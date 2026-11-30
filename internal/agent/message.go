@@ -1,0 +1,116 @@
+package agent
+
+import (
+	"context"
+	"strings"
+)
+
+// StopTools marks the tool parts a stop cut short as canceled.
+func (m *Message) StopTools() {
+	for i := range m.Parts {
+		if m.Parts[i].Type == PartTool && m.Parts[i].Status == PartRunning {
+			m.Parts[i].Status = PartError
+			m.Parts[i].Error = context.Canceled.Error()
+			m.Parts[i].ErrorKind = ErrorCanceled
+		}
+	}
+}
+
+// PartsDone stops the streaming mark of every text and reasoning part.
+func (m *Message) PartsDone() {
+	for i := range m.Parts {
+		if (m.Parts[i].Type == PartText || m.Parts[i].Type == PartReasoning) && m.Parts[i].Status == PartStreaming {
+			m.Parts[i].Status = PartDone
+		}
+	}
+}
+
+// toolOutput is what a tool call returned, as the model reads it.
+func (m *Message) toolOutput(callID string) string {
+	for _, part := range m.Parts {
+		if part.Type != PartTool || part.ToolCallID != callID {
+			continue
+		}
+		if part.Error != "" {
+			return "Error: " + part.Error
+		}
+		if part.Output != "" {
+			return part.Output
+		}
+		return "Tool returned no output"
+	}
+	return "Tool returned no output"
+}
+
+// ToolCallsFromParts restores the calls an assistant message made from its
+// persisted tool parts.
+func ToolCallsFromParts(parts []Part) []ToolCall {
+	var calls []ToolCall
+	for _, part := range parts {
+		if part.Type != PartTool || part.ToolCallID == "" {
+			continue
+		}
+		calls = append(calls, ToolCall{
+			ID:        part.ToolCallID,
+			Name:      part.Tool,
+			Arguments: part.Input,
+		})
+	}
+	return calls
+}
+
+// SyncParts makes Text and ToolCalls agree with Parts, which is the one
+// record of what a message holds. A message that only has text keeps a text
+// part for it, so older rows and the demo reply read the same way.
+func (m *Message) SyncParts() {
+	if len(m.Parts) == 0 {
+		if m.Text != "" {
+			m.Parts = []Part{{Type: PartText, Text: m.Text, Status: PartDone}}
+		}
+		m.ToolCalls = nil
+		return
+	}
+	if m.Text != "" && !hasTextPart(m.Parts) {
+		// An older row stored its text beside the parts.
+		m.Parts = append([]Part{{Type: PartText, Text: m.Text, Status: PartDone}}, m.Parts...)
+	}
+	var text strings.Builder
+	for i := range m.Parts {
+		if m.Parts[i].Type == PartText {
+			text.WriteString(m.Parts[i].Text)
+		}
+	}
+	m.Text = text.String()
+	m.ToolCalls = ToolCallsFromParts(m.Parts)
+}
+
+// hasTextPart reports whether a message already has a text part.
+func hasTextPart(parts []Part) bool {
+	for _, part := range parts {
+		if part.Type == PartText {
+			return true
+		}
+	}
+	return false
+}
+
+// Normalize makes a loaded conversation whole: a reply that was streaming
+// when the app quit comes back finished, and one that never got anything
+// goes.
+func (conv *Conversation) Normalize() {
+	for _, m := range conv.Messages {
+		m.Done = true
+		for i := range m.Parts {
+			if m.Parts[i].Status == PartRunning || m.Parts[i].Status == PartStreaming {
+				m.Parts[i].Status = PartDone
+			}
+		}
+		m.SyncParts()
+	}
+	if n := len(conv.Messages); n > 0 {
+		last := conv.Messages[n-1]
+		if last.Role == RoleAssistant && last.Text == "" && last.Err == "" && len(last.Parts) == 0 {
+			conv.Messages = conv.Messages[:n-1]
+		}
+	}
+}
