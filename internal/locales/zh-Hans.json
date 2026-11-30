@@ -238,5 +238,6 @@
       "error": { "type": "String", "example": "connection reset by peer" }
     }
   },
+  "modelIdle": "模型停止响应，已中断。",
   "demoReply": "### 本地演示\n\n聊天界面已经跑通，但还没有接入模型，所以这条回复由本地生成。\n\n- 左侧可以新建、切换会话\n- 消息列表会跟随最新回复滚动\n- 回复支持 **Markdown**、代码块和表格\n\n```go\nfunc main() '{'\n\tfmt.Println(\"hello, 灵珠\")\n'}'\n```\n\n| 能力 | 状态 |\n|---|:-:|\n| 会话管理 | 已完成 |\n| 流式回复 | 已完成 |\n| 模型接入 | 进行中 |\n\n在左下角的「设置」里填写服务地址、模型和 API Key，就会改为请求真实模型。"
 }

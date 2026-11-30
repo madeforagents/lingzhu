@@ -195,5 +195,6 @@
   "modelParse": "Could not parse the model reply: {error}",
   "modelServer": "Model service error: {message}",
   "modelRead": "Could not read the model reply: {error}",
+  "modelIdle": "The model stopped responding, so the reply was ended.",
   "demoReply": "### Local demo\n\nThe chat interface works, but no model is connected yet, so this reply is generated locally.\n\n- Create and switch conversations on the left\n- The message list follows the latest reply\n- Replies render **Markdown**, code blocks and tables\n\n```go\nfunc main() '{'\n\tfmt.Println(\"hello, Lingzhu\")\n'}'\n```\n\n| Capability | Status |\n|---|:-:|\n| Conversations | Done |\n| Streaming | Done |\n| Model | In progress |\n\nFill in the base URL, model and API key in Settings at the bottom left to use a real model."
 }

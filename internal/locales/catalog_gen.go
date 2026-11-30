@@ -1378,6 +1378,16 @@ func (msgs Messages) ModelRead(error string) string {
 	return Catalog.Format(msgs.locale, "modelRead", map[string]any{"error": error})
 }
 
+// ModelIdle says "模型停止响应，已中断。"
+// in the language the app shows.
+func ModelIdle() string { return In(i18n.Locale()).ModelIdle() }
+
+// ModelIdle says "模型停止响应，已中断。"
+// in the language of msgs.
+func (msgs Messages) ModelIdle() string {
+	return Catalog.Format(msgs.locale, "modelIdle", nil)
+}
+
 // DemoReply says "### 本地演示\n\n聊天界面已经跑通，但还没有接入模型，所以这条回复由本地生成。\n\n- …"
 // in the language the app shows.
 func DemoReply() string { return In(i18n.Locale()).DemoReply() }

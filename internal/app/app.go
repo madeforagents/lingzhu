@@ -260,6 +260,8 @@ func (a *App) modelError(err error) string {
 		return text.ModelParse(model.Err.Error())
 	case llm.ErrServer:
 		return text.ModelServer(model.Message)
+	case llm.ErrIdle:
+		return text.ModelIdle()
 	default:
 		return text.ModelRead(model.Err.Error())
 	}

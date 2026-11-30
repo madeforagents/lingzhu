@@ -11,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/provider"
@@ -27,7 +29,16 @@ type Client struct {
 	Headers map[string]string
 	// HTTP is the client requests go through; nil uses http.DefaultClient.
 	HTTP *http.Client
+	// IdleTimeout ends a stream that stops sending events for this long, so
+	// a silent connection does not wait until the user stops it. Zero uses
+	// the default.
+	IdleTimeout time.Duration
 }
+
+// defaultIdleTimeout is how long a stream may stay silent before it is
+// treated as stalled. It is generous enough for a model that thinks before
+// its first token, and still ends a connection the service dropped.
+const defaultIdleTimeout = 3 * time.Minute
 
 // ErrorKind is where a model request failed.
 type ErrorKind uint8
@@ -41,6 +52,8 @@ const (
 	ErrServer
 	// ErrRead is a failure reading the stream.
 	ErrRead
+	// ErrIdle is a stream that went silent for too long.
+	ErrIdle
 )
 
 // Error is a failed model request, with what the interface needs to say it
@@ -65,6 +78,8 @@ func (e *Error) Error() string {
 		return fmt.Sprintf("could not parse the model reply: %v", e.Err)
 	case ErrServer:
 		return fmt.Sprintf("model service error: %s", e.Message)
+	case ErrIdle:
+		return fmt.Sprintf("the model stopped sending: %v", e.Err)
 	default:
 		return fmt.Sprintf("could not read the model reply: %v", e.Err)
 	}
@@ -180,9 +195,10 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 	}
 	ch := make(chan agent.Chunk)
 	go func() {
-		defer resp.Body.Close()
+		body := newIdleBody(resp.Body, c.idleTimeout())
+		defer body.Close()
 		defer close(ch)
-		scanner := bufio.NewScanner(resp.Body)
+		scanner := bufio.NewScanner(body)
 		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
@@ -252,10 +268,59 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 			}
 		}
 		if err := scanner.Err(); err != nil && ctx.Err() == nil {
+			if body.Idle() {
+				send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrIdle, Err: err}})
+				return
+			}
 			send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrRead, Err: err}})
 		}
 	}()
 	return ch, nil
+}
+
+// idleTimeout is how long this client lets a stream stay silent.
+func (c *Client) idleTimeout() time.Duration {
+	if c.IdleTimeout > 0 {
+		return c.IdleTimeout
+	}
+	return defaultIdleTimeout
+}
+
+// idleBody closes a response body that stops sending for too long, so a
+// stalled stream ends instead of waiting for the user to stop it.
+type idleBody struct {
+	io.ReadCloser
+	timeout time.Duration
+	timer   *time.Timer
+	stalled atomic.Bool
+}
+
+func newIdleBody(body io.ReadCloser, timeout time.Duration) *idleBody {
+	b := &idleBody{ReadCloser: body, timeout: timeout}
+	b.timer = time.AfterFunc(timeout, func() {
+		b.stalled.Store(true)
+		// Closing the body unblocks the read that was waiting on it.
+		_ = body.Close()
+	})
+	return b
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.timer.Reset(b.timeout)
+	}
+	return n, err
+}
+
+func (b *idleBody) Close() error {
+	b.timer.Stop()
+	return b.ReadCloser.Close()
+}
+
+// Idle reports whether the timeout closed the body.
+func (b *idleBody) Idle() bool {
+	return b.stalled.Load()
 }
 
 // reasoningText reads the reasoning a provider streams, in the shapes

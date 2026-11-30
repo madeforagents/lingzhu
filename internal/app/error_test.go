@@ -18,6 +18,7 @@ func TestModelError(t *testing.T) {
 		{&llm.Error{Kind: llm.ErrParse, Err: errors.New("bad json")}, a.text.ModelParse("bad json")},
 		{&llm.Error{Kind: llm.ErrServer, Message: "rate limit"}, a.text.ModelServer("rate limit")},
 		{&llm.Error{Kind: llm.ErrRead, Err: errors.New("reset")}, a.text.ModelRead("reset")},
+		{&llm.Error{Kind: llm.ErrIdle, Err: errors.New("i/o timeout")}, a.text.ModelIdle()},
 	}
 	for _, c := range cases {
 		if got := a.modelError(c.err); got != c.want {
