@@ -118,21 +118,6 @@ func TestSyncParts(t *testing.T) {
 	}
 }
 
-// A row from before parts existed keeps the text it stored beside them.
-func TestSyncPartsKeepsOldText(t *testing.T) {
-	old := &Message{
-		Text:  "older text",
-		Parts: []Part{{Type: PartTool, ToolCallID: "call_1", Tool: "read", Status: PartDone}},
-	}
-	old.SyncParts()
-	if len(old.Parts) != 2 || old.Parts[0].Type != PartText || old.Parts[0].Text != "older text" {
-		t.Fatalf("parts %+v", old.Parts)
-	}
-	if old.Text != "older text" {
-		t.Errorf("text %q", old.Text)
-	}
-}
-
 // A loaded conversation comes back whole, and one that never got anything
 // goes.
 func TestNormalize(t *testing.T) {

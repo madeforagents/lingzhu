@@ -104,8 +104,7 @@ func (s *Store) LoadChats() (Chats, error) {
 			Err:   errMsg,
 			Parts: textParts(parts),
 		}
-		// Parts are the record; SyncParts fills Text and ToolCalls from them
-		// and keeps the text an older row stored beside them.
+		// Parts are the record; SyncParts fills Text and ToolCalls from them.
 		message.SyncParts()
 		conv.Messages = append(conv.Messages, message)
 	}
@@ -130,11 +129,8 @@ func (s *Store) LoadChats() (Chats, error) {
 	return out, nil
 }
 
-// stringList reads a JSON string array, keeping old rows readable.
+// stringList reads a JSON string array.
 func stringList(value string) []string {
-	if value == "" || value == "[]" {
-		return nil
-	}
 	var out []string
 	if err := json.Unmarshal([]byte(value), &out); err != nil {
 		return nil
@@ -154,11 +150,8 @@ func digestMap(value string) map[string]string {
 	return out
 }
 
-// textParts reads a message's parts, keeping old rows readable.
+// textParts reads a message's parts.
 func textParts(parts string) []agent.Part {
-	if parts == "" || parts == "[]" {
-		return nil
-	}
 	var stored []agent.Part
 	if err := json.Unmarshal([]byte(parts), &stored); err != nil {
 		return nil

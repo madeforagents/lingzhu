@@ -8,15 +8,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// legacyKeyName is the key earlier versions stored a single custom
-// provider's key under. Keeping it makes an upgrade silent.
-const legacyKeyName = "api-key"
-
 // KeyName is the credential store name for a provider's API key.
 func KeyName(providerID string) string {
-	if providerID == "custom" {
-		return legacyKeyName
-	}
 	return "provider." + providerID + ".api-key"
 }
 

@@ -60,8 +60,8 @@ func ToolCallsFromParts(parts []Part) []ToolCall {
 }
 
 // SyncParts makes Text and ToolCalls agree with Parts, which is the one
-// record of what a message holds. A message that only has text keeps a text
-// part for it, so older rows read the same way.
+// record of what a message holds. A message that only has text gets a text
+// part.
 func (m *Message) SyncParts() {
 	if len(m.Parts) == 0 {
 		if m.Text != "" {
@@ -69,10 +69,6 @@ func (m *Message) SyncParts() {
 		}
 		m.ToolCalls = nil
 		return
-	}
-	if m.Text != "" && !hasTextPart(m.Parts) {
-		// An older row stored its text beside the parts.
-		m.Parts = append([]Part{{Type: PartText, Text: m.Text, Status: PartDone}}, m.Parts...)
 	}
 	var text strings.Builder
 	for i := range m.Parts {
@@ -82,16 +78,6 @@ func (m *Message) SyncParts() {
 	}
 	m.Text = text.String()
 	m.ToolCalls = ToolCallsFromParts(m.Parts)
-}
-
-// hasTextPart reports whether a message already has a text part.
-func hasTextPart(parts []Part) bool {
-	for _, part := range parts {
-		if part.Type == PartText {
-			return true
-		}
-	}
-	return false
 }
 
 // Normalize makes a loaded conversation whole: a reply that was streaming

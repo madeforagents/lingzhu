@@ -1,8 +1,6 @@
 package store
 
-// schema is the tables the app creates. Columns marked as left from earlier
-// versions are no longer read or written and are dropped with the next
-// schema change.
+// schema is the tables the app creates.
 var schema = []string{
 	`CREATE TABLE IF NOT EXISTS conversations (
 		id INTEGER PRIMARY KEY,
@@ -31,10 +29,6 @@ var schema = []string{
 		done INTEGER NOT NULL DEFAULT 0,
 		err_text TEXT NOT NULL DEFAULT '',
 		parts_json TEXT NOT NULL DEFAULT '[]',
-		-- status and usage_json are left from earlier versions and are no
-		-- longer read or written; drop them with the next schema change.
-		status TEXT NOT NULL DEFAULT '',
-		usage_json TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (conversation_id, id)
 	)`,
 	`CREATE INDEX IF NOT EXISTS messages_order ON messages(conversation_id, position)`,
@@ -47,15 +41,7 @@ var schema = []string{
 		models_path TEXT NOT NULL DEFAULT '',
 		key_required INTEGER NOT NULL DEFAULT 0,
 		models_json TEXT NOT NULL DEFAULT '[]',
-		-- enabled and updated_at are left from earlier versions and are no
-		-- longer read or written; drop them with the next schema change.
-		enabled INTEGER NOT NULL DEFAULT 1,
-		created_at INTEGER NOT NULL DEFAULT 0,
-		updated_at INTEGER NOT NULL DEFAULT 0
-	)`,
-	`CREATE TABLE IF NOT EXISTS settings (
-		key TEXT PRIMARY KEY,
-		value TEXT NOT NULL
+		created_at INTEGER NOT NULL DEFAULT 0
 	)`,
 	`CREATE TABLE IF NOT EXISTS app_state (
 		key TEXT PRIMARY KEY,

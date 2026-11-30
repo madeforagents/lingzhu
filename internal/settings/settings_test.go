@@ -2,11 +2,10 @@ package settings
 
 import "testing"
 
-// The legacy custom provider keeps one key name; other providers get one
-// each.
+// Every provider gets one credential name.
 func TestKeyName(t *testing.T) {
 	cases := map[string]string{
-		"custom":      "api-key",
+		"custom":      "provider.custom.api-key",
 		"openai":      "provider.openai.api-key",
 		"custom-a1b2": "provider.custom-a1b2.api-key",
 	}
