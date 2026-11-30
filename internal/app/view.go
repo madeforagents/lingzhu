@@ -28,6 +28,11 @@ type viewState struct {
 	// conversation and message, for how long it has waited.
 	waitStarts map[string]time.Time
 
+	// draftSaves holds the pending save of each conversation's draft, so
+	// typing writes the database once the user pauses rather than on every
+	// key.
+	draftSaves map[uint64]*draftSave
+
 	// searchOpen shows the conversation search dialog. searchQuery is what
 	// the field edits, searchSeen the query the results were last built for,
 	// and searchIndex the result Enter opens.
@@ -75,9 +80,40 @@ type settingsForm struct {
 	confirmDelete bool
 }
 
+// draftSave is a conversation's draft waiting to be written, so typing does
+// not hit the database on every key. generation marks the newest edit; a
+// timer only writes the draft it was started for.
+type draftSave struct {
+	generation uint64
+}
+
+// draftDelay is how long typing has to pause before the draft is written.
+const draftDelay = 400 * time.Millisecond
+
 // newViewState returns the frame state of a fresh app.
 func newViewState() viewState {
-	return viewState{lists: map[uint64]*ui.ListState{}}
+	return viewState{
+		lists:      map[uint64]*ui.ListState{},
+		draftSaves: map[uint64]*draftSave{},
+	}
+}
+
+// forgetView drops what the frames kept for a conversation that is closed or
+// gone, so a long session does not hold rows for conversations nobody sees.
+func (v *viewState) forget(id uint64) {
+	delete(v.lists, id)
+	prefix := strconv.FormatUint(id, 10) + ":"
+	for key := range v.openParts {
+		if strings.HasPrefix(key, prefix) {
+			delete(v.openParts, key)
+		}
+	}
+	for key := range v.waitStarts {
+		if strings.HasPrefix(key, prefix) {
+			delete(v.waitStarts, key)
+		}
+	}
+	delete(v.draftSaves, id)
 }
 
 // sync drops what no conversation holds anymore, as the list of a deleted
@@ -112,6 +148,11 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 		parsed, err := strconv.ParseUint(id, 10, 64)
 		if err != nil || !live[parsed] {
 			delete(v.waitStarts, key)
+		}
+	}
+	for id := range v.draftSaves {
+		if !live[id] {
+			delete(v.draftSaves, id)
 		}
 	}
 }

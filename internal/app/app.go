@@ -138,6 +138,7 @@ func (a *App) openStore() error {
 
 // Close stops late background updates and closes the database.
 func (a *App) Close() {
+	a.flushDrafts()
 	a.closed = true
 	if a.store != nil {
 		_ = a.store.Close()
@@ -264,9 +265,9 @@ func (a *App) modelError(err error) string {
 	}
 }
 
-// postFor returns how a conversation's replies reach the view, saving them
-// once one is whole. Nothing reaches a closed app, so a reply that lands
-// after the window went away cannot reopen the database.
+// postFor returns how a conversation's replies reach the view. Nothing
+// reaches a closed app, so a reply that lands after the window went away
+// cannot touch the state.
 func (a *App) postFor(conv *agent.Conversation) func(func()) {
 	update := a.post()
 	if update == nil {
@@ -278,9 +279,6 @@ func (a *App) postFor(conv *agent.Conversation) func(func()) {
 				return
 			}
 			f()
-			if !conv.Streaming() {
-				a.saveChats()
-			}
 		})
 	}
 }

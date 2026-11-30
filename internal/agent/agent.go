@@ -143,6 +143,9 @@ type SendOptions struct {
 	// FormatError says a model failure in the interface's language. A nil
 	// FormatError uses the error's own text.
 	FormatError func(error) string
+	// OnFinish runs once when the reply is over, however it ended, so the
+	// app can save it without saving every step in between.
+	OnFinish func()
 }
 
 // Conversation is one chat: its title, its draft, its messages, the model
@@ -244,6 +247,9 @@ const maxToolSteps = 24
 // run streams one reply, running its tool calls and asking the model again
 // until it answers without one.
 func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
+	if opts.OnFinish != nil {
+		defer opts.OnFinish()
+	}
 	post := opts.Post
 	if post == nil {
 		post = func(func()) {}

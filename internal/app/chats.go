@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"time"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/store"
@@ -134,11 +135,53 @@ func (a *App) saveSelected() {
 }
 
 // saveDraftText keeps the text typed in a conversation for the next launch,
-// as opencode keeps a prompt it has not sent.
+// as opencode keeps a prompt it has not sent. Typing pauses before the
+// write, so a fast typist writes the database once instead of on every key.
 func (a *App) saveDraftText(conv *agent.Conversation) {
 	if a.dataDir == "" {
 		return
 	}
+	pending := a.view.draftSaves[conv.ID]
+	if pending == nil {
+		pending = &draftSave{}
+		a.view.draftSaves[conv.ID] = pending
+	}
+	pending.generation++
+	generation := pending.generation
+	time.AfterFunc(draftDelay, func() {
+		a.update(func() {
+			if a.closed || a.view.draftSaves[conv.ID] != pending || pending.generation != generation {
+				return
+			}
+			delete(a.view.draftSaves, conv.ID)
+			a.writeDraft(conv)
+		})
+	})
+}
+
+// dropDraftSave forgets a draft waiting to be written, as closing its
+// conversation does.
+func (a *App) dropDraftSave(id uint64) {
+	if pending := a.view.draftSaves[id]; pending != nil {
+		pending.generation++
+		delete(a.view.draftSaves, id)
+	}
+}
+
+// flushDrafts writes every draft still waiting to be written, as closing the
+// window does before the database goes.
+func (a *App) flushDrafts() {
+	for id, pending := range a.view.draftSaves {
+		pending.generation++
+		delete(a.view.draftSaves, id)
+		if conv := a.conversation(id); conv != nil {
+			a.writeDraft(conv)
+		}
+	}
+}
+
+// writeDraft stores a conversation's composer text now.
+func (a *App) writeDraft(conv *agent.Conversation) {
 	if err := a.openStore(); err != nil {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
@@ -171,8 +214,10 @@ func (a *App) closeChat(id uint64) {
 	}
 	target := a.chats[idx]
 	target.Stop()
+	a.dropDraftSave(id)
 	if target.Temporary {
 		a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
+		a.view.forget(id)
 	} else {
 		target.Closed = true
 	}
@@ -217,6 +262,7 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 		Model:       model,
 		Tools:       tools,
 		FormatError: a.modelError,
+		OnFinish:    func() { a.update(a.saveChats) },
 	}) {
 		return false
 	}
