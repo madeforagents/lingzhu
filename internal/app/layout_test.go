@@ -3,6 +3,7 @@ package app
 import (
 	"math"
 	"testing"
+	"time"
 
 	"lingzhu/internal/agent"
 
@@ -34,7 +35,7 @@ func TestTimelineGapsConsistent(t *testing.T) {
 	if !ok {
 		t.Fatal("no first text")
 	}
-	tool, ok := tt.Find("读取 a.go")
+	tool, ok := tt.Find("读取 1 个文件")
 	if !ok {
 		t.Fatal("no tool row")
 	}
@@ -94,6 +95,10 @@ func TestReadOutputTrailingLine(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	if err := tt.Click("读取 1 个文件"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("读取 a.go"); err != nil {
 		t.Fatal(err)
 	}

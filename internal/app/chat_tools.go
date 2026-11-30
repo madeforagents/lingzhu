@@ -14,11 +14,31 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// messageActivity draws a run of activity messages as one group in the
-// place of an assistant message.
+// messageActivity draws a run of thoughts and calls: a summary line for its
+// calls, even a lone one, as opencode's timeline does, and thought rows when
+// there are no calls.
 func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []partRef) {
 	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Shrink(0).Children(func() {
-		a.toolGroup(c, conv, parts)
+		if len(parts) == 0 {
+			return
+		}
+		calls := false
+		for _, part := range parts {
+			if part.part.Type == agent.PartTool {
+				calls = true
+				break
+			}
+		}
+		if calls {
+			a.toolGroup(c, conv, parts)
+			return
+		}
+		if len(parts) == 1 {
+			part := parts[0]
+			a.reasoningRow(c, conv, part.message, part.part, part.index)
+			return
+		}
+		a.reasoningGroup(c, conv, parts)
 	})
 }
 
@@ -60,15 +80,18 @@ func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message,
 	})
 }
 
-// toolGroup draws a run of tool calls as one line of activity, opening to
-// the calls themselves. It keeps a turn that reads, searches and runs a few
-// commands short.
+// toolGroup draws a run of thoughts and calls as one line of activity,
+// opening to the parts themselves. The line counts the calls, even a lone
+// one, as opencode's timeline does; thoughts show once it opens.
 func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []partRef) {
-	if len(tools) < 2 {
-		if len(tools) == 1 {
-			tool := tools[0]
-			a.toolRow(c, conv, tool.message, tool.part, tool.index)
-		}
+	if len(tools) == 0 {
+		return
+	}
+	// A question is the prompt itself, so it keeps its own row rather than
+	// folding into a summary line.
+	if len(tools) == 1 && tools[0].part.Type == agent.PartTool && tools[0].part.Tool == "question" {
+		tool := tools[0]
+		a.toolRow(c, conv, tool.message, tool.part, tool.index)
 		return
 	}
 	t := c.Theme()

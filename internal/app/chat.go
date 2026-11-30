@@ -59,15 +59,16 @@ func (a *App) chat(c *ui.Context) {
 		} else {
 			ui.List(c, list, len(rows), func(i int) {
 				row := rows[i]
-				if row.compaction {
+				switch row.kind {
+				case chatRowCompaction:
 					a.compactionRow(c, conv)
-					return
-				}
-				if row.message != nil {
+				case chatRowMessage:
 					a.message(c, conv, row.message)
-					return
+				case chatRowText:
+					a.messagePart(c, row.parts[0])
+				case chatRowActivity:
+					a.messageActivity(c, conv, row.parts)
 				}
-				a.messageActivity(c, conv, row.parts)
 			}).
 				Grow(1).
 				Padding(24, 24, 18, 24).

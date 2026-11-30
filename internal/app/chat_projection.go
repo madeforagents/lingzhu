@@ -17,18 +17,29 @@ type partRef struct {
 	part    *agent.Part
 }
 
-// chatRow is one row of the message list: a message, or a run of activity
-// messages folded into one group.
+// chatRowKind says what a row holds: a whole message, one text part, a run of
+// activity, or the summary divider.
+type chatRowKind uint8
+
+const (
+	chatRowMessage chatRowKind = iota
+	chatRowText
+	chatRowActivity
+	chatRowCompaction
+)
+
+// chatRow is one row of the message list: a message, one text part of a
+// reply, a run of the agent's thoughts and calls, or a summary divider.
 type chatRow struct {
-	key        any
-	message    *agent.Message
-	parts      []partRef
-	compaction bool
+	key     any
+	kind    chatRowKind
+	message *agent.Message
+	parts   []partRef
 }
 
 // chatRowSignature hashes the shape of a conversation's messages: what a row
 // projection depends on. Text and part contents grow in place, so only a new
-// message, a new part, or a part that gains text changes it.
+// message, a new part, or a change that shows or hides a row changes it.
 func chatRowSignature(conv *agent.Conversation) uint64 {
 	const (
 		offset64 = 14695981039346656037
@@ -45,6 +56,9 @@ func chatRowSignature(conv *agent.Conversation) uint64 {
 		mix(m.ID)
 		mix(uint64(m.Role))
 		mix(uint64(len(m.Parts)))
+		if m.Done {
+			mix(4)
+		}
 		if m.Text != "" {
 			mix(1)
 		}
@@ -52,11 +66,20 @@ func chatRowSignature(conv *agent.Conversation) uint64 {
 			mix(2)
 		}
 		for i := range m.Parts {
-			mix(uint64(partKind(m.Parts[i].Type)))
-			// A text part that gains text can stop a message folding into
-			// an activity group, so its emptiness is part of the shape.
-			if m.Parts[i].Text != "" {
+			part := &m.Parts[i]
+			mix(uint64(partKind(part.Type)))
+			// A text part that gains text can stop being hidden, and a
+			// reasoning part only shows while it streams before it has text.
+			if part.Text != "" {
 				mix(3)
+			}
+			// A reasoning part shows while it streams before it has text,
+			// and a failed question folds into the run unlike a working one.
+			if part.Type == agent.PartReasoning || part.Tool == "question" {
+				mix(uint64(partStatus(part.Status)))
+			}
+			if part.Tool == "question" {
+				mix(5)
 			}
 		}
 	}
@@ -76,6 +99,34 @@ func partKind(kind string) uint8 {
 	return 4
 }
 
+// partStatus numbers a part status, so the signature mixes a stable value.
+func partStatus(status string) uint8 {
+	switch status {
+	case agent.PartStreaming:
+		return 1
+	case agent.PartRunning:
+		return 2
+	case agent.PartDone:
+		return 3
+	case agent.PartError:
+		return 4
+	}
+	return 5
+}
+
+// partJoinsActivity reports whether a part folds into the run of activity
+// around it, as opencode's default timeline places thoughts and calls. Text
+// and a question stand on their own rows.
+func partJoinsActivity(part agent.Part) bool {
+	switch part.Type {
+	case agent.PartText:
+		return false
+	case agent.PartTool:
+		return part.Tool != "question" || part.Status == agent.PartError
+	}
+	return true
+}
+
 // rowsFor projects conv's messages into list rows, reusing the last
 // projection while their shape has not changed, so a long conversation is
 // not projected again on every frame.
@@ -89,104 +140,97 @@ func (v *viewState) rowsFor(conv *agent.Conversation) []chatRow {
 	return rows
 }
 
-// one assistant message per model step, so a turn often holds several
-// messages with one tool call each; they read as one activity until text,
-// an error or a new turn breaks the run.
+// chatRows projects a conversation into rows by walking the parts in order,
+// as opencode's timeline does: thoughts and calls next to each other fold
+// into one run, whichever assistant message they came from, while text, a
+// question, a turn and a summary break the run.
 func chatRows(conv *agent.Conversation) []chatRow {
 	messages := conv.Messages
 	rows := make([]chatRow, 0, len(messages)+1)
 	inserted := conv.Summary == ""
+	var activity []partRef
+
+	flush := func() {
+		if len(activity) == 0 {
+			return
+		}
+		parts := activity
+		activity = nil
+		rows = append(rows, chatRow{
+			key:   activityKey(conv, parts[0]),
+			kind:  chatRowActivity,
+			parts: parts,
+		})
+	}
 	insertCompaction := func() {
 		if inserted {
 			return
 		}
+		flush()
 		rows = append(rows, chatRow{
-			key:        fmt.Sprintf("compaction:%d:%d", conv.ID, conv.SummaryCutoff),
-			compaction: true,
+			key:  fmt.Sprintf("%d:compaction:%d", conv.ID, conv.SummaryCutoff),
+			kind: chatRowCompaction,
 		})
 		inserted = true
 	}
-	for i := 0; i < len(messages); {
+
+	for i := 0; i < len(messages); i++ {
 		if !inserted && messages[i].ID > conv.SummaryCutoff {
 			insertCompaction()
 		}
 		message := messages[i]
 		if !messageVisible(message) {
-			i++
 			continue
 		}
-		if !messageActivityOnly(message) {
-			rows = append(rows, chatRow{key: message.ID, message: message})
-			i++
+		// A turn, a notice, a failed reply or one still waiting draws as a
+		// whole message, which breaks the run around it.
+		if message.Role != agent.RoleAssistant || message.Err != "" || !messagePartsVisible(message) {
+			flush()
+			rows = append(rows, chatRow{key: message.ID, kind: chatRowMessage, message: message})
 			continue
 		}
-		parts := make([]partRef, 0, 4)
-		tools := 0
-		j := i
-		for j < len(messages) && messageActivityOnly(messages[j]) {
-			for k := range messages[j].Parts {
-				switch messages[j].Parts[k].Type {
-				case agent.PartTool:
-					tools++
-					parts = append(parts, partRef{
-						message: messages[j],
-						index:   k,
-						part:    &messages[j].Parts[k],
-					})
-				case agent.PartReasoning:
-					if reasoningVisible(messages[j].Parts[k]) {
-						parts = append(parts, partRef{
-							message: messages[j],
-							index:   k,
-							part:    &messages[j].Parts[k],
-						})
-					}
-				}
-			}
-			j++
-		}
-		// The key stays as a second call turns a single row into a group.
-		if tools > 1 {
-			rows = append(rows, chatRow{key: fmt.Sprintf("parts:%d", message.ID), parts: parts})
-		} else {
-			for k := i; k < j; k++ {
-				if !messageVisible(messages[k]) {
+		for j := range message.Parts {
+			part := &message.Parts[j]
+			if partJoinsActivity(*part) {
+				if part.Type == agent.PartReasoning && !reasoningVisible(*part) {
 					continue
 				}
-				rows = append(rows, chatRow{key: fmt.Sprintf("parts:%d", messages[k].ID), message: messages[k]})
+				activity = append(activity, partRef{message: message, index: j, part: part})
+				continue
 			}
+			if part.Type == agent.PartText {
+				// An empty text part draws nothing, so it does not split
+				// the run, as in opencode's timeline.
+				if strings.TrimSpace(part.Text) == "" {
+					continue
+				}
+				flush()
+				rows = append(rows, chatRow{
+					key:   fmt.Sprintf("%d:text:%d:%d", conv.ID, message.ID, j),
+					kind:  chatRowText,
+					parts: []partRef{{message: message, index: j, part: part}},
+				})
+				continue
+			}
+			// A question stands alone, between the work on either side.
+			flush()
+			ref := partRef{message: message, index: j, part: part}
+			rows = append(rows, chatRow{
+				key:   activityKey(conv, ref),
+				kind:  chatRowActivity,
+				parts: []partRef{ref},
+			})
 		}
-		i = j
 	}
+	flush()
 	insertCompaction()
 	return rows
 }
 
-// messageActivityOnly reports whether a message holds only reasoning and
-// tool calls, with no text or session error, so it can fold into an
-// activity group.
-func messageActivityOnly(m *agent.Message) bool {
-	if m == nil || m.Role != agent.RoleAssistant || m.Err != "" || strings.TrimSpace(m.Text) != "" {
-		return false
-	}
-	parts := 0
-	for _, part := range m.Parts {
-		switch part.Type {
-		case agent.PartTool:
-			parts++
-		case agent.PartReasoning:
-			if reasoningVisible(part) {
-				parts++
-			}
-		case agent.PartText:
-			if strings.TrimSpace(part.Text) != "" {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return parts > 0
+// activityKey names a run of activity by its first part, so the row stays
+// open as calls append to its end.
+func activityKey(conv *agent.Conversation, first partRef) string {
+	return fmt.Sprintf("%d:g%d:%d", conv.ID, first.message.ID, first.index)
 }
 
 // reasoningVisible reports whether a reasoning part has something to show:

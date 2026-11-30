@@ -51,7 +51,7 @@ func TestRowsCache(t *testing.T) {
 	}
 }
 
-// A message whose text part gains text stops folding into a group, so the
+// A text part that gains text between two calls breaks their run, so the
 // projection is rebuilt then too.
 func TestRowsCachePartGainsText(t *testing.T) {
 	a := New()
@@ -71,8 +71,9 @@ func TestRowsCachePartGainsText(t *testing.T) {
 	}
 	before := a.view.rows[conv.ID]
 
-	// The first message gains a text part, which breaks the run.
-	conv.Messages[0].Parts = append([]agent.Part{{Type: agent.PartText, Text: "answer", Status: agent.PartDone}}, conv.Messages[0].Parts...)
+	// The first message gains a text part after its call, which breaks the
+	// run between the two calls.
+	conv.Messages[0].Parts = append(conv.Messages[0].Parts, agent.Part{Type: agent.PartText, Text: "answer", Status: agent.PartDone})
 	tt.Frame()
 	if a.view.rows[conv.ID] == before {
 		t.Error("the projection was reused after a text part gained text")

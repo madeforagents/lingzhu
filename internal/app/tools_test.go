@@ -75,8 +75,8 @@ func TestDraftWorkspaceChoice(t *testing.T) {
 	}
 }
 
-// An assistant message with a tool call draws one line, opening to its
-// result when clicked.
+// An assistant message with a lone tool call draws a summary line, opening to
+// the call and its result, as opencode's timeline does.
 func TestToolCard(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -96,6 +96,16 @@ func TestToolCard(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	if !tt.HasText("读取 1 个文件") {
+		t.Fatalf("no summary in %q", tt.Texts())
+	}
+	if tt.HasText("main.go") {
+		t.Fatalf("the call shows while the summary is closed: %q", tt.Texts())
+	}
+	if err := tt.Click("读取 1 个文件"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(250 * time.Millisecond)
 	for _, want := range []string{"读取", "main.go"} {
 		if !tt.HasText(want) {
 			t.Errorf("no %q in %q", want, tt.Texts())
@@ -113,7 +123,7 @@ func TestToolCard(t *testing.T) {
 	}
 }
 
-// A diff part counts its changes on the row and shows the diff when opened.
+// A diff part counts its changes on its row and shows the diff when opened.
 func TestToolDiff(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -127,6 +137,13 @@ func TestToolDiff(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	if !tt.HasText("编辑 1 个文件") {
+		t.Fatalf("no summary in %q", tt.Texts())
+	}
+	if err := tt.Click("编辑 1 个文件"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(250 * time.Millisecond)
 	if !tt.HasText("+1") || !tt.HasText("−1") {
 		t.Errorf("no change counts in %q", tt.Texts())
 	}
@@ -160,6 +177,10 @@ func TestToolOutputTruncated(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	if err := tt.Click("运行 1 个命令"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(250 * time.Millisecond)
 	if !tt.HasText(a.text.ToolOutputTruncated()) {
 		t.Fatalf("no truncation label in %q", tt.Texts())
 	}
@@ -185,6 +206,9 @@ func TestToolShellExit(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	if err := tt.Click("运行 1 个命令"); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText(a.text.ToolExit(1)) {
 		t.Errorf("no exit code in %q", tt.Texts())
 	}
@@ -203,6 +227,9 @@ func TestToolShellTimeout(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	if err := tt.Click("运行 1 个命令"); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText(a.text.ToolTimeout()) {
 		t.Errorf("no timeout in %q", tt.Texts())
 	}
@@ -221,12 +248,19 @@ func TestToolErrorRow(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	if !tt.HasText("读取 1 个文件") {
+		t.Fatalf("no summary in %q", tt.Texts())
+	}
 	if !tt.HasText(a.text.ToolFailed()) {
 		t.Errorf("no failure in %q", tt.Texts())
 	}
 	if tt.HasText("file not found") {
-		t.Fatalf("error shows while the row is closed: %q", tt.Texts())
+		t.Fatalf("error shows while the summary is closed: %q", tt.Texts())
 	}
+	if err := tt.Click("读取 1 个文件"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("读取 missing.go"); err != nil {
 		t.Fatal(err)
 	}
@@ -482,10 +516,24 @@ func TestToolGroupAcrossMessagesTextBreak(t *testing.T) {
 	if tt.HasText("读取 2 个文件") {
 		t.Fatalf("text did not break the group: %q", tt.Texts())
 	}
-	for _, want := range []string{"checking", "a.go", "b.go"} {
-		if !tt.HasText(want) {
-			t.Errorf("no %q in %q", want, tt.Texts())
+	if !tt.HasText("checking") || !tt.HasText("读取 1 个文件") {
+		t.Errorf("the calls lost their summaries in %q", tt.Texts())
+	}
+	if tt.HasText("a.go") || tt.HasText("b.go") {
+		t.Errorf("closed summaries show their calls in %q", tt.Texts())
+	}
+	runs := 0
+	for _, row := range a.view.rowsFor(conv) {
+		if row.kind != chatRowActivity {
+			continue
 		}
+		runs++
+		if len(row.parts) != 1 {
+			t.Errorf("a run of %d calls across the reply", len(row.parts))
+		}
+	}
+	if runs != 2 {
+		t.Errorf("%d runs around the reply, want 2", runs)
 	}
 }
 
@@ -632,7 +680,8 @@ func TestToolGroupThinking(t *testing.T) {
 	}
 }
 
-// A single call stays a row of its own, without a group around it.
+// A lone call reads as a summary line like a run of calls, as opencode's
+// timeline does, opening to its own row.
 func TestToolGroupSingle(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -644,11 +693,17 @@ func TestToolGroupSingle(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if tt.HasText("读取 1 个文件") {
-		t.Errorf("a single call grouped in %q", tt.Texts())
+	if !tt.HasText("读取 1 个文件") {
+		t.Fatalf("a single call has no summary in %q", tt.Texts())
 	}
-	if !tt.HasText("读取") || !tt.HasText("a.go") {
-		t.Errorf("no row in %q", tt.Texts())
+	if tt.HasText("a.go") {
+		t.Fatalf("the call shows while the summary is closed: %q", tt.Texts())
+	}
+	if err := tt.Click("读取 1 个文件"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("读取 a.go") {
+		t.Errorf("no row after opening in %q", tt.Texts())
 	}
 }
 
