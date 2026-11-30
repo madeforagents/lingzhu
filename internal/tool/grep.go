@@ -196,7 +196,8 @@ func (t Grep) Run(_ context.Context, input json.RawMessage, env Env) (agent.Tool
 				b.WriteString("\n")
 			}
 			current = match.path
-			b.WriteString(current + ":\n")
+			b.WriteString(current)
+			b.WriteString(":\n")
 		}
 		fmt.Fprintf(&b, "  Line %d: %s\n", match.line, match.text)
 		if b.Len() >= grepMaxBytes {
