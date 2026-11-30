@@ -50,7 +50,14 @@ func TestShellTimedOut(t *testing.T) {
 	if !ShellTimedOut("out\n(command timed out after 2m0s)") {
 		t.Error("missed a timeout")
 	}
+	if !ShellTimedOut("out\n(command timed out after 2m0s)\n") {
+		t.Error("missed a timeout with a trailing line break")
+	}
 	if ShellTimedOut("out\n(exit code 1)") {
 		t.Error("read a timeout from a failed command")
+	}
+	// A command whose own output mentions the marker is not a timeout.
+	if ShellTimedOut("grep: (command timed out after 2m0s)\nmore output\n") {
+		t.Error("read a timeout from command output")
 	}
 }

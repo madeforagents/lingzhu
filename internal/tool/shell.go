@@ -28,9 +28,16 @@ const (
 	shellExitMarker    = "(exit code "
 )
 
-// ShellTimedOut reports whether a shell result ended at its timeout.
+// ShellTimedOut reports whether a shell result ended at its timeout. The
+// tool appends the marker at the end, so a command's own output that
+// mentions it does not count.
 func ShellTimedOut(output string) bool {
-	return strings.Contains(output, shellTimeoutMarker)
+	at := strings.LastIndex(output, shellTimeoutMarker)
+	if at < 0 {
+		return false
+	}
+	rest := strings.TrimRight(output[at:], " \t\r\n")
+	return strings.HasSuffix(rest, ")") && !strings.Contains(rest, "\n")
 }
 
 // ShellExit reads the exit code a shell result appended to its output.
