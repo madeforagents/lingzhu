@@ -1,7 +1,4 @@
-// Package app wires Lingzhu's conversations, providers and settings to its
-// window. It holds the state the views draw and runs the actions they
-// report; drawing itself lives in internal/components and in the view files
-// here.
+// Package app wires Lingzhu's conversations, providers and settings to its window.
 package app
 
 import (
@@ -23,15 +20,12 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// App is the state the window shows. Its View builds the interface from it,
-// on the main thread, whenever the window needs a frame.
+// App is the state the window shows. Its View builds the interface from it, on the main thread, whenever the window needs a frame.
 type App struct {
-	// Win is the window the view draws into, set once NewWindow returns.
-	// The title bar's buttons call it, and it is nil in tests.
+	// Win is the window the view draws into, set once NewWindow returns. The title bar's buttons call it, and it is nil in tests.
 	Win *mygo.Window
 
-	// Application state: the conversations, the chosen one, the providers
-	// and the API keys.
+	// Application state: the conversations, the chosen one, the providers and the API keys.
 	chats    []*agent.Conversation
 	selected string
 	nextID   uint64
@@ -43,35 +37,27 @@ type App struct {
 	keys       map[string]string
 	rulesMu    sync.Mutex
 	savedRules []permission.Rule
-	// pausedQueues holds conversations whose queued prompts wait for the
-	// user after they stopped a reply.
+	// pausedQueues holds conversations whose queued prompts wait for the user after they stopped a reply.
 	pausedQueues map[uint64]bool
-	// steerQueues holds the prompt to send after an interrupted reply, so
-	// "send now" resumes with it first.
+	// steerQueues holds the prompt to send after an interrupted reply, so "send now" resumes with it first.
 	steerQueues map[uint64]string
 	// defaultWorkspace is where conversations without a choice start.
 	defaultWorkspace string
-	// recentWorkspaces are the folders the workspace menu lists, newest
-	// first.
+	// recentWorkspaces are the folders the workspace menu lists, newest first.
 	recentWorkspaces []string
-	// lastModel is the model the user chose last, which conversations
-	// without one start from.
+	// lastModel is the model the user chose last, which conversations without one start from.
 	lastModel provider.Ref
-	// timelineStyle folds a run of tool calls into one row, or lists reads
-	// and file changes on rows of their own.
+	// timelineStyle folds a run of tool calls into one row, or lists reads and file changes on rows of their own.
 	timelineStyle string
 	// permissionAnswer answers requests without a window, as tests do.
 	permissionAnswer func(permission.Request) permission.Decision
-	// questionAnswer answers the question tool without a window, as tests
-	// do.
+	// questionAnswer answers the question tool without a window, as tests do.
 	questionAnswer func([]tool.QuestionPrompt) ([][]string, error)
 	text           locales.Messages
 	lister         modelLister
 	// modelTimer refreshes the providers' model lists periodically.
 	modelTimer *time.Timer
-	// catalog holds the catalog's reasoning metadata, and catalogTimer
-	// refreshes it. catalogETag, catalogDigest and catalogUpdatedAt decide
-	// whether a fetched body is new.
+	// catalog holds the catalog's reasoning metadata, and catalogTimer refreshes it. catalogETag, catalogDigest and catalogUpdatedAt decide whether a fetched body is new.
 	catalog          *provider.Catalog
 	catalogETag      string
 	catalogDigest    string
@@ -84,13 +70,11 @@ type App struct {
 	settingsErr      string
 	closed           bool
 
-	// view is what only the frames keep: scroll positions, markdown state
-	// and the dialogs' fields.
+	// view is what only the frames keep: scroll positions, markdown state and the dialogs' fields.
 	view viewState
 }
 
-// New starts with one empty conversation, in the source language until Load
-// follows the system's.
+// New starts with one empty conversation, in the source language until Load follows the system's.
 func New() *App {
 	a := &App{
 		view:          newViewState(),
@@ -106,8 +90,7 @@ func New() *App {
 	return a
 }
 
-// Load reads the providers, the conversations and the API keys. Call it
-// before the window shows; errors wait in the settings dialog.
+// Load reads the providers, the conversations and the API keys. Call it before the window shows; errors wait in the settings dialog.
 func (a *App) Load() {
 	a.useLanguage(mygo.App.Locale())
 	dir, err := mygo.App.Path(mygo.PathUserData)
@@ -201,15 +184,13 @@ func (a *App) Close() {
 	}
 }
 
-// useLanguage shows the interface in tag, source for empty, and marks the
-// preference the language dialog shows.
+// useLanguage shows the interface in tag, source for empty, and marks the preference the language dialog shows.
 func (a *App) useLanguage(tag string) {
 	a.text = locales.In(tag)
 	a.view.language = preferredLanguage(tag)
 }
 
-// setLanguage shows the interface in tag and remembers it for the next
-// launches.
+// setLanguage shows the interface in tag and remembers it for the next launches.
 func (a *App) setLanguage(tag string) {
 	a.useLanguage(tag)
 	if a.Win != nil {
@@ -217,8 +198,7 @@ func (a *App) setLanguage(tag string) {
 	}
 }
 
-// preferredLanguage is the language of the two the app ships that tag
-// reads best.
+// preferredLanguage is the language of the two the app ships that tag reads best.
 func preferredLanguage(tag string) string {
 	if strings.HasPrefix(tag, "zh") || tag == "" {
 		return "zh-Hans"
@@ -226,8 +206,7 @@ func preferredLanguage(tag string) string {
 	return "en"
 }
 
-// modelRef is the model that answers conv: its own choice, the model the
-// user chose last, or the first model the configured providers offer.
+// modelRef is the model that answers conv: its own choice, the model the user chose last, or the first model the configured providers offer.
 func (a *App) modelRef(conv *agent.Conversation) provider.Ref {
 	if conv != nil && conv.ModelProvider != "" && conv.ModelID != "" {
 		return provider.Ref{Provider: conv.ModelProvider, Model: conv.ModelID}
@@ -238,8 +217,7 @@ func (a *App) modelRef(conv *agent.Conversation) provider.Ref {
 	return a.firstModelRef()
 }
 
-// modelFor returns what answers conv's next message, or nil when no model is
-// configured.
+// modelFor returns what answers conv's next message, or nil when no model is configured.
 func (a *App) modelFor(conv *agent.Conversation) agent.Model {
 	ref := a.modelRef(conv)
 	if ref.Provider == "" || ref.Model == "" {
@@ -262,8 +240,7 @@ func (a *App) hasModel(conv *agent.Conversation) bool {
 	return a.modelFor(conv) != nil
 }
 
-// modelLimits returns the context window and output limit of conv's model,
-// or zeros when its provider does not list them.
+// modelLimits returns the context window and output limit of conv's model, or zeros when its provider does not list them.
 func (a *App) modelLimits(conv *agent.Conversation) (contextWindow, maxOutput int) {
 	ref := a.modelRef(conv)
 	cfg, ok := a.providerByID(ref.Provider)
@@ -340,9 +317,7 @@ func (a *App) modelError(err error) string {
 	}
 }
 
-// postFor returns how a conversation's replies reach the view. Nothing
-// reaches a closed app, so a reply that lands after the window went away
-// cannot touch the state.
+// postFor returns how a conversation's replies reach the view. Nothing reaches a closed app, so a reply that lands after the window went away cannot touch the state.
 func (a *App) postFor(conv *agent.Conversation) func(func()) {
 	update := a.post()
 	if update == nil {
@@ -358,8 +333,7 @@ func (a *App) postFor(conv *agent.Conversation) func(func()) {
 	}
 }
 
-// post returns how a reply reaches the view: through the window when there
-// is one, and at once in tests.
+// post returns how a reply reaches the view: through the window when there is one, and at once in tests.
 func (a *App) post() func(func()) {
 	if a.Win == nil {
 		return nil

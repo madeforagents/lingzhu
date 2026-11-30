@@ -62,6 +62,7 @@
 - 测试与风格：
   - 视图用 `ui.NewTester`。
   - 提交前运行：`gofmt`、`go test ./...`、`go vet ./...`、`go tool mygo vet .`。
-  - 注释英文。
+  - 注释英文，每条最多一行；函数内部不写注释，必要说明放进函数上方的单行文档注释。
+  - 生成文件（如 `internal/locales/catalog_gen.go`）保留生成器格式，不手改。
   - 界面文案走 `internal/locales`。
   - 优先标准库，不引入 WebView/前端链。

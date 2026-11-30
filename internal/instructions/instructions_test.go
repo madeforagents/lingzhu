@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// Instructions come from the global file and from every project directory
-// between the workspace and the root, nearest first.
+// Instructions come from the global file and from every project directory between the workspace and the root, nearest first.
 func TestDiscoverScope(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {

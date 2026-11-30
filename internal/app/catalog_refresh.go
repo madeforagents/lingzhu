@@ -10,8 +10,7 @@ import (
 	"lingzhu/internal/store"
 )
 
-// catalogRefreshInterval is how often the app checks the catalog, as OpenCode
-// refreshes its catalog.
+// catalogRefreshInterval is how often the app checks the catalog, as OpenCode refreshes its catalog.
 const catalogRefreshInterval = 5 * time.Minute
 
 // catalogRequestTimeout matches OpenCode's catalog request timeout.
@@ -25,8 +24,7 @@ func fetchCatalog(ctx context.Context, url, etag string) ([]byte, string, bool, 
 	return provider.FetchCatalogBody(ctx, nil, url, etag)
 }
 
-// catalogUpdate is a fetched catalog ready to apply on the UI thread. A nil
-// catalog means the body did not change, so only the cache metadata moves.
+// catalogUpdate is a fetched catalog ready to apply on the UI thread. A nil catalog means the body did not change, so only the cache metadata moves.
 type catalogUpdate struct {
 	catalog   *provider.Catalog
 	etag      string
@@ -34,10 +32,7 @@ type catalogUpdate struct {
 	updatedAt time.Time
 }
 
-// StartCatalogRefresh checks the catalog and keeps checking it while the app
-// runs. Load has already put the cached catalog or bundled snapshot in place,
-// so the first frame can use it; the background check follows OpenCode's
-// five-minute cadence.
+// StartCatalogRefresh loads the cached catalog and keeps checking it every five minutes, as OpenCode does.
 func (a *App) StartCatalogRefresh() {
 	a.stopCatalogRefresh()
 	a.loadCatalog()
@@ -45,9 +40,7 @@ func (a *App) StartCatalogRefresh() {
 	a.scheduleCatalogRefresh()
 }
 
-// loadCatalog puts the cached catalog in place, or the bundled snapshot when
-// there is no usable cache. The snapshot is only a boot-time floor; without a
-// cache timestamp the live check still runs.
+// loadCatalog puts the cached catalog in place, or the bundled snapshot when there is no usable cache. The snapshot is only a boot-time floor; without a cache timestamp the live check still runs.
 func (a *App) loadCatalog() {
 	if a.catalog != nil {
 		return
@@ -57,8 +50,7 @@ func (a *App) loadCatalog() {
 	}
 }
 
-// loadCatalogCache puts the last good catalog in place. A corrupt body is
-// dropped, as OpenCode drops one. It reports whether a cache was used.
+// loadCatalogCache puts the last good catalog in place. A corrupt body is dropped, as OpenCode drops one. It reports whether a cache was used.
 func (a *App) loadCatalogCache() bool {
 	if a.store == nil {
 		return false
@@ -112,15 +104,12 @@ func (a *App) stopCatalogRefresh() {
 	}
 }
 
-// RefreshCatalog checks the catalog in the background, keeping the last good
-// catalog when the request fails or returns no change.
+// RefreshCatalog checks the catalog in the background, keeping the last good catalog when the request fails or returns no change.
 func (a *App) RefreshCatalog() {
 	a.refreshCatalog(false)
 }
 
-// refreshCatalog skips a check made within the refresh interval, sends the
-// stored ETag, and drops the body when it is unchanged. force bypasses both
-// the interval and the ETag, as OpenCode's refresh(true) does.
+// refreshCatalog skips recent checks, sends the stored ETag, and drops an unchanged body; force bypasses both.
 func (a *App) refreshCatalog(force bool) {
 	if a.closed {
 		return
@@ -172,8 +161,7 @@ func (a *App) refreshCatalog(force bool) {
 	}()
 }
 
-// prepareCatalog parses and caches a fetched body in the background. It
-// writes only the small metadata row when the body is unchanged.
+// prepareCatalog caches a fetched body; a failed body write keeps the old ETag so the next check retries.
 func (a *App) prepareCatalog(body []byte, etag string, notModified bool, storedETag, storedDigest string) (catalogUpdate, bool) {
 	now := time.Now()
 	if notModified {
@@ -199,9 +187,6 @@ func (a *App) prepareCatalog(body []byte, etag string, notModified bool, storedE
 		return catalogUpdate{}, false
 	}
 	if a.store != nil {
-		// Best effort, as OpenCode's cache writes are. If the body write
-		// fails, keep the old ETag and digest so the next check retries and
-		// the metadata never claims a body that was not stored.
 		err := a.store.SaveCatalogCache(store.CatalogCache{
 			UpdatedAt: now.UnixMilli(),
 			Digest:    digest,
@@ -228,8 +213,7 @@ func (a *App) saveCatalogMeta(updatedAt time.Time, digest, etag string) {
 	})
 }
 
-// applyCatalogUpdate moves the fetched metadata and body into the app on the
-// UI thread.
+// applyCatalogUpdate moves the fetched metadata and body into the app on the UI thread.
 func (a *App) applyCatalogUpdate(update catalogUpdate) {
 	a.catalogETag = update.etag
 	a.catalogDigest = update.digest
@@ -239,16 +223,13 @@ func (a *App) applyCatalogUpdate(update catalogUpdate) {
 	}
 }
 
-// catalogBodyDigest hashes a catalog body so an unchanged body can skip
-// parsing and invalidation.
+// catalogBodyDigest hashes a catalog body so an unchanged body can skip parsing and invalidation.
 func catalogBodyDigest(body []byte) string {
 	sum := sha256.Sum256(body)
 	return hex.EncodeToString(sum[:])
 }
 
-// applyCatalog keeps the catalog the composer reads levels from.
-// It is a runtime overlay: the providers' own model lists stay as fetched
-// and always win over the catalog.
+// applyCatalog keeps the catalog the composer reads levels from. It is a runtime overlay: the providers' own model lists stay as fetched and always win over the catalog.
 func (a *App) applyCatalog(catalog *provider.Catalog) {
 	if catalog != nil {
 		a.catalog = catalog

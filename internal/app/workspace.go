@@ -15,8 +15,7 @@ import (
 // maxRecentWorkspaces is how many picked folders the workspace menu keeps.
 const maxRecentWorkspaces = 8
 
-// initDefaultWorkspace makes the default folder and points conversations
-// that never chose one at the folder they used last, or at it.
+// initDefaultWorkspace makes the default folder and points conversations that never chose one at the folder they used last, or at it.
 func (a *App) initDefaultWorkspace() {
 	docs, err := mygo.App.Path(mygo.PathDocuments)
 	if err != nil || docs == "" {
@@ -33,8 +32,7 @@ func (a *App) initDefaultWorkspace() {
 	a.seedRecentWorkspaces()
 }
 
-// setDefaultWorkspace remembers dir as the default workspace and fills the
-// conversations that have none.
+// setDefaultWorkspace remembers dir as the default workspace and fills the conversations that have none.
 func (a *App) setDefaultWorkspace(dir string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		a.chatErr = a.text.ErrWorkspace() + err.Error()
@@ -66,8 +64,7 @@ func (a *App) loadRecentWorkspaces() {
 	a.recentWorkspaces = paths
 }
 
-// seedRecentWorkspaces adds the folders the open conversations use to the
-// ones saved, so the menu lists them before a choice is saved again.
+// seedRecentWorkspaces adds the folders the open conversations use to the ones saved, so the menu lists them before a choice is saved again.
 func (a *App) seedRecentWorkspaces() {
 	recent := append([]string(nil), a.recentWorkspaces...)
 	seen := map[string]bool{}
@@ -92,8 +89,7 @@ func (a *App) seedRecentWorkspaces() {
 	a.recentWorkspaces = recent
 }
 
-// rememberWorkspace puts path first in the folders the workspace menu
-// lists, saving it for the next launches.
+// rememberWorkspace puts path first in the folders the workspace menu lists, saving it for the next launches.
 func (a *App) rememberWorkspace(path string) {
 	path = filepath.Clean(path)
 	if path == "" || path == "." {
@@ -148,8 +144,7 @@ func samePath(a, b string) bool {
 	return pathKey(a) == pathKey(b)
 }
 
-// pathKey is a path that compares equal to the same folder's other spellings
-// on this system.
+// pathKey is a path that compares equal to the same folder's other spellings on this system.
 func pathKey(path string) string {
 	path = filepath.Clean(path)
 	if runtime.GOOS == "windows" {

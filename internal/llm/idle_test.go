@@ -13,8 +13,7 @@ import (
 	"lingzhu/internal/provider"
 )
 
-// A stream that goes silent is ended by the idle timeout, with an error the
-// interface can say, rather than waiting for the user to stop it.
+// A stream that goes silent is ended by the idle timeout, with an error the interface can say, rather than waiting for the user to stop it.
 func TestStreamIdleTimeout(t *testing.T) {
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

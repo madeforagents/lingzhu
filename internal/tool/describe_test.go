@@ -2,8 +2,7 @@ package tool
 
 import "testing"
 
-// Every tool the app ships reads as the kind of work it does, and names the
-// input a row shows.
+// Every tool the app ships reads as the kind of work it does, and names the input a row shows.
 func TestDescribe(t *testing.T) {
 	cases := []struct {
 		name  string

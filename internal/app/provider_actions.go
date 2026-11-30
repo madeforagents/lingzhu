@@ -81,8 +81,7 @@ func (a *App) beginAddProvider() {
 	a.settingsErr = ""
 }
 
-// saveProvider validates and stores the current form, reporting whether it
-// was saved.
+// saveProvider validates and stores the current form, reporting whether it was saved.
 func (a *App) saveProvider() bool {
 	form := &a.view.form
 	name := strings.TrimSpace(form.name)
@@ -277,8 +276,7 @@ func (a *App) deleteCustomProvider() {
 	a.settingsErr = ""
 }
 
-// setModelDisabled stores whether a provider's model appears in the model
-// pickers.
+// setModelDisabled stores whether a provider's model appears in the model pickers.
 func (a *App) setModelDisabled(id string, disabled bool) {
 	cfg, ok := a.providerByID(a.view.form.id)
 	if !ok {

@@ -10,8 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Reading older messages offers a way back to the newest one, and taking it
-// scrolls there.
+// Reading older messages offers a way back to the newest one, and taking it scrolls there.
 func TestJumpToLatest(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -33,7 +32,6 @@ func TestJumpToLatest(t *testing.T) {
 		t.Fatalf("the offer shows while the newest message is in view: %q", tt.Texts())
 	}
 
-	// Scroll away from the end, as reading older messages does.
 	list := a.view.listFor(conv.ID)
 	list.ScrollTo(0, ui.Start)
 	tt.Frame()
@@ -53,8 +51,7 @@ func TestJumpToLatest(t *testing.T) {
 	}
 }
 
-// The offer floats over the list, so showing it does not resize the list and
-// shift what the user is reading.
+// The offer floats over the list, so showing it does not resize the list and shift what the user is reading.
 func TestJumpToLatestFloats(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -102,8 +99,7 @@ func listArea(tt *ui.Tester) (ui.Rect, bool) {
 	return ui.Rect{}, false
 }
 
-// The offer measures the last row's box: a nudge stays hidden, a screen away
-// shows.
+// The offer measures the last row's box: a nudge stays hidden, a screen away shows.
 func TestChatScrollDistance(t *testing.T) {
 	scroll := chatScroll{
 		viewport:     ui.Rect{X: 240, Y: 88, W: 760, H: 505},
@@ -118,14 +114,12 @@ func TestChatScrollDistance(t *testing.T) {
 	if !scroll.farFromEnd(7, 30, &ui.ListState{}) {
 		t.Error("more than the list's height below the end is not far")
 	}
-	// Another conversation's measurements do not count.
 	if scroll.farFromEnd(8, 30, &ui.ListState{}) {
 		t.Error("another conversation's measurements count")
 	}
 }
 
-// The threshold keeps a margin on the side the offer is on, so the last
-// pixels of a scroll cannot flicker it.
+// The threshold keeps a margin on the side the offer is on, so the last pixels of a scroll cannot flicker it.
 func TestChatScrollHysteresis(t *testing.T) {
 	hidden := chatScroll{viewport: ui.Rect{H: 505}}
 	if hidden.beyond(520) {
@@ -143,9 +137,7 @@ func TestChatScrollHysteresis(t *testing.T) {
 	}
 }
 
-// An offer shown while the list could measure the end stays until it can do
-// so again, even after the last row leaves the built rows. One shown by the
-// row count hides by it again.
+// An offer shown while the list could measure the end stays until it can do so again, even after the last row leaves the built rows. One shown by the row count hides by it again.
 func TestChatScrollKeepsMeasuredOffer(t *testing.T) {
 	scroll := chatScroll{
 		viewport:     ui.Rect{Y: 88, H: 505},
@@ -162,8 +154,7 @@ func TestChatScrollKeepsMeasuredOffer(t *testing.T) {
 	}
 }
 
-// The offer waits until the reader is more than a screen from the end, as
-// opencode's timeline does, so a nudge does not crowd the list.
+// The offer waits until the reader is more than a screen from the end, as opencode's timeline does, so a nudge does not crowd the list.
 func TestJumpToLatestNeedsDistance(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -181,21 +172,18 @@ func TestJumpToLatestNeedsDistance(t *testing.T) {
 		t.Fatalf("the offer shows at the end: %q", tt.Texts())
 	}
 
-	// A nudge away from the end is not far enough.
 	tt.Scroll(500, 300, 0, -200)
 	tt.Frame()
 	if tt.HasText(a.text.JumpToLatest()) {
 		t.Fatalf("the offer shows 200 DIPs from the end: %q", tt.Texts())
 	}
 
-	// More than a screen away, it shows.
 	tt.Scroll(500, 300, 0, -400)
 	tt.Frame()
 	if !tt.HasText(a.text.JumpToLatest()) {
 		t.Fatalf("no offer 600 DIPs from the end: %q", tt.Texts())
 	}
 
-	// Back within a screen, it hides again.
 	tt.Scroll(500, 300, 0, 200)
 	tt.Frame()
 	if tt.HasText(a.text.JumpToLatest()) {
@@ -203,9 +191,7 @@ func TestJumpToLatestNeedsDistance(t *testing.T) {
 	}
 }
 
-// scrollAwayAndBack scrolls up and back down in steps, and checks the offer
-// shows once on the way up and hides once on the way back, without blinking
-// as rows enter or leave the range the list builds.
+// scrollAwayAndBack checks the offer shows once on the way up and hides once on the way back.
 func scrollAwayAndBack(t *testing.T, a *App, tt *ui.Tester, steps int) {
 	t.Helper()
 	shown := false
@@ -237,8 +223,7 @@ func scrollAwayAndBack(t *testing.T, a *App, tt *ui.Tester, steps int) {
 	}
 }
 
-// A steady scroll shows the offer once, without blinking as rows enter or
-// leave the range the list builds, and hides it once on the way back.
+// A steady scroll shows the offer once, without blinking as rows enter or leave the range the list builds, and hides it once on the way back.
 func TestJumpToLatestStaysOnWhileScrolling(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -255,8 +240,7 @@ func TestJumpToLatestStaysOnWhileScrolling(t *testing.T) {
 	scrollAwayAndBack(t, a, tt, 60)
 }
 
-// Rows of different heights must not flicker the offer either: the screen's
-// row count comes from the end, not from the rows in view as they change.
+// Rows of different heights must not flicker the offer either: the screen's row count comes from the end, not from the rows in view as they change.
 func TestJumpToLatestMixedHeights(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -273,9 +257,7 @@ func TestJumpToLatestMixedHeights(t *testing.T) {
 	scrollAwayAndBack(t, a, tt, 80)
 }
 
-// A long reply that was measured while the list built it keeps the offer
-// when it leaves the built range: the end cannot be measured there, and the
-// offer must not blink out and back.
+// A long reply that was measured while the list built it keeps the offer when it leaves the built range: the end cannot be measured there, and the offer must not blink out and back.
 func TestJumpToLatestLongReply(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -297,9 +279,7 @@ func TestJumpToLatestLongReply(t *testing.T) {
 	scrollAwayAndBack(t, a, tt, 80)
 }
 
-// While the view follows a growing reply it pins the end at once, as
-// opencode's timeline does, rather than trailing the streamed text with a
-// spring that keeps moving it.
+// While the view follows a growing reply it pins the end at once, as opencode's timeline does, rather than trailing the streamed text with a spring that keeps moving it.
 func TestFollowPinsTheEnd(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -311,7 +291,6 @@ func TestFollowPinsTheEnd(t *testing.T) {
 			Done: true,
 		})
 	}
-	// A notice shows plain text, so the test measures the row it grows.
 	conv.Messages = append(conv.Messages, &agent.Message{
 		ID:   40,
 		Role: agent.RoleNotice,

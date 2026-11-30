@@ -77,8 +77,7 @@ func (m *Message) toolOutput(callID string) string {
 	return "Tool returned no output"
 }
 
-// ToolCallsFromParts restores the calls an assistant message made from its
-// persisted tool parts.
+// ToolCallsFromParts restores the calls an assistant message made from its persisted tool parts.
 func ToolCallsFromParts(parts []Part) []ToolCall {
 	var calls []ToolCall
 	for _, part := range parts {
@@ -94,9 +93,7 @@ func ToolCallsFromParts(parts []Part) []ToolCall {
 	return calls
 }
 
-// SyncParts makes Text and ToolCalls agree with Parts, which is the one
-// record of what a message holds. A message that only has text gets a text
-// part.
+// SyncParts makes Text and ToolCalls agree with Parts, which is the one record of what a message holds. A message that only has text gets a text part.
 func (m *Message) SyncParts() {
 	if len(m.Parts) == 0 {
 		if m.Text != "" {
@@ -115,9 +112,7 @@ func (m *Message) SyncParts() {
 	m.ToolCalls = ToolCallsFromParts(m.Parts)
 }
 
-// Normalize makes a loaded conversation whole: a reply that was streaming
-// when the app quit comes back finished, and one that never got anything
-// goes.
+// Normalize makes a loaded conversation whole: a reply that was streaming when the app quit comes back finished, and one that never got anything goes.
 func (conv *Conversation) Normalize() {
 	conv.Compacting = false
 	conv.running = false

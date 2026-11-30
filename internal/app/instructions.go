@@ -10,8 +10,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// preloadInstructions reads the saved conversations' instructions at
-// startup, then starts their watches once the app can take them.
+// preloadInstructions reads the saved conversations' instructions at startup, then starts their watches once the app can take them.
 func (a *App) preloadInstructions() {
 	cache := a.instr
 	if cache == nil {
@@ -36,9 +35,7 @@ func (a *App) preloadInstructions() {
 	})
 }
 
-// instructionSnapshot returns the cached instructions for a conversation's
-// workspace. The model loop calls it before every step; only a watch event
-// makes the cache read the files again.
+// instructionSnapshot returns the cached instructions for a conversation's workspace. The model loop calls it before every step; only a watch event makes the cache read the files again.
 func (a *App) instructionSnapshot(conv *agent.Conversation) agent.InstructionSnapshot {
 	if a.instr == nil {
 		return agent.InstructionSnapshot{}
@@ -50,8 +47,7 @@ func (a *App) instructionSnapshot(conv *agent.Conversation) agent.InstructionSna
 	}
 }
 
-// instructionNotice names the instruction files that changed, relative to
-// the workspace where possible.
+// instructionNotice names the instruction files that changed, relative to the workspace where possible.
 func (a *App) instructionNotice(workspace string, change agent.InstructionChange) string {
 	paths := make([]string, 0, len(change.Added)+len(change.Changed)+len(change.Removed))
 	paths = append(paths, change.Added...)

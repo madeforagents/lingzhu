@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// Conversations without a workspace use the default folder, and new chats
-// keep it.
+// Conversations without a workspace use the default folder, and new chats keep it.
 func TestDefaultWorkspace(t *testing.T) {
 	a := New()
 	dir := filepath.Join(t.TempDir(), a.text.DefaultWorkspaceName())

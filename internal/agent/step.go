@@ -20,8 +20,7 @@ const (
 	StepCanceled = "canceled"
 )
 
-// Step is one model call: what asked, what the service reported, and how long
-// it took. Times are Unix milliseconds.
+// Step is one model call: what asked, what the service reported, and how long it took. Times are Unix milliseconds.
 type Step struct {
 	ID              string
 	MessageID       uint64

@@ -9,13 +9,10 @@ import (
 	"lingzhu/internal/agent"
 )
 
-// progressInterval is how often a running tool reports what it has produced,
-// so the view can show it before the tool ends.
+// progressInterval is how often a running tool reports what it has produced, so the view can show it before the tool ends.
 const progressInterval = 100 * time.Millisecond
 
-// progressThrottle reports a running tool's output at most once an interval.
-// The first report goes at once, so a call shows what it has as soon as it
-// has some. It is safe for a command's stdout and stderr at once.
+// progressThrottle reports a running tool's output at most once an interval, the first at once.
 type progressThrottle struct {
 	ctx   context.Context
 	every time.Duration
@@ -27,9 +24,7 @@ func newProgressThrottle(ctx context.Context) *progressThrottle {
 	return &progressThrottle{ctx: ctx, every: progressInterval}
 }
 
-// report sends what build returns, when a report is due. build runs under the
-// lock and only when due, so a tool that has produced nothing new costs
-// nothing, and concurrent writers report their output in order.
+// report sends what build returns when due, under the lock, so writers report in order.
 func (p *progressThrottle) report(build func() string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -41,8 +36,7 @@ func (p *progressThrottle) report(build func() string) {
 	agent.ReportToolProgress(p.ctx, agent.ToolProgress{Output: build()})
 }
 
-// reportDiff publishes a change as the tool applies it, so the view can show
-// the diff while the file is written rather than only once the call settles.
+// reportDiff publishes a change as the tool applies it, so the view can show the diff while the file is written rather than only once the call settles.
 func reportDiff(ctx context.Context, diff string) {
 	if diff == "" {
 		return

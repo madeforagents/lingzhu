@@ -8,8 +8,7 @@ import (
 	"time"
 )
 
-// Conversation is one chat: its title, its draft, its messages, the model
-// that answers it, and when it last changed.
+// Conversation is one chat: its title, its draft, its messages, the model that answers it, and when it last changed.
 type Conversation struct {
 	ID        uint64
 	Title     string
@@ -17,40 +16,31 @@ type Conversation struct {
 	Messages  []*Message
 	UpdatedAt time.Time
 
-	// ModelProvider and ModelID choose this conversation's model. Empty
-	// means it uses the first configured model.
+	// ModelProvider and ModelID choose this conversation's model. Empty means it uses the first configured model.
 	ModelProvider string
 	ModelID       string
-	// ReasoningEffort is the level the conversation's model accepts, as
-	// the model names it. Empty keeps the model's default.
+	// ReasoningEffort is the level the conversation's model accepts, as the model names it. Empty keeps the model's default.
 	ReasoningEffort string
 
-	// SessionID identifies the conversation to providers that route or
-	// cache by session, such as OpenCode Go.
+	// SessionID identifies the conversation to providers that route or cache by session, such as OpenCode Go.
 	SessionID string
 
 	// Workspace is the folder the agent works in. Empty means no tools.
 	Workspace string
 
-	// Closed hides a saved conversation from the sidebar while keeping its
-	// history in the database.
+	// Closed hides a saved conversation from the sidebar while keeping its history in the database.
 	Closed bool
 
-	// Temporary is a draft conversation: its text and settings are kept
-	// between launches, but it becomes a saved session with its first
-	// message.
+	// Temporary is a draft conversation: its text and settings are kept between launches, but it becomes a saved session with its first message.
 	Temporary bool
 
-	// Queued holds prompts typed while a reply streamed, sent in order once
-	// it ends.
+	// Queued holds prompts typed while a reply streamed, sent in order once it ends.
 	Queued []string
 
-	// Summary compacts the messages up to SummaryCutoff, which stays in the
-	// history so long conversations do not exceed the model's window.
+	// Summary compacts the messages up to SummaryCutoff, which stays in the history so long conversations do not exceed the model's window.
 	Summary       string
 	SummaryCutoff uint64
-	// InstructionDigests is the digest of each instruction file the
-	// conversation last ran under, so a change can be named once.
+	// InstructionDigests is the digest of each instruction file the conversation last ran under, so a change can be named once.
 	InstructionDigests map[string]string
 	// Compacting reports that the old history is being summarized.
 	Compacting bool
@@ -81,14 +71,12 @@ func (conv *Conversation) Streaming() bool {
 	return n > 0 && conv.Messages[n-1].Role == RoleAssistant && !conv.Messages[n-1].Done
 }
 
-// Busy reports whether the conversation is running a reply, streaming or
-// compacting its history, so it takes no new prompt yet.
+// Busy reports whether the conversation is running a reply, streaming or compacting its history, so it takes no new prompt yet.
 func (conv *Conversation) Busy() bool {
 	return conv.running || conv.Streaming() || conv.Compacting
 }
 
-// Send appends text as the user's message and streams the reply from the
-// model. It reports whether it sent anything; without a model it refuses.
+// Send appends text as the user's message and streams the reply from the model. It reports whether it sent anything; without a model it refuses.
 func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	text = strings.TrimSpace(text)
 	if text == "" || conv.Busy() || opts.Model == nil {
@@ -133,9 +121,7 @@ func (conv *Conversation) Stop() {
 	conv.Compacting = false
 }
 
-// history copies the messages to send: what a model reads, without what it
-// is about to write. Tool results follow the assistant message that asked
-// for them.
+// history copies the messages to send: what a model reads, without what it is about to write. Tool results follow the assistant message that asked for them.
 func (conv *Conversation) history(prompt string) []Message {
 	out := make([]Message, 0, len(conv.Messages)+4)
 	system := prompt
@@ -152,7 +138,6 @@ func (conv *Conversation) history(prompt string) []Message {
 		if m.Role == RoleAssistant && !m.Done {
 			continue
 		}
-		// Parts are the record of a message; Text and ToolCalls follow them.
 		copied := *m
 		copied.SyncParts()
 		if copied.Role == RoleNotice {

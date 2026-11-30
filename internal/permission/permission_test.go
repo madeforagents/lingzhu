@@ -2,8 +2,7 @@ package permission
 
 import "testing"
 
-// Everything is allowed by default except writing outside the workspace,
-// as opencode allows every action and only external access is configurable.
+// Everything is allowed by default except writing outside the workspace, as opencode allows every action and only external access is configurable.
 func TestDefaults(t *testing.T) {
 	tests := []struct {
 		action, resource string
@@ -47,8 +46,6 @@ func TestWildcards(t *testing.T) {
 	if !match("*.md", "docs/readme.md") || match("*.go", "main.ts") {
 		t.Error("wildcard match is wrong")
 	}
-	// A rule's star matches a value that starts with one, as a glob
-	// pattern does.
 	if !match("*", "**/*.go") {
 		t.Error("star did not match a value starting with a star")
 	}

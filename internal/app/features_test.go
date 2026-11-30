@@ -27,8 +27,7 @@ func TestFirstMessageStartsAtTop(t *testing.T) {
 	}
 }
 
-// A prompt typed while a reply streams waits, then sends when the reply
-// ends.
+// A prompt typed while a reply streams waits, then sends when the reply ends.
 func TestQueueWhileBusyThenDrains(t *testing.T) {
 	a := newTestApp(t)
 	conv := a.current()
@@ -85,8 +84,7 @@ func TestQueuePausesOnStop(t *testing.T) {
 	}
 }
 
-// "Send now" stops the current reply and sends the chosen queued prompt
-// before the rest.
+// "Send now" stops the current reply and sends the chosen queued prompt before the rest.
 func TestSteerQueued(t *testing.T) {
 	a := newTestApp(t)
 	conv := a.current()
@@ -178,8 +176,7 @@ func TestFocusWithoutWindow(t *testing.T) {
 	a.Focus()
 }
 
-// The queue is saved with the conversation and waits for the user after a
-// restart.
+// The queue is saved with the conversation and waits for the user after a restart.
 func TestQueueRestoresPaused(t *testing.T) {
 	a := New()
 	a.dataDir = t.TempDir()

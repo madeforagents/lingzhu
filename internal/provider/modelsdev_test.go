@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// The catalog reads both the v1 reasoning_options shape and the v2
-// capabilities.reasoning shape, keeping only models with a level to choose.
+// The catalog reads both the v1 reasoning_options shape and the v2 capabilities.reasoning shape, keeping only models with a level to choose.
 func TestParseCatalog(t *testing.T) {
 	catalog, err := ParseCatalog([]byte(`{
 		"opencode-go":{"id":"opencode-go","models":{
@@ -55,8 +54,7 @@ func TestParseCatalog(t *testing.T) {
 	}
 }
 
-// A model ID shared by providers with different levels is ambiguous, so the
-// catalog does not guess.
+// A model ID shared by providers with different levels is ambiguous, so the catalog does not guess.
 func TestCatalogLookupSharedModel(t *testing.T) {
 	catalog, err := ParseCatalog([]byte(`{
 		"a":{"models":{"m":{"reasoning":true,"reasoning_options":[{"type":"effort","values":["low"]}]}}},
@@ -81,8 +79,7 @@ func TestBundledCatalog(t *testing.T) {
 	}
 }
 
-// A fetch returns the raw body for the cache, and an unchanged catalog is a
-// 304 with no body.
+// A fetch returns the raw body for the cache, and an unchanged catalog is a 304 with no body.
 func TestFetchCatalogBody(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("If-None-Match") == `"v1"` {

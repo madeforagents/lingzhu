@@ -63,8 +63,7 @@ func (a *App) firstOpenID() string {
 	return ""
 }
 
-// saveChats writes the conversations now, drafts included, and remembers a
-// failure for the sidebar.
+// saveChats writes the conversations now, drafts included, and remembers a failure for the sidebar.
 func (a *App) saveChats() {
 	if a.dataDir == "" {
 		return
@@ -85,8 +84,7 @@ func (a *App) saveChats() {
 	a.chatErr = ""
 }
 
-// saveMessage writes one streaming stage of a message on the UI thread, so a
-// reply that crashes keeps every part that reached a boundary.
+// saveMessage writes one streaming stage of a message on the UI thread, so a reply that crashes keeps every part that reached a boundary.
 func (a *App) saveMessage(convID uint64, position int, message *agent.Message) {
 	if a.dataDir == "" {
 		return
@@ -105,8 +103,7 @@ func (a *App) saveMessage(convID uint64, position int, message *agent.Message) {
 	})
 }
 
-// saveStep writes one model call on the UI thread, so compaction and chat
-// calls are recorded even when they produce no assistant message.
+// saveStep writes one model call on the UI thread, so compaction and chat calls are recorded even when they produce no assistant message.
 func (a *App) saveStep(convID uint64, step *agent.Step) {
 	if a.dataDir == "" {
 		return
@@ -125,8 +122,7 @@ func (a *App) saveStep(convID uint64, step *agent.Step) {
 	})
 }
 
-// newChat adds a temporary conversation and shows it. It becomes a saved
-// conversation when its first message is sent.
+// newChat adds a temporary conversation and shows it. It becomes a saved conversation when its first message is sent.
 func (a *App) newChat() *agent.Conversation {
 	a.nextID++
 	conv := agent.NewConversation(a.nextID)
@@ -151,8 +147,7 @@ func (a *App) newChat() *agent.Conversation {
 	return conv
 }
 
-// selectChat shows conv and remembers it. Opening a closed conversation
-// from search brings it back to the sidebar.
+// selectChat shows conv and remembers it. Opening a closed conversation from search brings it back to the sidebar.
 func (a *App) selectChat(conv *agent.Conversation) {
 	a.selected = strconv.FormatUint(conv.ID, 10)
 	if conv.Closed {
@@ -161,8 +156,7 @@ func (a *App) selectChat(conv *agent.Conversation) {
 	a.saveChats()
 }
 
-// saveSelected remembers the conversation the sidebar chose, so the next
-// launch opens it: a draft included.
+// saveSelected remembers the conversation the sidebar chose, so the next launch opens it: a draft included.
 func (a *App) saveSelected() {
 	if a.dataDir == "" {
 		return
@@ -180,9 +174,7 @@ func (a *App) saveSelected() {
 	}
 }
 
-// saveDraftText keeps the text typed in a conversation for the next launch,
-// as opencode keeps a prompt it has not sent. Typing pauses before the
-// write, so a fast typist writes the database once instead of on every key.
+// saveDraftText saves a conversation's composer text after typing pauses, so a fast typist writes once.
 func (a *App) saveDraftText(conv *agent.Conversation) {
 	if a.dataDir == "" {
 		return
@@ -205,8 +197,7 @@ func (a *App) saveDraftText(conv *agent.Conversation) {
 	})
 }
 
-// dropDraftSave forgets a draft waiting to be written, as closing its
-// conversation does.
+// dropDraftSave forgets a draft waiting to be written, as closing its conversation does.
 func (a *App) dropDraftSave(id uint64) {
 	if pending := a.view.draftSaves[id]; pending != nil {
 		pending.generation++
@@ -214,8 +205,7 @@ func (a *App) dropDraftSave(id uint64) {
 	}
 }
 
-// flushDrafts writes every draft still waiting to be written, as closing the
-// window does before the database goes.
+// flushDrafts writes every draft still waiting to be written, as closing the window does before the database goes.
 func (a *App) flushDrafts() {
 	for id, pending := range a.view.draftSaves {
 		pending.generation++
@@ -244,9 +234,7 @@ func (a *App) writeDraft(conv *agent.Conversation) {
 	}
 }
 
-// closeChat hides a conversation. Saved conversations keep their history in
-// the database and can be found and reopened through search; temporary ones
-// are dropped from memory.
+// closeChat hides a conversation. Saved conversations keep their history in the database and can be found and reopened through search; temporary ones are dropped from memory.
 func (a *App) closeChat(id uint64) {
 	idx := -1
 	for i, conv := range a.chats {
@@ -290,8 +278,7 @@ func (a *App) closeChat(id uint64) {
 	a.saveChats()
 }
 
-// send sends text in conv, saves a draft that starts now, and saves the
-// conversation once the reply is whole. It reports whether it sent anything.
+// send sends text in conv, saves the draft and the finished reply, and continues a test send's queue.
 func (a *App) send(conv *agent.Conversation, text string) bool {
 	model := a.modelFor(conv)
 	if model == nil {
@@ -334,16 +321,13 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 		return false
 	}
 	delete(a.pausedQueues, conv.ID)
-	// A test's send runs the whole reply before Send returns, so its queue
-	// continues here, after the conversation was promoted and saved.
 	if post == nil {
 		a.afterTurn(conv)
 	}
 	return true
 }
 
-// chatTitle is what the sidebar and the chat header call a conversation:
-// its first message, or a new chat until it has one.
+// chatTitle is what the sidebar and the chat header call a conversation: its first message, or a new chat until it has one.
 func (a *App) chatTitle(conv *agent.Conversation) string {
 	if conv.Title != "" {
 		return conv.Title
@@ -351,16 +335,14 @@ func (a *App) chatTitle(conv *agent.Conversation) string {
 	return a.text.NewChatTitle()
 }
 
-// stop ends the reply that is streaming in conv and holds its queue until
-// the user sends again.
+// stop ends the reply that is streaming in conv and holds its queue until the user sends again.
 func (a *App) stop(conv *agent.Conversation) {
 	a.pauseQueue(conv)
 	conv.Stop()
 	a.saveChats()
 }
 
-// current returns the open conversation the sidebar chose, or nil when the
-// sidebar has none.
+// current returns the open conversation the sidebar chose, or nil when the sidebar has none.
 func (a *App) current() *agent.Conversation {
 	for _, conv := range a.chats {
 		if strconv.FormatUint(conv.ID, 10) == a.selected && !conv.Closed {

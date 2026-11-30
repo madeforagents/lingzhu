@@ -1,5 +1,4 @@
-// Package agent holds the conversation model of Lingzhu and the replies it
-// streams from a model.
+// Package agent holds the conversation model of Lingzhu and the replies it streams from a model.
 package agent
 
 import (
@@ -16,8 +15,7 @@ const (
 	RoleAssistant
 	RoleSystem
 	RoleTool
-	// RoleNotice is a quiet event in the timeline, as instructions changing.
-	// The model reads it as a system message; the view draws it as a line.
+	// RoleNotice is a quiet event in the timeline, as instructions changing. The model reads it as a system message; the view draws it as a line.
 	RoleNotice
 )
 
@@ -35,9 +33,7 @@ type ToolDef struct {
 	Parameters  json.RawMessage
 }
 
-// ToolResult is what a tool returned: text the model reads and a diff the
-// view shows when the tool changed files. OutputPath names the full output
-// when it was too long to keep inline.
+// ToolResult is what a tool returned: text the model reads and a diff the view shows when the tool changed files. OutputPath names the full output when it was too long to keep inline.
 type ToolResult struct {
 	Output     string
 	Diff       string
@@ -51,8 +47,7 @@ type ToolExecutor interface {
 	Execute(ctx context.Context, call ToolCall) (ToolResult, error)
 }
 
-// ToolCallDelta is a piece of a streamed tool call. Providers split the name
-// and arguments across events, indexed from zero.
+// ToolCallDelta is a piece of a streamed tool call. Providers split the name and arguments across events, indexed from zero.
 type ToolCallDelta struct {
 	Index     int
 	ID        string
@@ -60,8 +55,7 @@ type ToolCallDelta struct {
 	Arguments string
 }
 
-// Part is one piece of a message: text, reasoning or a tool call with its
-// result.
+// Part is one piece of a message: text, reasoning or a tool call with its result.
 type Part struct {
 	Type       string `json:"type"`
 	Text       string `json:"text,omitempty"`
@@ -71,15 +65,13 @@ type Part struct {
 	Input      string `json:"input,omitempty"`
 	Output     string `json:"output,omitempty"`
 	Error      string `json:"error,omitempty"`
-	// ErrorKind says why a failed part failed, so the view can say it
-	// without reading the error text.
+	// ErrorKind says why a failed part failed, so the view can say it without reading the error text.
 	ErrorKind string `json:"error_kind,omitempty"`
 	Diff      string `json:"diff,omitempty"`
 	// OutputPath names the saved full output when Output was cut short.
 	OutputPath string `json:"output_path,omitempty"`
 	Truncated  bool   `json:"truncated,omitempty"`
-	// StartedAt and CompletedAt say when a tool call began and settled, in
-	// Unix milliseconds, so the view can say how long it took.
+	// StartedAt and CompletedAt say when a tool call began and settled, in Unix milliseconds, so the view can say how long it took.
 	StartedAt   int64 `json:"started_at,omitempty"`
 	CompletedAt int64 `json:"completed_at,omitempty"`
 }
@@ -111,15 +103,13 @@ const (
 	ErrorNoTools = "no_tools"
 )
 
-// ErrDismissed says the user closed a prompt a tool opened, which is not a
-// failure of the call.
+// ErrDismissed says the user closed a prompt a tool opened, which is not a failure of the call.
 var ErrDismissed = errors.New("the user dismissed the prompt")
 
 // ErrToolLimit says a reply stopped after too many tool calls.
 const ErrToolLimit = "tool call limit reached"
 
-// TokenUsage is what a provider reported for one model call. Input is the
-// provider's prompt count; the cache fields break out the cached part.
+// TokenUsage is what a provider reported for one model call. Input is the provider's prompt count; the cache fields break out the cached part.
 type TokenUsage struct {
 	Input      int `json:"input,omitempty"`
 	Output     int `json:"output,omitempty"`
@@ -136,16 +126,14 @@ type MessageError struct {
 	Message string `json:"message,omitempty"`
 }
 
-// ReasoningNative is provider-owned reasoning data kept for replay: the
-// scalar field it arrived in, structured details and opaque state.
+// ReasoningNative is provider-owned reasoning data kept for replay: the scalar field it arrived in, structured details and opaque state.
 type ReasoningNative struct {
 	Field   string          `json:"field,omitempty"`
 	Details json.RawMessage `json:"details,omitempty"`
 	Opaque  string          `json:"opaque,omitempty"`
 }
 
-// MessageMeta records the model call that wrote a message: what answered it,
-// what the service reported, and when it ran. Times are Unix milliseconds.
+// MessageMeta records the model call that wrote a message: what answered it, what the service reported, and when it ran. Times are Unix milliseconds.
 type MessageMeta struct {
 	StepID          string          `json:"step_id,omitempty"`
 	Provider        string          `json:"provider,omitempty"`
@@ -164,11 +152,7 @@ type MessageMeta struct {
 	CompletedAt     int64           `json:"completed_at,omitempty"`
 }
 
-// Message is one turn of a conversation. Text grows while an assistant
-// reply streams in; Done is true once it is whole, and Err says why a
-// request failed. Parts keep the text, reasoning and tool calls in the
-// order they arrived. Meta records the model call behind an assistant
-// message.
+// Message is one turn of a conversation. Text grows while an assistant reply streams in; Done is true once it is whole, and Err says why a request failed. Parts keep the text, reasoning and tool calls in the order they arrived. Meta records the model call behind an assistant message.
 type Message struct {
 	ID         uint64
 	Role       Role
@@ -191,8 +175,7 @@ type ResponseMeta struct {
 	Native    *ReasoningNative
 }
 
-// Chunk is a piece of a streaming reply, its reasoning, a tool call being
-// built, what the service reported about it, or the error that ended it.
+// Chunk is a piece of a streaming reply, its reasoning, a tool call being built, what the service reported about it, or the error that ended it.
 type Chunk struct {
 	Reasoning string
 	Text      string
@@ -206,15 +189,13 @@ type Model interface {
 	Stream(ctx context.Context, messages []Message, tools []ToolDef) (<-chan Chunk, error)
 }
 
-// InstructionSnapshot is the instructions a step runs under and the digest
-// of each file they came from.
+// InstructionSnapshot is the instructions a step runs under and the digest of each file they came from.
 type InstructionSnapshot struct {
 	Text    string
 	Digests map[string]string
 }
 
-// InstructionChange names the instruction files that appeared, changed or
-// went away since a conversation last saw them.
+// InstructionChange names the instruction files that appeared, changed or went away since a conversation last saw them.
 type InstructionChange struct {
 	Added   []string
 	Changed []string
@@ -226,46 +207,35 @@ func (c InstructionChange) Empty() bool {
 	return len(c.Added) == 0 && len(c.Changed) == 0 && len(c.Removed) == 0
 }
 
-// MessageRequest names the model call a turn makes, as the conversation
-// asked for it, so each reply keeps the answer it got.
+// MessageRequest names the model call a turn makes, as the conversation asked for it, so each reply keeps the answer it got.
 type MessageRequest struct {
 	Provider        string
 	Model           string
 	ReasoningEffort string
 }
 
-// SendOptions says what answers a message and how its progress reaches the
-// view. A nil Post completes synchronously, as tests do.
+// SendOptions says what answers a message and how its progress reaches the view. A nil Post completes synchronously, as tests do.
 type SendOptions struct {
 	Post  func(func())
 	Model Model
 	Tools ToolExecutor
 	// Request is recorded on every assistant message the turn writes.
 	Request MessageRequest
-	// OnStart runs after the user's message is added and before the reply
-	// starts, so the app can save the conversation first.
+	// OnStart runs after the user's message is added and before the reply starts, so the app can save the conversation first.
 	OnStart func()
-	// OnMessage receives a copy of a message when a part reaches a boundary
-	// worth saving. It runs on the reply's goroutine.
+	// OnMessage receives a copy of a message when a part reaches a boundary worth saving. It runs on the reply's goroutine.
 	OnMessage func(position int, message *Message)
-	// OnStep receives a copy of each model call when it starts and when it
-	// ends, so non-chat calls such as compaction are recorded too.
+	// OnStep receives a copy of each model call when it starts and when it ends, so non-chat calls such as compaction are recorded too.
 	OnStep func(step *Step)
-	// Instructions returns the current instructions without reading them
-	// again; the loop calls it before every step, so a change mid-turn
-	// reaches the next step.
+	// Instructions returns the current instructions without reading them again; the loop calls it before every step, so a change mid-turn reaches the next step.
 	Instructions func() InstructionSnapshot
-	// InstructionsNotice says a change in the interface's language. The
-	// loop adds it to the timeline after the first step that sees it.
+	// InstructionsNotice says a change in the interface's language. The loop adds it to the timeline after the first step that sees it.
 	InstructionsNotice func(InstructionChange) string
-	// ContextWindow and MaxOutput size the request budget; zero leaves the
-	// model's window unknown and skips compaction.
+	// ContextWindow and MaxOutput size the request budget; zero leaves the model's window unknown and skips compaction.
 	ContextWindow int
 	MaxOutput     int
-	// FormatError says a model failure in the interface's language. A nil
-	// FormatError uses the error's own text.
+	// FormatError says a model failure in the interface's language. A nil FormatError uses the error's own text.
 	FormatError func(error) string
-	// OnFinish runs once when the reply is over, however it ended, so the
-	// app can save it without saving every step in between.
+	// OnFinish runs once when the reply is over, however it ended, so the app can save it without saving every step in between.
 	OnFinish func()
 }

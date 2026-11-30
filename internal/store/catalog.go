@@ -6,31 +6,27 @@ import (
 	"errors"
 )
 
-// Catalog cache keys are versioned so a catalog written for another query or
-// shape is never read, as opencode versions its models.dev cache.
+// Catalog cache keys are versioned so a catalog written for another query or shape is never read, as opencode versions its models.dev cache.
 const (
 	catalogCacheKey = "models-dev:v4:catalog"
 	catalogMetaKey  = "models-dev:v4:catalog:meta"
 )
 
-// CatalogCache is the raw models.dev catalog and when it was written. The
-// body stays raw so the caller can parse it and compare its digest.
+// CatalogCache is the raw models.dev catalog and when it was written. The body stays raw so the caller can parse it and compare its digest.
 type CatalogCache struct {
 	UpdatedAt int64  `json:"updatedAt"`
 	Digest    string `json:"digest,omitempty"`
 	Body      string `json:"body"`
 }
 
-// CatalogMeta records the last catalog check. It is stored apart from the
-// body so a 304 or an unchanged body rewrites only this small row.
+// CatalogMeta records the last catalog check. It is stored apart from the body so a 304 or an unchanged body rewrites only this small row.
 type CatalogMeta struct {
 	UpdatedAt int64  `json:"updatedAt"`
 	Digest    string `json:"digest,omitempty"`
 	ETag      string `json:"etag,omitempty"`
 }
 
-// LoadCatalogCache reads the cached catalog and its last check. found is
-// false when there is no usable cache; a corrupt body is dropped.
+// LoadCatalogCache reads the cached catalog and its last check. found is false when there is no usable cache; a corrupt body is dropped.
 func (s *Store) LoadCatalogCache() (cache CatalogCache, meta CatalogMeta, found bool, err error) {
 	value, ok, err := s.appState(catalogCacheKey)
 	if err != nil || !ok {

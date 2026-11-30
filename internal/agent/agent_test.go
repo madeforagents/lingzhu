@@ -31,8 +31,7 @@ func TestSendWithoutPost(t *testing.T) {
 	}
 }
 
-// Empty messages send nothing, a streaming reply takes no other, and a
-// missing model refuses the message.
+// Empty messages send nothing, a streaming reply takes no other, and a missing model refuses the message.
 func TestSendRefuses(t *testing.T) {
 	conv := NewConversation(1)
 	if conv.Send("   ", SendOptions{Model: staticModel("reply")}) {

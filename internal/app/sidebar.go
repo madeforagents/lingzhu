@@ -12,8 +12,7 @@ import (
 // sidebarWidth is how wide the conversation list is, in DIPs.
 const sidebarWidth float32 = 240
 
-// sidebar draws the conversation list: search and a new chat above, the
-// conversations, and settings below.
+// sidebar draws the conversation list: search and a new chat above, the conversations, and settings below.
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).
@@ -69,7 +68,6 @@ func (a *App) sidebar(c *ui.Context) {
 					a.openSettings()
 				}
 			}, ui.PopoverMenuButtonOptions{
-				// Opens above the row, at the window's bottom edge.
 				At:   ui.AnchorTopStart,
 				Self: ui.AnchorBottomStart,
 				Panel: func(panel ui.Element) {
@@ -82,8 +80,7 @@ func (a *App) sidebar(c *ui.Context) {
 		})
 }
 
-// conversationItem draws one conversation as OpenCode's vertical tab: a
-// flat 28px row, quiet until hovered, with a faint overlay while chosen.
+// conversationItem draws one conversation as OpenCode's vertical tab: a flat 28px row, quiet until hovered, with a faint overlay while chosen.
 func (a *App) conversationItem(c *ui.Context, conv *agent.Conversation) {
 	t := c.Theme()
 	id := strconv.FormatUint(conv.ID, 10)
@@ -99,8 +96,6 @@ func (a *App) conversationItem(c *ui.Context, conv *agent.Conversation) {
 	}
 	item.TextColor(ink)
 	if chosen {
-		// The sidebar's own accent fills the chosen row while it has the
-		// focus; a faint overlay keeps the list quiet either way.
 		item.Background(t.Text.Alpha(0.07))
 	}
 	if conv.Busy() {

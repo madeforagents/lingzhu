@@ -9,8 +9,7 @@ import (
 )
 
 const (
-	// compactKeepTurns is how many recent user turns stay verbatim when the
-	// older history is summarized.
+	// compactKeepTurns is how many recent user turns stay verbatim when the older history is summarized.
 	compactKeepTurns = 6
 	// compactMaxSummaryChars bounds what a model may write back.
 	compactMaxSummaryChars = 24_000
@@ -18,16 +17,14 @@ const (
 	compactMaxTranscriptChars = 48_000
 	// compactMessageChars bounds one message in the summarizer's prompt.
 	compactMessageChars = 4_000
-	// requestToolResultChars bounds one tool result sent to the model when
-	// compaction cannot free enough room.
+	// requestToolResultChars bounds one tool result sent to the model when compaction cannot free enough room.
 	requestToolResultChars = 4_000
 )
 
 // compactionPrompt tells the model what a summary must preserve.
 const compactionPrompt = `You compact a coding-agent conversation so it can continue in a smaller context window. Summarize the user's goals, decisions made, files read or changed, commands run and their important output, unresolved problems, and the next steps. Keep paths, identifiers, and exact values that matter. Reply with only the summary, in under 800 words.`
 
-// estimateTokens approximates a text's token count: ASCII bytes count four
-// to a token, and other characters count one each.
+// estimateTokens approximates a text's token count: ASCII bytes count four to a token, and other characters count one each.
 func estimateTokens(text string) int {
 	ascii := 0
 	other := 0
@@ -41,8 +38,7 @@ func estimateTokens(text string) int {
 	return other + (ascii+3)/4
 }
 
-// estimateMessagesTokens estimates a model request, including tool schemas
-// and the per-message overhead providers add.
+// estimateMessagesTokens estimates a model request, including tool schemas and the per-message overhead providers add.
 func estimateMessagesTokens(messages []Message, tools []ToolDef) int {
 	total := 0
 	for _, tool := range tools {
@@ -57,8 +53,7 @@ func estimateMessagesTokens(messages []Message, tools []ToolDef) int {
 	return total
 }
 
-// contextBudget is the room a request may use, keeping the model's output
-// and a safety margin free.
+// contextBudget is the room a request may use, keeping the model's output and a safety margin free.
 func (conv *Conversation) contextBudget(opts SendOptions) int {
 	if opts.ContextWindow <= 0 {
 		return 0
@@ -89,8 +84,7 @@ func (conv *Conversation) historyTokens(prompt string, tools []ToolDef) int {
 	return estimateMessagesTokens(conv.history(prompt), tools)
 }
 
-// fitMessages caps tool results when a single turn is too large to compact.
-// The stored conversation keeps the full text.
+// fitMessages caps tool results when a single turn is too large to compact. The stored conversation keeps the full text.
 func fitMessages(messages []Message, tools []ToolDef, budget int) []Message {
 	if budget <= 0 || estimateMessagesTokens(messages, tools) <= budget {
 		return messages
@@ -105,8 +99,7 @@ func fitMessages(messages []Message, tools []ToolDef, budget int) []Message {
 	return out
 }
 
-// compactIfNeeded summarizes older turns when the request would exceed the
-// model's budget. It reports whether it changed the conversation.
+// compactIfNeeded summarizes older turns when the request would exceed the model's budget. It reports whether it changed the conversation.
 func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions, prompt string, tools []ToolDef, post func(func())) bool {
 	budget := conv.contextBudget(opts)
 	if budget <= 0 || opts.Model == nil || conv.historyTokens(prompt, tools) <= budget {
@@ -151,8 +144,7 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 	return changed
 }
 
-// compact summarizes the messages before the last keep user turns. possible
-// is false when there is nothing old enough to summarize.
+// compact summarizes the messages before the last keep user turns. possible is false when there is nothing old enough to summarize.
 func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget, keep int) (compacted, possible bool) {
 	cutoff := cutoffForTurns(conv.Messages, conv.SummaryCutoff, keep)
 	if cutoff <= conv.SummaryCutoff {
@@ -210,8 +202,7 @@ func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget,
 	return true, true
 }
 
-// cutoffForTurns returns the ID of the message before the last keep user
-// turns after after. Zero means there is nothing old enough to summarize.
+// cutoffForTurns returns the ID of the message before the last keep user turns after after. Zero means there is nothing old enough to summarize.
 func cutoffForTurns(messages []*Message, after uint64, keep int) uint64 {
 	if keep < 1 {
 		keep = 1
@@ -236,8 +227,7 @@ func cutoffForTurns(messages []*Message, after uint64, keep int) uint64 {
 	return messages[start-1].ID
 }
 
-// compactionTranscript builds the previous summary and the old messages for
-// the summarizer, bounded to what its own request can carry.
+// compactionTranscript builds the previous summary and the old messages for the summarizer, bounded to what its own request can carry.
 func (conv *Conversation) compactionTranscript(cutoff uint64, budget int) string {
 	var base strings.Builder
 	if conv.Summary != "" {
@@ -276,8 +266,7 @@ func (conv *Conversation) compactionTranscript(cutoff uint64, budget int) string
 	return base.String()
 }
 
-// renderForSummary writes one message in the compact, readable form the
-// summarizer sees.
+// renderForSummary writes one message in the compact, readable form the summarizer sees.
 func renderForSummary(m *Message) string {
 	role := "assistant"
 	switch m.Role {

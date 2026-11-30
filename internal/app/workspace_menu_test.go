@@ -8,8 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The draft's workspace chip lists recent folders, and choosing one moves
-// the conversation and the latest choice to it.
+// The draft's workspace chip lists recent folders, and choosing one moves the conversation and the latest choice to it.
 func TestWorkspaceMenu(t *testing.T) {
 	a := New()
 	a.dataDir = t.TempDir()

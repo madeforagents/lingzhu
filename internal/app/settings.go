@@ -4,8 +4,7 @@ import (
 	"lingzhu/internal/provider"
 )
 
-// providerMessage is what the settings dialog reports: the last action's
-// error, then the form's own, then a load error.
+// providerMessage is what the settings dialog reports: the last action's error, then the form's own, then a load error.
 func (a *App) providerMessage() string {
 	if a.settingsErr != "" {
 		return a.settingsErr

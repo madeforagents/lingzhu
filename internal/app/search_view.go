@@ -36,8 +36,7 @@ func (a *App) chooseSearchResult(conv *agent.Conversation) {
 	a.closeSearch()
 }
 
-// searchResults are the conversations whose title or messages hold the
-// query, all of them while it is empty.
+// searchResults lists matching conversations latest first, all of them while the query is empty.
 func (a *App) searchResults() []*agent.Conversation {
 	query := strings.ToLower(strings.TrimSpace(a.view.searchQuery))
 	out := make([]*agent.Conversation, 0, len(a.chats))
@@ -48,15 +47,13 @@ func (a *App) searchResults() []*agent.Conversation {
 			out = append(out, conv)
 		}
 	}
-	// OpenCode lists the latest sessions first.
 	sort.SliceStable(out, func(i, j int) bool {
 		return out[i].UpdatedAt.After(out[j].UpdatedAt)
 	})
 	return out
 }
 
-// messageHolds reports whether one of conv's messages holds the lower-case
-// query.
+// messageHolds reports whether one of conv's messages holds the lower-case query.
 func (a *App) messageHolds(conv *agent.Conversation, query string) bool {
 	for _, m := range conv.Messages {
 		if strings.Contains(strings.ToLower(m.Text), query) {
@@ -85,9 +82,7 @@ func (a *App) relativeTime(t time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-// searchDialog draws the conversation search over the window, as OpenCode's
-// compact command palette: a field over a hairline, the matches beneath. The
-// field keeps its place near the window's top as the results come and go.
+// searchDialog draws the conversation search as OpenCode's command palette: a field over the matches.
 func (a *App) searchDialog(c *ui.Context) {
 	if !a.view.searchOpen {
 		return
@@ -204,8 +199,7 @@ func (a *App) searchDialog(c *ui.Context) {
 	})
 }
 
-// searchResultRow draws one match as OpenCode's compact row: its title and
-// when it last changed.
+// searchResultRow draws one match as OpenCode's compact row: its title and when it last changed.
 func (a *App) searchResultRow(c *ui.Context, conv *agent.Conversation, i int) {
 	t := c.Theme()
 	row := ui.ButtonBase(c).

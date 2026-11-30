@@ -7,23 +7,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// chatRowGap is the vertical space between timeline rows, whether they hold
-// a message or a run of tool calls.
+// chatRowGap is the vertical space between timeline rows, whether they hold a message or a run of tool calls.
 const chatRowGap float32 = 18
 
-// The message list's padding, and where its content ends above its bottom
-// edge.
+// The message list's padding, and where its content ends above its bottom edge.
 const (
 	chatListPadX      float32 = 24
 	chatListPadTop    float32 = 24
 	chatListPadBottom float32 = 18
 )
 
-// chatScroll remembers where the message list and its last row were in the
-// previous frame, so the offer to return to the end can wait until the reader
-// is more than a screen away. shown is whether the offer was built, shownEnd
-// whether it was shown while the list could measure the end, and screenRows
-// the rows a screen held at the end.
+// chatScroll holds the previous frame's list end so the jump offer stays steady as rows rebuild.
 type chatScroll struct {
 	viewport     ui.Rect
 	viewportConv uint64
@@ -35,12 +29,10 @@ type chatScroll struct {
 	shownEnd     bool
 }
 
-// jumpHysteresis is how far past the threshold the list must come back
-// before the offer changes, so the last pixels of a scroll cannot flicker it.
+// jumpHysteresis keeps the offer from changing at the threshold's last pixels.
 const jumpHysteresis float32 = 24
 
-// endDistance is how far the conversation's end is below the list's visible
-// content, in DIPs: at most zero at the end, positive when it is out of view.
+// endDistance is how far the conversation's end is below the visible content, in DIPs.
 func (s chatScroll) endDistance() (float32, bool) {
 	if s.viewport.H <= 0 || s.lastRowConv == 0 || s.lastRowConv != s.viewportConv {
 		return 0, false
@@ -49,8 +41,7 @@ func (s chatScroll) endDistance() (float32, bool) {
 	return s.lastRow.Y + s.lastRow.H - bottom, true
 }
 
-// beyond reports whether distance DIPs below the end is far enough to offer a
-// way back, keeping a margin around the threshold for the state it is in.
+// beyond reports whether distance is far enough, with a margin for the offer's state.
 func (s chatScroll) beyond(distance float32) bool {
 	limit := max(400, s.viewport.H)
 	if s.shown {
@@ -59,10 +50,7 @@ func (s chatScroll) beyond(distance float32) bool {
 	return distance > limit+jumpHysteresis
 }
 
-// farFromEnd reports whether the end of the conversation is more than a
-// screen below the list, as opencode's timeline asks before it offers its
-// jump button: max(400 DIPs, the list's height). It reads the previous
-// frame's measurements, so it says no until the list has laid out once.
+// farFromEnd reports whether the end is more than max(400, list height) below, keeping a measured offer across list rebuilds.
 func (s chatScroll) farFromEnd(convID uint64, rows int, list *ui.ListState) bool {
 	if s.viewportConv != convID || s.viewport.H <= 0 {
 		return false
@@ -70,24 +58,15 @@ func (s chatScroll) farFromEnd(convID uint64, rows int, list *ui.ListState) bool
 	if distance, ok := s.endDistance(); ok {
 		return s.beyond(distance)
 	}
-	// The last row is outside the rows the list built, so the end cannot be
-	// measured. An offer shown while it could be measured stays until the
-	// list can measure the end again: the row leaving the built range must
-	// not take it away and bring it back later. One shown by the row count
-	// below can hide by it again.
 	if s.shown && s.shownEnd {
 		return true
 	}
-	// A screen of rows gone by is far enough.
 	first, last := list.Visible()
 	if last < first {
 		return false
 	}
 	screen := last - first + 1
 	if s.screenConv == convID && s.screenRows > 0 {
-		// The rows in view change height with what comes through, but a
-		// screen is the one the list showed at its end: a steady count, so a
-		// row entering or leaving the view cannot flicker the offer.
 		screen = s.screenRows
 	}
 	if s.shown {
@@ -96,9 +75,7 @@ func (s chatScroll) farFromEnd(convID uint64, rows int, list *ui.ListState) bool
 	return rows-1-last >= screen+1
 }
 
-// chat draws the chosen conversation: its title, its messages, and the
-// composer that sends the next one. With no conversation open, as after
-// deleting the last draft, it offers a new one.
+// chat draws the chosen conversation, its messages, and the composer.
 func (a *App) chat(c *ui.Context) {
 	conv := a.current()
 	if conv == nil {
@@ -118,10 +95,6 @@ func (a *App) chat(c *ui.Context) {
 					MaxLines(1).
 					Grow(1)
 			})
-		// A draft is not a session yet: the welcome, the workspace choice
-		// and the composer wait together in the middle of the window, as
-		// opencode's new session does, until the first message sends them
-		// to the usual places.
 		if draft {
 			ui.Column(c).Grow(1).Center().Children(func() {
 				ui.Column(c).MaxWidth(840).FillWidth().Gap(16).Children(func() {
@@ -135,16 +108,8 @@ func (a *App) chat(c *ui.Context) {
 		list := a.view.listFor(conv.ID)
 		rows := a.rowsFor(conv)
 		list.Key = func(i int) any { return rows[i].key }
-		// Following pins the newest row to the end at once, as opencode's
-		// timeline does while it follows: a spring keeps gliding toward a
-		// target that grows with every streamed token, which reads as the
-		// content swaying while the model works.
 		list.FollowEnd = true
-		// The offer reads where the list was in the last frame; this frame's
-		// paint records it again.
 		scroll := a.view.chatScroll
-		// Keep the rows a screen showed at the end after the list builds
-		// other rows: its boxes must not be used once stale.
 		a.view.chatScroll = chatScroll{
 			screenRows: scroll.screenRows,
 			screenConv: scroll.screenConv,
@@ -185,8 +150,6 @@ func (a *App) chat(c *ui.Context) {
 							build()
 							return
 						}
-						// The last row's box measures how far its end is
-						// below the list, when the list built it.
 						ui.Column(c).FillWidth().
 							Draw(func(_ *ui.Painter, r ui.Rect) { a.measureLastRow(conv, r, atEnd) }).
 							Children(build)
@@ -194,10 +157,6 @@ func (a *App) chat(c *ui.Context) {
 						Grow(1).
 						Padding(chatListPadTop, chatListPadX, chatListPadBottom, chatListPadX).
 						Gap(chatRowGap)
-					// Reading older messages stops the list following the reply, so
-					// a reply that arrives meanwhile would go unseen. The offer
-					// floats over the list, and waits until the reader is a screen
-					// away, as opencode's timeline does.
 					show := !atEnd && scroll.farFromEnd(conv.ID, len(rows), list)
 					if show {
 						a.jumpToLatest(c, list)
@@ -213,8 +172,7 @@ func (a *App) chat(c *ui.Context) {
 	})
 }
 
-// workingRow keeps one status for the whole reply at the timeline's end, so
-// it does not change between waiting, thinking and running.
+// workingRow keeps one status for the whole reply at the timeline's end.
 func (a *App) workingRow(c *ui.Context, conv *agent.Conversation) {
 	if !conv.Busy() {
 		return
@@ -230,9 +188,7 @@ func (a *App) workingRow(c *ui.Context, conv *agent.Conversation) {
 		})
 }
 
-// jumpToLatest offers to scroll back to the newest message, for when the
-// user is reading older ones as a reply arrives. It floats over the bottom of
-// the list, so it takes no room from the messages.
+// jumpToLatest floats an offer over the list to return to the newest message.
 func (a *App) jumpToLatest(c *ui.Context, list *ui.ListState) {
 	t := c.Theme()
 	button := ui.ButtonBase(c).
@@ -254,9 +210,7 @@ func (a *App) jumpToLatest(c *ui.Context, list *ui.ListState) {
 	}
 }
 
-// measureLastRow records where the last row showed, and asks for the frame
-// that shows or hides the offer when this frame's layout crossed its
-// threshold. It runs in paint, after the list laid the row out.
+// measureLastRow records the last row and asks for a frame when this paint crosses the threshold.
 func (a *App) measureLastRow(conv *agent.Conversation, r ui.Rect, atEnd bool) {
 	s := &a.view.chatScroll
 	s.lastRow, s.lastRowConv = r, conv.ID
@@ -304,8 +258,7 @@ func (a *App) welcome(c *ui.Context) {
 	})
 }
 
-// composer maps the conversation to the composer component: its draft, what
-// answers it, and the actions the buttons report.
+// composer maps the conversation to the composer component: its draft, what answers it, and the actions the buttons report.
 func (a *App) composer(c *ui.Context, conv *agent.Conversation) {
 	props := components.ComposerProps{
 		Text:             &conv.Draft,

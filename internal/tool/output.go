@@ -11,16 +11,14 @@ import (
 	"lingzhu/internal/agent"
 )
 
-// Output limits keep one tool result from dominating the context window, the
-// database and the timeline. The full text goes to a file the user can find.
+// Output limits keep one tool result from dominating the context window, the database and the timeline. The full text goes to a file the user can find.
 const (
 	maxOutputLines = 2000
 	maxOutputBytes = 50 * 1024
 	outputFileGlob = "tool-*.txt"
 )
 
-// SetOutputDir is where the runtime saves full outputs that do not fit
-// inline. An empty directory keeps the preview but saves nothing.
+// SetOutputDir is where the runtime saves full outputs that do not fit inline. An empty directory keeps the preview but saves nothing.
 func (r *Runtime) SetOutputDir(dir string) {
 	r.outputDir = dir
 }
@@ -62,8 +60,7 @@ func (r *Runtime) clip(result agent.ToolResult) agent.ToolResult {
 	return result
 }
 
-// splitShellTail keeps the shell exit or timeout marker after the cut, so a
-// truncated command still says how it ended.
+// splitShellTail keeps the shell exit or timeout marker after the cut, so a truncated command still says how it ended.
 func splitShellTail(text string) (body, tail string) {
 	trimmed := strings.TrimRight(text, "\r\n")
 	start := strings.LastIndexByte(trimmed, '\n') + 1
@@ -74,8 +71,7 @@ func splitShellTail(text string) (body, tail string) {
 	return text[:start], last
 }
 
-// clipText returns the longest start of text within the line and byte
-// limits, without cutting a character in half.
+// clipText returns the longest start of text within the line and byte limits, without cutting a character in half.
 func clipText(text string, maxLines, maxBytes int) (string, int) {
 	if maxLines <= 0 || maxBytes <= 0 {
 		return "", 0
@@ -116,8 +112,7 @@ func byteBoundary(text string, limit int) int {
 	return limit
 }
 
-// countLines counts a text's lines, not counting an empty line after a
-// final line break.
+// countLines counts a text's lines, not counting an empty line after a final line break.
 func countLines(text string) int {
 	if text == "" {
 		return 0

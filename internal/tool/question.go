@@ -29,8 +29,7 @@ type QuestionOption struct {
 	Description string `json:"description,omitempty"`
 }
 
-// Ask asks the user questions while a reply runs. A question with no options
-// takes a free-form answer.
+// Ask asks the user questions while a reply runs. A question with no options takes a free-form answer.
 type Ask struct{}
 
 type askInput struct {

@@ -10,8 +10,7 @@ import (
 	"lingzhu/internal/provider"
 )
 
-// LoadLastModel reads the model the user chose last, which conversations
-// without one start from.
+// LoadLastModel reads the model the user chose last, which conversations without one start from.
 func (s *Store) LoadLastModel() (provider.Ref, error) {
 	var value string
 	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'last_model'").Scan(&value)
@@ -41,9 +40,7 @@ func (s *Store) SaveLastModel(ref provider.Ref) error {
 	return err
 }
 
-// LoadTimelineStyle reads how the timeline shows tool calls: "grouped" folds
-// them into one activity row, "separate" lists reads and file changes on rows
-// of their own. Empty means the default, grouped.
+// LoadTimelineStyle reads how the timeline shows calls: grouped, separate, or empty for grouped.
 func (s *Store) LoadTimelineStyle() (string, error) {
 	var value string
 	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'timeline_style'").Scan(&value)
@@ -65,8 +62,7 @@ func (s *Store) SaveTimelineStyle(style string) error {
 	return err
 }
 
-// LoadRecentWorkspaces reads the folders the user chose lately, newest
-// first.
+// LoadRecentWorkspaces reads the folders the user chose lately, newest first.
 func (s *Store) LoadRecentWorkspaces() ([]string, error) {
 	var value string
 	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'recent_workspaces'").Scan(&value)
@@ -83,8 +79,7 @@ func (s *Store) LoadRecentWorkspaces() ([]string, error) {
 	return paths, nil
 }
 
-// SaveRecentWorkspaces writes the folders the user chose lately, newest
-// first.
+// SaveRecentWorkspaces writes the folders the user chose lately, newest first.
 func (s *Store) SaveRecentWorkspaces(paths []string) error {
 	data, err := json.Marshal(paths)
 	if err != nil {

@@ -15,16 +15,14 @@ const (
 	NavIconSearch
 )
 
-// ContrastActionProps is a contrast button's label, whether it can be
-// pressed, and what a press does.
+// ContrastActionProps is a contrast button's label, whether it can be pressed, and what a press does.
 type ContrastActionProps struct {
 	Label    string
 	Disabled bool
 	OnClick  func()
 }
 
-// ContrastAction draws the primary action as a filled pill in the theme's
-// text color, grayed on the surface while disabled.
+// ContrastAction draws the primary action as a filled pill in the theme's text color, grayed on the surface while disabled.
 func ContrastAction(c *ui.Context, p ContrastActionProps) {
 	t := c.Theme()
 	button := ui.ButtonBase(c).
@@ -58,14 +56,12 @@ func ContrastAction(c *ui.Context, p ContrastActionProps) {
 	}
 }
 
-// ContrastButton draws the primary action as a filled pill in the theme's
-// text color, as a contrast button: light on dark, dark on light.
+// ContrastButton draws the primary action as a filled pill in the theme's text color, as a contrast button: light on dark, dark on light.
 func ContrastButton(c *ui.Context, label string, onClick func()) {
 	ContrastAction(c, ContrastActionProps{Label: label, OnClick: onClick})
 }
 
-// NavRowProps is a quiet navigation row: a label, an optional icon before
-// it, and what a click does.
+// NavRowProps is a quiet navigation row: a label, an optional icon before it, and what a click does.
 type NavRowProps struct {
 	Label   string
 	Icon    NavIcon
@@ -73,10 +69,7 @@ type NavRowProps struct {
 	OnClick func()
 }
 
-// NavRow draws a flat row that acts as a button, as a sidebar's New chat
-// and Settings rows: muted until the pointer rests on it, then the theme's
-// text color over a faint overlay. It returns the row, so a caller can give
-// it a menu.
+// NavRow draws a flat button row, muted until hovered, and returns it for menus.
 func NavRow(c *ui.Context, p NavRowProps) ui.Element {
 	t := c.Theme()
 	row := ui.ButtonBase(c).

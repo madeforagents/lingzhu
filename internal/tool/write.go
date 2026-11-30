@@ -60,8 +60,6 @@ func (t Write) Run(ctx context.Context, input json.RawMessage, env Env) (agent.T
 		existed = true
 	}
 	diff := UnifiedDiff(info.display, before, in.Content)
-	// Publish the change before it reaches the disk, so a slow write shows the
-	// diff while the call is still running.
 	reportDiff(ctx, diff)
 	if err := os.MkdirAll(filepath.Dir(info.abs), 0o755); err != nil {
 		return agent.ToolResult{}, err

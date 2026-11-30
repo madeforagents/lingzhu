@@ -5,9 +5,7 @@ import (
 	"strings"
 )
 
-// systemPrompt is what the model reads before a conversation: how to work,
-// which tools it has, and the workspace's instructions, which the app reads
-// through its cache.
+// systemPrompt is what the model reads before a conversation: how to work, which tools it has, and the workspace's instructions, which the app reads through its cache.
 func systemPrompt(workspace string, tools []ToolDef, instructions string) string {
 	names := make(map[string]bool, len(tools))
 	for _, tool := range tools {

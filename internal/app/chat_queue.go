@@ -6,8 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// queuedPrompts lists the prompts waiting for the reply to end, above the
-// composer.
+// queuedPrompts lists the prompts waiting for the reply to end, above the composer.
 func (a *App) queuedPrompts(c *ui.Context, conv *agent.Conversation) {
 	if len(conv.Queued) == 0 {
 		return

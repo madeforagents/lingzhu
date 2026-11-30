@@ -43,8 +43,6 @@ func TestContrastAction(t *testing.T) {
 	if clicks != 1 {
 		t.Fatalf("%d clicks after pressing the action", clicks)
 	}
-	// A disabled action is a ButtonBase with Disabled(true): the tester
-	// finds it, but the press reports no click.
 	_ = tt.Click("Off")
 	if clicks != 1 {
 		t.Errorf("%d clicks after pressing the disabled action", clicks)

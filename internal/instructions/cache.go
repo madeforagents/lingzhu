@@ -11,9 +11,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// Cache keeps each workspace's instructions in memory and rereads them when
-// a watched file changes, as opencode's instruction discovery does. A model
-// step gets the cached snapshot, so it costs no disk read.
+// Cache keeps each workspace's instructions in memory and rereads them when a watched file changes.
 type Cache struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -31,9 +29,7 @@ type cacheEntry struct {
 	watching bool
 }
 
-// NewCache starts a cache whose global files live in globalDir. Reads of the
-// files themselves happen on the first snapshot and when a watch reports a
-// change.
+// NewCache starts a cache whose global files live in globalDir. Reads of the files themselves happen on the first snapshot and when a watch reports a change.
 func NewCache(globalDir string) *Cache {
 	home, _ := os.UserHomeDir()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -46,8 +42,7 @@ func NewCache(globalDir string) *Cache {
 	}
 }
 
-// Watch reads the workspace's instructions once and starts watching them
-// for changes. It is safe to call more than once.
+// Watch subscribes before reading so a save during the read is not lost; it is safe to call more than once.
 func (c *Cache) Watch(workspace string) {
 	c.mu.Lock()
 	if c.closed {
@@ -66,14 +61,11 @@ func (c *Cache) Watch(workspace string) {
 	entry.watching = true
 	c.mu.Unlock()
 
-	// Subscribe first, as opencode does, so a save while the files are read
-	// is not lost between the two.
 	c.watch(workspace)
 	c.Refresh(workspace)
 }
 
-// Snapshot returns the workspace's current instructions without reading the
-// files again. The first call loads them and starts the watches.
+// Snapshot returns the workspace's current instructions without reading the files again. The first call loads them and starts the watches.
 func (c *Cache) Snapshot(workspace string) Snapshot {
 	c.mu.Lock()
 	if c.closed {
@@ -93,8 +85,7 @@ func (c *Cache) Snapshot(workspace string) Snapshot {
 	return snapshot
 }
 
-// Refresh rereads a workspace's files now. Tests use it to stand in for a
-// watch event.
+// Refresh rereads a workspace's files now. Tests use it to stand in for a watch event.
 func (c *Cache) Refresh(workspace string) {
 	c.mu.Lock()
 	if c.closed {
@@ -124,9 +115,7 @@ func (c *Cache) Close() {
 	c.wg.Wait()
 }
 
-// watch starts one directory watch per place instructions may appear. A
-// missing AGENTS.md is watched through its directory, so creating it counts
-// as a change.
+// watch starts one directory watch per place instructions may appear. A missing AGENTS.md is watched through its directory, so creating it counts as a change.
 func (c *Cache) watch(workspace string) {
 	for _, dir := range c.dirs(workspace) {
 		c.wg.Add(1)
@@ -194,8 +183,7 @@ func (c *Cache) dirs(workspace string) []string {
 	return dirs
 }
 
-// ignoreOtherFiles keeps a directory watch to the instruction files, so an
-// edit to any other file in a project directory is not reported.
+// ignoreOtherFiles keeps a directory watch to the instruction files, so an edit to any other file in a project directory is not reported.
 func ignoreOtherFiles(path string, isDir bool) bool {
 	if isDir {
 		return true

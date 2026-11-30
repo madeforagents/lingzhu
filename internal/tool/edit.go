@@ -86,8 +86,6 @@ func (t Edit) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 		return agent.ToolResult{}, err
 	}
 	diff := UnifiedDiff(info.display, before, after)
-	// Publish the change before it reaches the disk, so a slow write shows the
-	// diff while the call is still running.
 	reportDiff(ctx, diff)
 	if err := os.WriteFile(info.abs, []byte(after), stat.Mode().Perm()); err != nil {
 		return agent.ToolResult{}, err
@@ -103,8 +101,7 @@ func (t Edit) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 	}, nil
 }
 
-// replaceText replaces old with new, tolerating the line endings the file
-// uses when the model sends LF.
+// replaceText replaces old with new, tolerating the line endings the file uses when the model sends LF.
 func replaceText(source, oldString, newString string, all bool) (string, int, error) {
 	crlf := strings.Contains(source, "\r\n") && !strings.Contains(oldString, "\r\n")
 	work := source

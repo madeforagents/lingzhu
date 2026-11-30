@@ -5,8 +5,7 @@ import "github.com/egoist/mygo/ui"
 // ChipProps is a small pill naming a choice, as the model that answers.
 type ChipProps struct {
 	Label string
-	// LabelMaxWidth cuts a long label to this width with an ellipsis; zero
-	// leaves it as wide as it needs.
+	// LabelMaxWidth cuts a long label to this width with an ellipsis; zero leaves it as wide as it needs.
 	LabelMaxWidth float32
 	// Dot colors a status dot before the label; Transparent hides it.
 	Dot ui.Color
@@ -17,9 +16,7 @@ type ChipProps struct {
 	OnClick     func()
 }
 
-// Chip draws a compact pill on the theme's surface, which takes its hover
-// color under the pointer. It returns the pill, so a caller can anchor a
-// menu to it.
+// Chip draws a compact pill on the theme's surface, which takes its hover color under the pointer. It returns the pill, so a caller can anchor a menu to it.
 func Chip(c *ui.Context, p ChipProps) ui.Element {
 	t := c.Theme()
 	label := p.AccessLabel

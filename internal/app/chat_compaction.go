@@ -8,8 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// compactionRow marks where older messages were summarized, opening to the
-// summary the model keeps in their place.
+// compactionRow marks where older messages were summarized, opening to the summary the model keeps in their place.
 func (a *App) compactionRow(c *ui.Context, conv *agent.Conversation) {
 	t := c.Theme()
 	key := fmt.Sprintf("%d:compaction", conv.ID)

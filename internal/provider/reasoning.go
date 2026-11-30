@@ -5,8 +5,7 @@ import (
 	"strings"
 )
 
-// modelReasoningEfforts reads the effort levels a model accepts, from the
-// catalog's reasoning object and the level lists some gateways return.
+// modelReasoningEfforts reads the effort levels a model accepts, from the catalog's reasoning object and the level lists some gateways return.
 func modelReasoningEfforts(m wireModel) []string {
 	if levels := declaredReasoningEfforts(m); len(levels) > 0 {
 		return levels
@@ -14,8 +13,7 @@ func modelReasoningEfforts(m wireModel) []string {
 	return reasoningEfforts(reasoningRaw(m))
 }
 
-// reasoningRaw returns the model's reasoning metadata, from the catalog's
-// capabilities when it has them and from the flat field otherwise.
+// reasoningRaw returns the model's reasoning metadata, from the catalog's capabilities when it has them and from the flat field otherwise.
 func reasoningRaw(m wireModel) json.RawMessage {
 	if m.Capabilities != nil {
 		if raw := m.Capabilities.Reasoning; len(raw) > 0 && string(raw) != "null" {
@@ -25,8 +23,7 @@ func reasoningRaw(m wireModel) json.RawMessage {
 	return m.Reasoning
 }
 
-// reasoningEfforts reads an effort list from a reasoning object or a bare
-// array. Other shapes, such as a boolean, name no level.
+// reasoningEfforts reads an effort list from a reasoning object or a bare array. Other shapes, such as a boolean, name no level.
 func reasoningEfforts(raw json.RawMessage) []string {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
@@ -44,9 +41,7 @@ func reasoningEfforts(raw json.RawMessage) []string {
 	return nil
 }
 
-// declaredReasoningEfforts reads the level lists a gateway may send beside
-// reasoning, as Magpie does with reasoning_levels and
-// supported_reasoning_levels.
+// declaredReasoningEfforts reads the level lists a gateway may send beside reasoning, as Magpie does with reasoning_levels and supported_reasoning_levels.
 func declaredReasoningEfforts(m wireModel) []string {
 	for _, raw := range []json.RawMessage{m.ReasoningLevels, m.ReasoningEfforts, m.ReasoningOptions, m.SupportedReasoningLevels} {
 		if levels := parseReasoningLevels(raw); len(levels) > 0 {
@@ -56,9 +51,7 @@ func declaredReasoningEfforts(m wireModel) []string {
 	return nil
 }
 
-// parseReasoningLevels reads a level list in the shapes gateways use: names,
-// objects naming an effort, or OpenCode's reasoning_options objects with
-// values.
+// parseReasoningLevels reads a level list in the shapes gateways use: names, objects naming an effort, or OpenCode's reasoning_options objects with values.
 func parseReasoningLevels(raw json.RawMessage) []string {
 	var items []json.RawMessage
 	if err := json.Unmarshal(raw, &items); err != nil {
@@ -93,8 +86,7 @@ func parseReasoningLevels(raw json.RawMessage) []string {
 	return normalizeEfforts(values)
 }
 
-// normalizeEfforts keeps the catalog's order, dropping duplicates and the
-// default, which is the choice before any level.
+// normalizeEfforts keeps the catalog's order, dropping duplicates and the default, which is the choice before any level.
 func normalizeEfforts(values []string) []string {
 	seen := map[string]bool{}
 	out := make([]string, 0, len(values))

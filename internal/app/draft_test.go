@@ -9,8 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Typing pauses before the draft is written, so a fast typist writes the
-// database once instead of on every key.
+// Typing pauses before the draft is written, so a fast typist writes the database once instead of on every key.
 func TestDraftSaveDebounced(t *testing.T) {
 	a := New()
 	a.dataDir = t.TempDir()

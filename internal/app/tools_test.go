@@ -75,8 +75,7 @@ func TestDraftWorkspaceChoice(t *testing.T) {
 	}
 }
 
-// An assistant message with a lone tool call draws a summary line, opening to
-// the call and its result, as opencode's timeline does.
+// An assistant message with a lone tool call draws a summary line, opening to the call and its result, as opencode's timeline does.
 func TestToolCard(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -158,8 +157,7 @@ func TestToolDiff(t *testing.T) {
 	}
 }
 
-// A running change shows the diff progress reported, so an edit's diff is
-// visible before the call settles.
+// A running change shows the diff progress reported, so an edit's diff is visible before the call settles.
 func TestToolDiffWhileRunning(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -222,8 +220,7 @@ func TestToolOutputTruncated(t *testing.T) {
 	}
 }
 
-// A shell command that exited non-zero says so on its row, before it is
-// opened.
+// A shell command that exited non-zero says so on its row, before it is opened.
 func TestToolShellExit(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -315,8 +312,7 @@ func TestToolSummary(t *testing.T) {
 	}
 }
 
-// Consecutive calls fold into one activity row, which opens to their own
-// rows.
+// Consecutive calls fold into one activity row, which opens to their own rows.
 func TestToolGroup(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -466,8 +462,7 @@ func TestToolGroupRunning(t *testing.T) {
 	}
 }
 
-// Calls from separate assistant steps fold into one activity row, as
-// opencode's timeline groups across messages.
+// Calls from separate assistant steps fold into one activity row, as opencode's timeline groups across messages.
 func TestToolGroupAcrossMessages(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -704,8 +699,7 @@ func TestToolGroupAcrossMessagesWithReasoning(t *testing.T) {
 	}
 }
 
-// A closed group whose thought still streams leaves the working status to
-// the header.
+// A closed group whose thought still streams leaves the working status to the header.
 func TestToolGroupThinking(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -726,8 +720,7 @@ func TestToolGroupThinking(t *testing.T) {
 	}
 }
 
-// A lone call reads as a summary line like a run of calls, as opencode's
-// timeline does, opening to its own row.
+// A lone call reads as a summary line like a run of calls, as opencode's timeline does, opening to its own row.
 func TestToolGroupSingle(t *testing.T) {
 	a := New()
 	conv := a.current()

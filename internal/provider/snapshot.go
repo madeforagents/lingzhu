@@ -37,8 +37,7 @@ var bundledCatalog = sync.OnceValue(func() *Catalog {
 	return catalog
 })
 
-// BundledCatalog returns the catalog compiled into the app, or nil when the
-// snapshot cannot be read.
+// BundledCatalog returns the catalog compiled into the app, or nil when the snapshot cannot be read.
 func BundledCatalog() *Catalog {
 	return bundledCatalog()
 }

@@ -90,8 +90,7 @@ func TestToolLoop(t *testing.T) {
 	}
 }
 
-// Parts are the record: Text and ToolCalls follow them, and a message that
-// only has text gains a text part for it.
+// Parts are the record: Text and ToolCalls follow them, and a message that only has text gains a text part for it.
 func TestSyncParts(t *testing.T) {
 	only := &Message{Text: "hello"}
 	only.SyncParts()
@@ -121,8 +120,7 @@ func TestSyncParts(t *testing.T) {
 	}
 }
 
-// A loaded conversation comes back whole, and one that never got anything
-// goes.
+// A loaded conversation comes back whole, and one that never got anything goes.
 func TestNormalize(t *testing.T) {
 	conv := &Conversation{Messages: []*Message{
 		{ID: 1, Role: RoleUser, Text: "hi", Done: true},
@@ -236,8 +234,7 @@ func TestReplyMeta(t *testing.T) {
 	}
 }
 
-// Parts are handed to the app at their boundaries, and an earlier copy does
-// not change when the reply keeps streaming.
+// Parts are handed to the app at their boundaries, and an earlier copy does not change when the reply keeps streaming.
 func TestPartBoundaries(t *testing.T) {
 	conv := NewConversation(1)
 	var (
@@ -349,8 +346,7 @@ func (m *twoCallModel) Stream(_ context.Context, _ []Message, _ []ToolDef) (<-ch
 	return ch, nil
 }
 
-// parallelTools holds each call until both have started, so a sequential
-// loop times out instead of passing.
+// parallelTools holds each call until both have started, so a sequential loop times out instead of passing.
 type parallelTools struct {
 	mu      sync.Mutex
 	running int

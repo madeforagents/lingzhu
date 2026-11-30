@@ -10,8 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-// message builds one turn: the user's in a quiet bubble on the right, the
-// assistant's as Markdown, streaming while it comes.
+// message builds one turn: the user's in a quiet bubble on the right, the assistant's as Markdown, streaming while it comes.
 func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
 	t := c.Theme()
 	if m.Role == agent.RoleNotice {
@@ -58,8 +57,7 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 	})
 }
 
-// messagePart draws one text part as a row of its own, so text between calls
-// breaks the run around it rather than joining it.
+// messagePart draws one text part as a row of its own, so text between calls breaks the run around it rather than joining it.
 func (a *App) messagePart(c *ui.Context, part partRef) {
 	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
 		if part.part.Status == agent.PartStreaming {
@@ -70,7 +68,7 @@ func (a *App) messagePart(c *ui.Context, part partRef) {
 	})
 }
 
-// messageParts draws an assistant turn's text and tool calls in order.
+// messageParts draws an assistant turn's parts in order, folding a run of calls into one activity line.
 func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
 	for i := 0; i < len(m.Parts); {
 		part := &m.Parts[i]
@@ -92,9 +90,6 @@ func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 			}
 			i++
 		case agent.PartTool:
-			// A run of calls between text reads as one activity line, as
-			// opencode's timeline does, a lone call included. Empty text parts
-			// do not split it, since they draw nothing.
 			refs := make([]partRef, 0, 4)
 			j := i
 			for j < len(m.Parts) {
@@ -171,8 +166,7 @@ func (a *App) reasoningDetails(c *ui.Context, part *agent.Part) {
 	})
 }
 
-// reasoningGroup draws thoughts one after another as one row, opening to each
-// of them, as opencode's timeline reads a run of thoughts as one.
+// reasoningGroup draws thoughts one after another as one row, opening to each of them, as opencode's timeline reads a run of thoughts as one.
 func (a *App) reasoningGroup(c *ui.Context, conv *agent.Conversation, parts []partRef) {
 	if len(parts) == 0 {
 		return

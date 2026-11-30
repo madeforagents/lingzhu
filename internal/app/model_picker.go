@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// modelPickerDialog chooses the model for one conversation.
+// modelPickerDialog chooses the model for one conversation, or opens provider settings when none exist.
 func (a *App) modelPickerDialog(c *ui.Context) {
 	ui.Modal(c, &a.view.modelPickerOpen, func() {
 		t := c.Theme()
@@ -38,8 +38,6 @@ func (a *App) modelPickerDialog(c *ui.Context) {
 				a.openSettings()
 			}
 			if len(options) == 0 {
-				// Nothing can be chosen yet: the settings action takes the
-				// dropdown's place instead of opening an empty popup.
 				if ui.Button(c, a.text.ManageProviders()).Clicked() {
 					manage()
 				}

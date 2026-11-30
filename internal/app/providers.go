@@ -152,8 +152,7 @@ func (a *App) loadLastModel() {
 	a.lastModel = ref
 }
 
-// rememberModel saves ref as the model conversations without one start
-// from.
+// rememberModel saves ref as the model conversations without one start from.
 func (a *App) rememberModel(ref provider.Ref) {
 	if ref.Provider == "" || ref.Model == "" {
 		return

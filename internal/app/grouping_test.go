@@ -8,8 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A thought in the step that writes the answer belongs to the run of calls
-// before it: the timeline groups parts in order, not whole messages.
+// A thought in the step that writes the answer belongs to the run of calls before it: the timeline groups parts in order, not whole messages.
 func TestFinalThoughtFoldsIntoActivity(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -39,8 +38,6 @@ func TestFinalThoughtFoldsIntoActivity(t *testing.T) {
 		t.Fatalf("the last thought stands outside the group: %q", tt.Texts())
 	}
 
-	// The projection holds the answer's thought in the same run as the
-	// calls, and its text on a row of its own.
 	rows := a.view.rows[conv.ID].rows
 	var group *chatRow
 	for i := range rows {
@@ -75,8 +72,7 @@ func TestFinalThoughtFoldsIntoActivity(t *testing.T) {
 	}
 }
 
-// A thought that starts after a run of calls joins the run, and the header
-// says the reply is working until the answer begins.
+// A thought that starts after a run of calls joins the run, and the header says the reply is working until the answer begins.
 func TestStreamingFinalThoughtJoinsGroup(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -103,7 +99,6 @@ func TestStreamingFinalThoughtJoinsGroup(t *testing.T) {
 		t.Fatal("the streaming thought is not in the run")
 	}
 
-	// The answer begins, so the thought settles and the text follows.
 	conv.Messages[1].Parts[2].Status = agent.PartDone
 	conv.Messages[1].Parts = append(conv.Messages[1].Parts, agent.Part{Type: agent.PartText, Text: "answer", Status: agent.PartDone})
 	conv.Messages[1].Text, conv.Messages[1].Done = "answer", true
@@ -119,8 +114,7 @@ func TestStreamingFinalThoughtJoinsGroup(t *testing.T) {
 	}
 }
 
-// activityHolds reports whether the conversation's run of activity keeps a
-// reasoning part with this text.
+// activityHolds reports whether the conversation's run of activity keeps a reasoning part with this text.
 func activityHolds(a *App, conv *agent.Conversation, text string) bool {
 	for _, row := range a.rowsFor(conv) {
 		if row.kind != chatRowActivity || len(row.parts) < 2 {
@@ -135,8 +129,7 @@ func activityHolds(a *App, conv *agent.Conversation, text string) bool {
 	return false
 }
 
-// A thought folds into a call even when it is the only call, as opencode's
-// default timeline groups thoughts with the calls beside them.
+// A thought folds into a call even when it is the only call, as opencode's default timeline groups thoughts with the calls beside them.
 func TestThoughtFoldsIntoOneCall(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -169,8 +162,7 @@ func TestThoughtFoldsIntoOneCall(t *testing.T) {
 	}
 }
 
-// Thoughts one after another read as one row, opening to each of them, as
-// opencode's timeline shows a run of thoughts.
+// Thoughts one after another read as one row, opening to each of them, as opencode's timeline shows a run of thoughts.
 func TestThoughtRunReadsAsOne(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -203,8 +195,7 @@ func TestThoughtRunReadsAsOne(t *testing.T) {
 	}
 }
 
-// The separate style lists reads and file changes on rows of their own,
-// named by the files they touched.
+// The separate style lists reads and file changes on rows of their own, named by the files they touched.
 func TestTimelineSeparateRows(t *testing.T) {
 	a := New()
 	a.timelineStyle = timelineSeparate
@@ -245,8 +236,7 @@ func TestTimelineSeparateRows(t *testing.T) {
 	}
 }
 
-// In the separate style a failed call stands on a row of its own, apart from
-// the run that worked.
+// In the separate style a failed call stands on a row of its own, apart from the run that worked.
 func TestTimelineSeparateFailure(t *testing.T) {
 	a := New()
 	a.timelineStyle = timelineSeparate

@@ -36,6 +36,7 @@ func (Glob) Definition() agent.ToolDef {
 		`{"type":"object","properties":{"pattern":{"type":"string","description":"Glob pattern to match files against"},"path":{"type":"string","description":"Directory to search. Defaults to the current working directory."},"hidden":{"type":"boolean","description":"Include hidden files and directories (default: false)"},"limit":{"type":"integer","description":"Maximum number of matching files to return (default: 100)"}},"required":["pattern"]}`)
 }
 
+// Requests reports none: finding files is a read, allowed anywhere.
 func (t Glob) Requests(input json.RawMessage, env Env) ([]permission.Request, error) {
 	var in globInput
 	if err := decode(input, &in); err != nil {
@@ -47,7 +48,6 @@ func (t Glob) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if _, err := env.resolve(in.Path); err != nil {
 		return nil, err
 	}
-	// Finding files is a read, allowed anywhere without an extra request.
 	return []permission.Request{{
 		Action:    "glob",
 		Resources: []string{in.Pattern},

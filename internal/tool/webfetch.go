@@ -157,8 +157,7 @@ func (WebFetch) Run(ctx context.Context, input json.RawMessage, _ Env) (agent.To
 	return agent.ToolResult{Output: content}, nil
 }
 
-// parseWebURL checks a fetch target and drops its fragment, which never
-// reaches the server.
+// parseWebURL checks a fetch target and drops its fragment, which never reaches the server.
 func parseWebURL(value string) (*url.URL, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -215,8 +214,7 @@ func webFetchAccept(format string) string {
 	}
 }
 
-// webFetchReadable reports whether a response body is text the model can
-// use. An empty type is read as text rather than refused.
+// webFetchReadable reports whether a response body is text the model can use. An empty type is read as text rather than refused.
 func webFetchReadable(mediaType string) bool {
 	if mediaType == "" || strings.HasPrefix(mediaType, "text/") {
 		return true

@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// permissionDialog asks the user to allow or refuse the open request.
+// permissionDialog asks the user to allow or refuse the open request and ignores dismissals.
 func (a *App) permissionDialog(c *ui.Context) {
 	modal := ui.Modal(c, &a.view.permissionOpen, func() {
 		prompt := a.view.permission
@@ -52,8 +52,6 @@ func (a *App) permissionDialog(c *ui.Context) {
 		})
 	})
 	if modal.Dismissed() && a.view.permission != nil {
-		// An approval needs an explicit answer, so Escape and outside
-		// clicks keep the dialog open.
 		a.view.permissionOpen = true
 	}
 }

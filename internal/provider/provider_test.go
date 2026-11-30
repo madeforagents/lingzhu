@@ -10,8 +10,7 @@ import (
 	"testing"
 )
 
-// presetConfig is a preset's defaults as a configured provider, as the app's
-// settings form builds one.
+// presetConfig is a preset's defaults as a configured provider, as the app's settings form builds one.
 func presetConfig(t *testing.T, id PresetID) Config {
 	t.Helper()
 	preset, ok := PresetByID(id)
@@ -92,8 +91,7 @@ func TestListOpenAI(t *testing.T) {
 	}
 }
 
-// The catalog's effort list is kept, and a toggle-only model offers no
-// level to choose.
+// The catalog's effort list is kept, and a toggle-only model offers no level to choose.
 func TestListReasoningEfforts(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, `{"data":[
@@ -123,8 +121,7 @@ func TestListReasoningEfforts(t *testing.T) {
 	}
 }
 
-// Level lists beside reasoning, as Magpie returns them, are kept as is. An
-// empty list means the model offers no level, so none is invented.
+// Level lists beside reasoning, as Magpie returns them, are kept as is. An empty list means the model offers no level, so none is invented.
 func TestListReasoningLevelFields(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, `{"data":[

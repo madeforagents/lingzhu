@@ -37,6 +37,7 @@ func (Read) Definition() agent.ToolDef {
 		`{"type":"object","properties":{"path":{"type":"string","description":"File or directory to read"},"offset":{"type":"integer","description":"The line or directory entry to start reading from (1-based)"},"limit":{"type":"integer","description":"The maximum number of lines or directory entries to read (defaults to and capped at 2000)"}},"required":["path"]}`)
 }
 
+// Requests reports none: reading is allowed anywhere.
 func (t Read) Requests(input json.RawMessage, env Env) ([]permission.Request, error) {
 	var in readInput
 	if err := decode(input, &in); err != nil {
@@ -46,8 +47,6 @@ func (t Read) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if err != nil {
 		return nil, err
 	}
-	// Reading is allowed anywhere, so a path outside the workspace needs
-	// no extra request.
 	return []permission.Request{{
 		Action:    "read",
 		Resources: []string{permission.CleanResource(info.display)},

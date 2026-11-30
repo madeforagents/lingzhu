@@ -10,8 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A tool row sits as far below its text as the next message sits below the
-// tool row.
+// A tool row sits as far below its text as the next message sits below the tool row.
 func TestTimelineGapsConsistent(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -82,8 +81,7 @@ func TestEmptyReasoningHidden(t *testing.T) {
 	}
 }
 
-// A read result is drawn without the empty line its trailing newline would
-// add.
+// A read result is drawn without the empty line its trailing newline would add.
 func TestReadOutputTrailingLine(t *testing.T) {
 	a := New()
 	conv := a.current()

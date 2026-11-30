@@ -6,8 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// appearanceDialog shows the appearance settings over the window. Its
-// options are not built yet; the dialog names them as coming.
+// appearanceDialog shows the appearance settings over the window. Its options are not built yet; the dialog names them as coming.
 func (a *App) appearanceDialog(c *ui.Context) {
 	ui.Modal(c, &a.view.appearanceOpen, func() {
 		t := c.Theme()

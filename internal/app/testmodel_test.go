@@ -12,8 +12,7 @@ import (
 // testReply is what the model in tests streams back.
 const testReply = "test reply"
 
-// newTestApp returns an app whose configured provider is a local test server
-// that streams testReply.
+// newTestApp returns an app whose configured provider is a local test server that streams testReply.
 func newTestApp(t *testing.T) *App {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

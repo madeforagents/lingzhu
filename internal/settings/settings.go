@@ -1,5 +1,4 @@
-// Package settings keeps the app's API keys in the system's credential
-// store. Everything else lives in the SQLite store.
+// Package settings keeps the app's API keys in the system's credential store. Everything else lives in the SQLite store.
 package settings
 
 import (

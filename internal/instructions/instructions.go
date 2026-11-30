@@ -1,6 +1,4 @@
-// Package instructions discovers the AGENTS.md files a workspace inherits:
-// the app's global one, then CLAUDE.md or AGENTS.md from the workspace up to
-// the project root, as opencode does.
+// Package instructions discovers the AGENTS.md files a workspace inherits: the app's global one, then CLAUDE.md or AGENTS.md from the workspace up to the project root, as opencode does.
 package instructions
 
 import (
@@ -12,16 +10,13 @@ import (
 	"strings"
 )
 
-// Snapshot is the instruction text a model reads and the digest of every
-// file it came from. The digests let a conversation name what changed.
+// Snapshot is the instruction text a model reads and the digest of every file it came from. The digests let a conversation name what changed.
 type Snapshot struct {
 	Text    string
 	Digests map[string]string
 }
 
-// Discover reads the instruction files for workspace. globalDir is the
-// app's global configuration directory; the home directory is consulted for
-// ~/.claude/CLAUDE.md when the global AGENTS.md is absent.
+// Discover reads the instruction files for workspace, including the global one and ~/.claude/CLAUDE.md.
 func Discover(workspace, globalDir, homeDir string) Snapshot {
 	files := discoverFiles(workspace, globalDir, homeDir)
 	snapshot := Snapshot{
@@ -47,6 +42,7 @@ type instructionFile struct {
 	content string
 }
 
+// discoverFiles lists a workspace's instruction files, preferring AGENTS.md to CLAUDE.md.
 func discoverFiles(workspace, globalDir, homeDir string) []instructionFile {
 	var files []instructionFile
 	seen := map[string]bool{}
@@ -58,8 +54,6 @@ func discoverFiles(workspace, globalDir, homeDir string) []instructionFile {
 		seen[path] = true
 		files = append(files, instructionFile{path: path, content: content})
 	}
-	// addFirst takes the first readable file of a group: AGENTS.md stands in
-	// for a missing CLAUDE.md in the same directory.
 	addFirst := func(paths []string) {
 		for _, path := range paths {
 			if content, ok := readFile(path); ok {
@@ -118,9 +112,7 @@ func digest(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// projectRoot is the nearest directory at or above workspace with a .git
-// entry, as opencode stops its instruction walk at the project root. Without
-// one the workspace itself is the root.
+// projectRoot is the nearest directory at or above workspace with a .git entry, as opencode stops its instruction walk at the project root. Without one the workspace itself is the root.
 func projectRoot(workspace string) string {
 	root := workspace
 	for dir := workspace; ; {

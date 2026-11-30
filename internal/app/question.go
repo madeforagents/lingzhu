@@ -12,12 +12,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// errQuestionDismissed is what a tool call hears when the user closes the
-// question dialog.
+// errQuestionDismissed is what a tool call hears when the user closes the question dialog.
 var errQuestionDismissed = agent.ErrDismissed
 
-// questionPrompt is one question tool call waiting for the user. selected
-// and custom hold an answer per question.
+// questionPrompt is one question tool call waiting for the user. selected and custom hold an answer per question.
 type questionPrompt struct {
 	questions []tool.QuestionPrompt
 	index     int
@@ -59,8 +57,7 @@ func (a *App) askQuestions(ctx context.Context, questions []tool.QuestionPrompt)
 	}
 }
 
-// enqueueQuestion adds a prompt to the question queue and shows it when no
-// other prompt holds the dialog.
+// enqueueQuestion adds a prompt to the question queue and shows it when no other prompt holds the dialog.
 func (a *App) enqueueQuestion(prompt *questionPrompt) bool {
 	if a.Win == nil {
 		return false
@@ -105,8 +102,7 @@ func (a *App) showNextQuestion() {
 	a.view.questionOpen = false
 }
 
-// submitQuestion answers the current question and moves to the next one, or
-// returns the whole answer set after the last.
+// submitQuestion answers the current question and moves to the next one, or returns the whole answer set after the last.
 func (a *App) submitQuestion() {
 	prompt := a.view.question
 	if prompt == nil {
@@ -142,8 +138,7 @@ func (a *App) finishQuestion(answers [][]string) {
 	a.showNextQuestion()
 }
 
-// dismissQuestion tells the waiting tool call that the user closed the
-// dialog.
+// dismissQuestion tells the waiting tool call that the user closed the dialog.
 func (a *App) dismissQuestion() {
 	prompt := a.view.question
 	if prompt == nil {

@@ -8,13 +8,10 @@ import (
 	"lingzhu/internal/provider"
 )
 
-// modelRefreshInterval is how often a running app checks the providers'
-// model catalogs, as OpenCode refreshes its provider lists.
+// modelRefreshInterval is how often a running app checks the providers' model catalogs, as OpenCode refreshes its provider lists.
 const modelRefreshInterval = 10 * time.Minute
 
-// StartModelRefresh fetches the model lists now and keeps refreshing them
-// while the app runs, so metadata such as reasoning efforts stays current
-// without reconnecting a provider.
+// StartModelRefresh fetches the model lists now and keeps refreshing them while the app runs, so metadata such as reasoning efforts stays current without reconnecting a provider.
 func (a *App) StartModelRefresh() {
 	a.stopModelRefresh()
 	a.RefreshModels()
@@ -45,8 +42,7 @@ func (a *App) stopModelRefresh() {
 	}
 }
 
-// RefreshModels fetches every configured provider's model list in the
-// background. A failed or empty fetch keeps the cached list.
+// RefreshModels fetches every configured provider's model list in the background. A failed or empty fetch keeps the cached list.
 func (a *App) RefreshModels() {
 	if a.closed {
 		return
@@ -59,8 +55,7 @@ func (a *App) RefreshModels() {
 	}
 }
 
-// refreshModels fetches one provider's models, applying them on the UI
-// thread. Without a window, as in tests, it fetches at once.
+// refreshModels fetches one provider's models, applying them on the UI thread. Without a window, as in tests, it fetches at once.
 func (a *App) refreshModels(cfg provider.Config) {
 	key := a.keys[cfg.ID]
 	fetch := func() ([]provider.Model, error) {
@@ -88,9 +83,7 @@ func (a *App) refreshModels(cfg provider.Config) {
 	}()
 }
 
-// applyModels replaces a provider's cached models, keeping the ones the
-// user hid and the open settings form in step. A result fetched with a
-// provider or key that has since changed is dropped.
+// applyModels replaces a provider's cached models, keeping the ones the user hid and the open settings form in step. A result fetched with a provider or key that has since changed is dropped.
 func (a *App) applyModels(expected provider.Config, key string, models []provider.Model) {
 	cfg, ok := a.providerByID(expected.ID)
 	if !ok || !sameProviderConfig(cfg, expected) || a.keys[cfg.ID] != key {
@@ -116,8 +109,7 @@ func (a *App) applyModels(expected provider.Config, key string, models []provide
 	}
 }
 
-// sameProviderConfig reports whether two snapshots describe the same
-// endpoint, so a model list fetched from an edited provider is not applied.
+// sameProviderConfig reports whether two snapshots describe the same endpoint, so a model list fetched from an edited provider is not applied.
 func sameProviderConfig(a, b provider.Config) bool {
 	return a.Preset == b.Preset &&
 		a.BaseURL == b.BaseURL &&
@@ -125,8 +117,7 @@ func sameProviderConfig(a, b provider.Config) bool {
 		a.ModelsPath == b.ModelsPath
 }
 
-// keepDisabled carries the models the user hid from the cached list to the
-// fetched one.
+// keepDisabled carries the models the user hid from the cached list to the fetched one.
 func keepDisabled(cached, fetched []provider.Model) []provider.Model {
 	disabled := map[string]bool{}
 	for _, model := range cached {

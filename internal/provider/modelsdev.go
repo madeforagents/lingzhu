@@ -10,12 +10,10 @@ import (
 	"strings"
 )
 
-// CatalogURL is the catalog OpenCode reads its model metadata from: every
-// model type it keeps, with the hidden OpenAI subscription lists included.
+// CatalogURL is the catalog OpenCode reads its model metadata from: every model type it keeps, with the hidden OpenAI subscription lists included.
 const CatalogURL = "https://models.opencode.ai/experimental/v2.0/api.json?type=chat,decision,image,video,realtime,embedding,transcription&include=openai-codex,openai-chatgpt"
 
-// Catalog keeps the effort levels the catalog names for known providers and
-// models, indexed for the lookups a provider's own model list needs.
+// Catalog keeps the effort levels the catalog names for known providers and models, indexed for the lookups a provider's own model list needs.
 type Catalog struct {
 	providers map[string]map[string][]string
 	canonical map[string][]string
@@ -35,9 +33,7 @@ type catalogModel struct {
 	} `json:"capabilities"`
 }
 
-// ParseCatalog reads a catalog in the v1 shape with reasoning_options or the
-// v2 shape with capabilities.reasoning. Models that name no effort are left
-// out: they offer no level to choose.
+// ParseCatalog reads a catalog in the v1 shape with reasoning_options or the v2 shape with capabilities.reasoning. Models that name no effort are left out: they offer no level to choose.
 func ParseCatalog(body []byte) (*Catalog, error) {
 	var source map[string]catalogProvider
 	if err := json.Unmarshal(body, &source); err != nil {
@@ -66,9 +62,7 @@ func ParseCatalog(body []byte) (*Catalog, error) {
 	return catalog, nil
 }
 
-// FetchCatalogBody downloads the raw catalog, using etag to skip an
-// unchanged body. notModified reports a 304, with the previous catalog still
-// current. The caller caches the body and parses it.
+// FetchCatalogBody downloads the raw catalog, using etag to skip an unchanged body. notModified reports a 304, with the previous catalog still current. The caller caches the body and parses it.
 func FetchCatalogBody(ctx context.Context, client *http.Client, url, etag string) (body []byte, nextETag string, notModified bool, err error) {
 	if client == nil {
 		client = http.DefaultClient
@@ -100,9 +94,7 @@ func FetchCatalogBody(ctx context.Context, client *http.Client, url, etag string
 	return body, resp.Header.Get("ETag"), false, nil
 }
 
-// Lookup finds a model's effort levels: by provider and model, by a provider
-// prefix some gateways put in the model ID, by canonical ID, or by a model ID
-// only one catalog entry has.
+// Lookup finds a model's effort levels: by provider and model, by a provider prefix some gateways put in the model ID, by canonical ID, or by a model ID only one catalog entry has.
 func (c *Catalog) Lookup(providerID, modelID string) []string {
 	if c == nil {
 		return nil
@@ -129,8 +121,7 @@ func (c *Catalog) Lookup(providerID, modelID string) []string {
 	return nil
 }
 
-// catalogEfforts reads one catalog model's effort levels, preferring the
-// catalog's reasoning object over its older reasoning_options list.
+// catalogEfforts reads one catalog model's effort levels, preferring the catalog's reasoning object over its older reasoning_options list.
 func catalogEfforts(model catalogModel) []string {
 	raw := model.Reasoning
 	if model.Capabilities != nil {
@@ -144,8 +135,7 @@ func catalogEfforts(model catalogModel) []string {
 	return parseReasoningLevels(model.ReasoningOptions)
 }
 
-// rememberEfforts keeps one entry per distinct level list, so a model ID
-// shared by providers with the same levels is still unambiguous.
+// rememberEfforts keeps one entry per distinct level list, so a model ID shared by providers with the same levels is still unambiguous.
 func rememberEfforts(list [][]string, efforts []string) [][]string {
 	for _, existing := range list {
 		if slices.Equal(existing, efforts) {

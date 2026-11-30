@@ -8,8 +8,7 @@ import (
 	"lingzhu/internal/agent"
 )
 
-// A long output is cut, its full text is saved, and a shell's ending stays
-// on the row.
+// A long output is cut, its full text is saved, and a shell's ending stays on the row.
 func TestClipOutputSavesFullText(t *testing.T) {
 	dir := t.TempDir()
 	runtime := NewRuntime(dir, "ses_test", nil)

@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// ASCII text is estimated at four characters a token, while other runes
-// count one each.
+// ASCII text is estimated at four characters a token, while other runes count one each.
 func TestEstimateTokens(t *testing.T) {
 	if got := estimateTokens("abcdefgh"); got != 2 {
 		t.Errorf("ascii tokens %d", got)
@@ -69,8 +68,7 @@ func TestCompact(t *testing.T) {
 	}
 }
 
-// An over-budget request compacts the first turn even when only two turns
-// exist.
+// An over-budget request compacts the first turn even when only two turns exist.
 func TestCompactIfNeeded(t *testing.T) {
 	conv := NewConversation(1)
 	long := strings.Repeat("x", 2000)
@@ -108,8 +106,7 @@ func TestCompactIfNeeded(t *testing.T) {
 	}
 }
 
-// A send over the model's window compacts first, then asks the model with
-// the summary in place.
+// A send over the model's window compacts first, then asks the model with the summary in place.
 func TestSendCompactsBeforeRequest(t *testing.T) {
 	conv := NewConversation(1)
 	long := strings.Repeat("x", 2000)
@@ -158,8 +155,7 @@ func (m *sendCompactionModel) Stream(_ context.Context, messages []Message, tool
 	return ch, nil
 }
 
-// A request over budget caps tool results without touching the stored
-// conversation.
+// A request over budget caps tool results without touching the stored conversation.
 func TestFitMessagesCapsToolOutput(t *testing.T) {
 	messages := []Message{{Role: RoleTool, Text: strings.Repeat("x", 40_000)}}
 	got := fitMessages(messages, nil, 1_000)
@@ -171,8 +167,7 @@ func TestFitMessagesCapsToolOutput(t *testing.T) {
 	}
 }
 
-// The cutoff lands before the kept user turns and never splits a tool call
-// from its result.
+// The cutoff lands before the kept user turns and never splits a tool call from its result.
 func TestCutoffForTurns(t *testing.T) {
 	messages := []*Message{
 		{ID: 1, Role: RoleUser},

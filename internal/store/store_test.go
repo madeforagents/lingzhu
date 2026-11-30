@@ -104,8 +104,7 @@ func TestDraftRoundTrip(t *testing.T) {
 	}
 }
 
-// Queued prompts and a compaction summary come back from a reopened
-// database.
+// Queued prompts and a compaction summary come back from a reopened database.
 func TestQueueAndSummaryRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)
@@ -145,8 +144,7 @@ func TestQueueAndSummaryRoundTrip(t *testing.T) {
 	}
 }
 
-// Typing into a conversation keeps its text, and the first save inserts the
-// draft row.
+// Typing into a conversation keeps its text, and the first save inserts the draft row.
 func TestSaveDraftText(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)
@@ -592,8 +590,7 @@ func TestProviderRoundTrip(t *testing.T) {
 	}
 }
 
-// A reply that streamed when the app quit comes back whole, and an empty
-// one goes.
+// A reply that streamed when the app quit comes back whole, and an empty one goes.
 func TestChatsNormalize(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)

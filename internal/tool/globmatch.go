@@ -6,8 +6,7 @@ import (
 	"strings"
 )
 
-// globRegexp turns a glob into a regular expression. It supports "*", "?",
-// character classes, "{a,b}" alternatives, and "**" across path separators.
+// globRegexp turns a glob into a regular expression. It supports "*", "?", character classes, "{a,b}" alternatives, and "**" across path separators.
 func globRegexp(pattern string) (*regexp.Regexp, error) {
 	pattern = strings.ReplaceAll(pattern, `\`, "/")
 	var b strings.Builder
@@ -68,8 +67,7 @@ func globRegexp(pattern string) (*regexp.Regexp, error) {
 	return regexp.Compile(b.String())
 }
 
-// globMatch reports whether name matches pattern. A pattern without a slash
-// also matches a file's base name at any depth.
+// globMatch reports whether name matches pattern. A pattern without a slash also matches a file's base name at any depth.
 func globMatch(re *regexp.Regexp, pattern, name string) bool {
 	if re.MatchString(name) {
 		return true

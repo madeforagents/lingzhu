@@ -6,8 +6,7 @@ import (
 	"lingzhu/internal/provider"
 )
 
-// RefreshModels replaces the cached catalog and keeps the models the user
-// hid.
+// RefreshModels replaces the cached catalog and keeps the models the user hid.
 func TestRefreshModels(t *testing.T) {
 	a := newTestApp(t)
 	a.providers[0].ModelsPath = "/models"

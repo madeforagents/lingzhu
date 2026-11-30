@@ -6,8 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// workspaceMenu lists the folders the user worked in, newest first, and
-// opens the system's picker for another.
+// workspaceMenu lists the folders the user worked in, newest first, and opens the system's picker for another.
 func (a *App) workspaceMenu(conv *agent.Conversation) func(*ui.Menu) {
 	return func(m *ui.Menu) {
 		m.MaxWidth(360)

@@ -1,5 +1,4 @@
-// Command catalog-snapshot refreshes the compressed catalog bundled with the
-// app. Run it through `go generate ./internal/provider`.
+// Command catalog-snapshot refreshes the compressed catalog bundled with the app. Run it through `go generate ./internal/provider`.
 package main
 
 import (
@@ -13,8 +12,7 @@ import (
 	"time"
 )
 
-// Keep this URL in sync with provider.CatalogURL. It is repeated here so
-// the generator still builds before the snapshot it writes exists.
+// Keep this URL in sync with provider.CatalogURL. It is repeated here so the generator still builds before the snapshot it writes exists.
 const catalogURL = "https://models.opencode.ai/experimental/v2.0/api.json?type=chat,decision,image,video,realtime,embedding,transcription&include=openai-codex,openai-chatgpt"
 
 func main() {

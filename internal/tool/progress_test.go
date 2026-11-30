@@ -13,8 +13,7 @@ import (
 	"lingzhu/internal/agent"
 )
 
-// A report goes out at once and then no more than once an interval, so a
-// running tool shows what it has without flooding the view.
+// A report goes out at once and then no more than once an interval, so a running tool shows what it has without flooding the view.
 func TestProgressThrottleSpacesReports(t *testing.T) {
 	var reports []string
 	ctx := agent.WithToolProgress(context.Background(), func(progress agent.ToolProgress) {
@@ -102,8 +101,6 @@ func TestWebFetchReportsBytes(t *testing.T) {
 	releaseNow := func() { once.Do(func() { close(release) }) }
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
-		// Let the connecting report fall outside the throttle window, so the
-		// first chunk is reported before the body ends.
 		time.Sleep(120 * time.Millisecond)
 		io.WriteString(w, "hello")
 		w.(http.Flusher).Flush()
@@ -163,8 +160,7 @@ func TestWebFetchReportsBytes(t *testing.T) {
 	}
 }
 
-// An edit publishes its diff before it settles, so a running row can show the
-// change while the file is written.
+// An edit publishes its diff before it settles, so a running row can show the change while the file is written.
 func TestEditReportsDiff(t *testing.T) {
 	env := testEnv(t)
 	var diffs []string

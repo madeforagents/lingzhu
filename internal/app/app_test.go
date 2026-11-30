@@ -69,8 +69,7 @@ func TestSendMessage(t *testing.T) {
 	}
 }
 
-// Sending without a configured model opens the model picker and keeps the
-// draft, instead of answering locally.
+// Sending without a configured model opens the model picker and keeps the draft, instead of answering locally.
 func TestSendWithoutModel(t *testing.T) {
 	a := New()
 	tt := ui.NewTester(a.View, 1000, 700)
@@ -108,8 +107,7 @@ func TestNewChat(t *testing.T) {
 	}
 }
 
-// A draft is not a session yet: its welcome and composer stay centered
-// together, and the first message sends the composer to the bottom.
+// A draft is not a session yet: its welcome and composer stay centered together, and the first message sends the composer to the bottom.
 func TestTemporaryChatCentered(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
@@ -249,8 +247,7 @@ func TestComposerReasoningHidden(t *testing.T) {
 	}
 }
 
-// A reasoning model offers its levels in the composer, and the choice is
-// what its requests ask for.
+// A reasoning model offers its levels in the composer, and the choice is what its requests ask for.
 func TestComposerReasoning(t *testing.T) {
 	a := newTestApp(t)
 	a.providers[0].Models[0].ReasoningEfforts = []string{"low", "high", "max"}
@@ -302,8 +299,7 @@ func TestModelSwitchDropsReasoning(t *testing.T) {
 	}
 }
 
-// With no models, the picker shows the providers action instead of a
-// dropdown with nothing to choose.
+// With no models, the picker shows the providers action instead of a dropdown with nothing to choose.
 func TestModelPickerWithoutModels(t *testing.T) {
 	a := New()
 	tt := ui.NewTester(a.View, 1000, 700)
@@ -501,8 +497,7 @@ func TestProviderKeyRequired(t *testing.T) {
 	}
 }
 
-// A conversation can choose its own model while new chats start with the
-// same model.
+// A conversation can choose its own model while new chats start with the same model.
 func TestConversationModel(t *testing.T) {
 	a := New()
 	a.dataDir = t.TempDir()
@@ -548,8 +543,7 @@ func TestConversationModel(t *testing.T) {
 	}
 }
 
-// A conversation without its own model uses the one chosen last, and falls
-// back to the first when that model is gone.
+// A conversation without its own model uses the one chosen last, and falls back to the first when that model is gone.
 func TestLastModelFallback(t *testing.T) {
 	a := New()
 	a.providers = []provider.Config{{
@@ -695,8 +689,7 @@ func TestChatsPersist(t *testing.T) {
 	}
 }
 
-// The search dialog filters conversations, Enter opens a result, and
-// Escape closes it.
+// The search dialog filters conversations, Enter opens a result, and Escape closes it.
 func TestSearchChats(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
@@ -837,8 +830,7 @@ func TestSearchKeys(t *testing.T) {
 	}
 }
 
-// The search matches labels without case and message text, and shows every
-// conversation for an empty query.
+// The search matches labels without case and message text, and shows every conversation for an empty query.
 func TestSearchResults(t *testing.T) {
 	a := newTestApp(t)
 	a.current().Title = "Go 并发"
@@ -915,8 +907,7 @@ func TestCloseChat(t *testing.T) {
 	}
 }
 
-// A new conversation is kept as a draft and becomes a saved session with
-// its first message.
+// A new conversation is kept as a draft and becomes a saved session with its first message.
 func TestDraftChat(t *testing.T) {
 	a := newTestApp(t)
 	a.dataDir = t.TempDir()
@@ -960,8 +951,7 @@ func TestDraftChat(t *testing.T) {
 	}
 }
 
-// Unsent text typed in a draft comes back after a restart, as opencode
-// keeps a prompt it has not sent.
+// Unsent text typed in a draft comes back after a restart, as opencode keeps a prompt it has not sent.
 func TestDraftTextPersists(t *testing.T) {
 	a := New()
 	a.dataDir = t.TempDir()
@@ -990,8 +980,7 @@ func TestDraftTextPersists(t *testing.T) {
 	}
 }
 
-// Unsent text in a saved conversation comes back too, as opencode keeps
-// every prompt it has not sent.
+// Unsent text in a saved conversation comes back too, as opencode keeps every prompt it has not sent.
 func TestChatDraftPersists(t *testing.T) {
 	a := newTestApp(t)
 	a.dataDir = t.TempDir()
@@ -1017,8 +1006,7 @@ func TestChatDraftPersists(t *testing.T) {
 	}
 }
 
-// Closing a draft forgets its text, as closing a draft tab in opencode
-// removes what it kept.
+// Closing a draft forgets its text, as closing a draft tab in opencode removes what it kept.
 func TestCloseDraftForgetsText(t *testing.T) {
 	a := New()
 	a.dataDir = t.TempDir()
@@ -1063,8 +1051,7 @@ func TestCloseLastDraft(t *testing.T) {
 	}
 }
 
-// Closing the last saved conversation keeps it in the database, and search
-// reopens it.
+// Closing the last saved conversation keeps it in the database, and search reopens it.
 func TestCloseLastSavedChat(t *testing.T) {
 	a := newTestApp(t)
 	a.dataDir = t.TempDir()

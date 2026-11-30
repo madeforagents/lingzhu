@@ -8,9 +8,7 @@ import (
 // titleBarHeight is the height of the title bar the view draws, in DIPs.
 const titleBarHeight float32 = 40
 
-// TitleBarProps is the window's own title bar: the title it shows, the
-// window whose buttons it draws, and the labels assistive technology reads
-// for them.
+// TitleBarProps is the window's own title bar: the title it shows, the window whose buttons it draws, and the labels assistive technology reads for them.
 type TitleBarProps struct {
 	Title         string
 	Window        *mygo.Window
@@ -20,9 +18,7 @@ type TitleBarProps struct {
 	CloseLabel    string
 }
 
-// TitleBar draws the window's title bar and controls, which replace the
-// system ones (mygo.WindowOptions.HideWindowButtons). The bar moves the
-// window, and a double click on it maximizes or restores the window.
+// TitleBar draws the window's own title bar, which moves the window and replaces the system buttons.
 func TitleBar(c *ui.Context, p TitleBarProps) {
 	t := c.Theme()
 	ink := t.Text
@@ -72,8 +68,7 @@ func TitleBar(c *ui.Context, p TitleBarProps) {
 		})
 }
 
-// windowControl is the kind of window button, which picks its glyph and the
-// color it takes under the pointer.
+// windowControl is the kind of window button, which picks its glyph and the color it takes under the pointer.
 type windowControl uint8
 
 const (
@@ -83,9 +78,7 @@ const (
 	controlClose
 )
 
-// windowButton draws one window control: a square with a glyph that takes the
-// theme's hover and pressed colors, and turns red when it closes the window.
-// It is a ButtonBase, so Enter and Space press it as a click does.
+// windowButton draws one window control; maximize takes the platform button for snap layouts.
 func windowButton(c *ui.Context, label string, control windowControl, onClick func()) {
 	t := c.Theme()
 	const width float32 = 46
@@ -95,7 +88,6 @@ func windowButton(c *ui.Context, label string, control windowControl, onClick fu
 		Label(label).
 		Background(t.Background)
 	if control == controlMaximize || control == controlRestore {
-		// Windows 11 shows its snap layouts over the maximize button.
 		button = button.MaximizeButton()
 	}
 	hovered, pressed := button.Hovered(), button.Pressed()
@@ -140,8 +132,7 @@ func drawMaximizeGlyph(p *ui.Painter, r ui.Rect, ink ui.Color) {
 	p.Stroke(ui.Rect{X: cx - 5, Y: cy - 5, W: 10, H: 10}, ink, 0, 1)
 }
 
-// drawRestoreGlyph draws two overlapping squares, the front one filled with
-// the button's background so only its outline shows over the back one.
+// drawRestoreGlyph draws two overlapping squares, the front one filled with the button's background so only its outline shows over the back one.
 func drawRestoreGlyph(p *ui.Painter, r ui.Rect, ink, bg ui.Color) {
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	back := ui.Rect{X: cx - 3, Y: cy - 5, W: 8, H: 8}

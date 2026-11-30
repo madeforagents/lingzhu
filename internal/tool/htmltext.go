@@ -8,14 +8,12 @@ import (
 	xhtml "golang.org/x/net/html"
 )
 
-// htmlToMarkdown reads a page as Markdown: headings, links, emphasis and code
-// keep enough of their shape for the model to follow the page.
+// htmlToMarkdown reads a page as Markdown: headings, links, emphasis and code keep enough of their shape for the model to follow the page.
 func htmlToMarkdown(source string) string {
 	return convertHTML(source, true)
 }
 
-// htmlToText reads a page as plain text, with block boundaries as line
-// breaks.
+// htmlToText reads a page as plain text, with block boundaries as line breaks.
 func htmlToText(source string) string {
 	return convertHTML(source, false)
 }
@@ -30,8 +28,7 @@ func convertHTML(source string, markdown bool) string {
 	return strings.TrimSpace(w.buf.String())
 }
 
-// htmlTextWriter turns parsed nodes into text. Whitespace outside pre blocks
-// collapses, so markup indentation does not reach the model.
+// htmlTextWriter turns parsed nodes into text. Whitespace outside pre blocks collapses, so markup indentation does not reach the model.
 type htmlTextWriter struct {
 	buf          bytes.Buffer
 	last         byte
@@ -40,8 +37,7 @@ type htmlTextWriter struct {
 	pendingSpace bool
 }
 
-// raw writes text after the space the previous word left pending, so an
-// inline marker does not join two words.
+// raw writes text after the space the previous word left pending, so an inline marker does not join two words.
 func (w *htmlTextWriter) raw(text string) {
 	if text == "" {
 		return
@@ -61,8 +57,7 @@ func (w *htmlTextWriter) write(text string) {
 	w.last = text[len(text)-1]
 }
 
-// flushSpace writes the space a word boundary asked for, unless the line
-// already ends in one.
+// flushSpace writes the space a word boundary asked for, unless the line already ends in one.
 func (w *htmlTextWriter) flushSpace() {
 	if !w.pendingSpace {
 		return
@@ -79,7 +74,6 @@ func (w *htmlTextWriter) rune(r rune) {
 	if r < 128 {
 		w.last = byte(r)
 	} else {
-		// line only compares ASCII, so a multi-byte rune is any other byte.
 		w.last = 0
 	}
 }

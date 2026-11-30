@@ -7,9 +7,7 @@ import (
 	"lingzhu/internal/agent"
 )
 
-// reasoningDelta reads reasoning text in the order providers send it and
-// names the scalar field it came from. Structured details yield text but no
-// scalar field.
+// reasoningDelta reads reasoning text in the order providers send it and names the scalar field it came from. Structured details yield text but no scalar field.
 func reasoningDelta(content, reasoning, text, details json.RawMessage) (string, string) {
 	if value := reasoningText(content); value != "" {
 		return value, "reasoning_content"
@@ -23,9 +21,7 @@ func reasoningDelta(content, reasoning, text, details json.RawMessage) (string, 
 	return reasoningText(details), ""
 }
 
-// mergeReasoningDetails folds streamed detail fragments into the detail list
-// a provider replays. Consecutive text or summary pieces of the same kind
-// join; encrypted entries and conflicting identities stay separate.
+// mergeReasoningDetails joins streamed detail fragments, keeping encrypted and differently identified entries apart.
 func mergeReasoningDetails(current []json.RawMessage, raw json.RawMessage) []json.RawMessage {
 	if len(raw) == 0 {
 		return current
@@ -57,8 +53,7 @@ func mergeReasoningDetails(current []json.RawMessage, raw json.RawMessage) []jso
 	return current
 }
 
-// mergeReasoningDetail joins one text or summary fragment onto the previous
-// detail when their identities agree.
+// mergeReasoningDetail joins one fragment onto the previous detail when their identities agree, keeping an earlier signature.
 func mergeReasoningDetail(previous, next map[string]json.RawMessage) (map[string]json.RawMessage, bool) {
 	kind := detailString(previous, "type")
 	if kind == "" || kind != detailString(next, "type") {
@@ -97,8 +92,6 @@ func mergeReasoningDetail(previous, next map[string]json.RawMessage) (map[string
 	if encoded, err := json.Marshal(text); err == nil {
 		merged[textKey] = encoded
 	}
-	// A later fragment may carry the signature for text that streamed
-	// earlier, and an empty fragment must not erase one already seen.
 	for _, key := range []string{"signature", "format"} {
 		if detailString(previous, key) != "" && detailString(next, key) == "" {
 			merged[key] = previous[key]
@@ -120,8 +113,7 @@ func detailString(detail map[string]json.RawMessage, key string) string {
 	return value
 }
 
-// detailSameOrMissing reports whether two detail objects agree on a field,
-// treating an absent or null field as no conflict.
+// detailSameOrMissing reports whether two detail objects agree on a field, treating an absent or null field as no conflict.
 func detailSameOrMissing(previous, next map[string]json.RawMessage, key string) bool {
 	left, leftOK := previous[key]
 	right, rightOK := next[key]
@@ -135,8 +127,7 @@ func isNull(raw json.RawMessage) bool {
 	return len(raw) == 0 || string(bytes.TrimSpace(raw)) == "null"
 }
 
-// applyReasoning replays the provider-owned reasoning fields on an assistant
-// message, but never hands one provider's native data to another.
+// applyReasoning replays the provider-owned reasoning fields on an assistant message, but never hands one provider's native data to another.
 func applyReasoning(target *chatMessage, source agent.Message, providerID string) {
 	if source.Meta == nil || len(source.Meta.Native) == 0 {
 		return
@@ -168,8 +159,7 @@ func applyReasoning(target *chatMessage, source agent.Message, providerID string
 	}
 }
 
-// hasKimiDetail reports Kimi's bare summary/encrypted detail kinds, which
-// need reasoning_content replayed beside them.
+// hasKimiDetail reports Kimi's bare summary/encrypted detail kinds, which need reasoning_content replayed beside them.
 func hasKimiDetail(raw json.RawMessage) bool {
 	var details []map[string]json.RawMessage
 	if json.Unmarshal(raw, &details) != nil {
@@ -194,8 +184,7 @@ func reasoningTextOfMessage(message agent.Message) string {
 	return ""
 }
 
-// replayReasoningDetails removes the stream-only index from the detail kinds
-// that reject it on a request, leaving structured OpenRouter entries intact.
+// replayReasoningDetails removes the stream-only index from the detail kinds that reject it on a request, leaving structured OpenRouter entries intact.
 func replayReasoningDetails(raw json.RawMessage) json.RawMessage {
 	var details []map[string]json.RawMessage
 	if json.Unmarshal(raw, &details) != nil {

@@ -1,6 +1,4 @@
-// Package permission decides whether a tool call may run, mirroring
-// opencode's rules: the last matching rule wins, and saved approvals settle
-// a request that would otherwise ask.
+// Package permission decides whether a tool call may run, mirroring opencode's rules: the last matching rule wins, and saved approvals settle a request that would otherwise ask.
 package permission
 
 import (
@@ -31,24 +29,21 @@ const (
 // ErrDenied says a tool call was refused.
 var ErrDenied = errors.New("permission denied")
 
-// Rule lets or refuses an action on resources matching Resource. "*" and
-// "?" are wildcards.
+// Rule lets or refuses an action on resources matching Resource. "*" and "?" are wildcards.
 type Rule struct {
 	Action   string
 	Resource string
 	Effect   Effect
 }
 
-// Request is one tool action to check. Save lists the patterns an "always"
-// answer remembers; empty falls back to Resources.
+// Request is one tool action to check. Save lists the patterns an "always" answer remembers; empty falls back to Resources.
 type Request struct {
 	Action    string
 	Resources []string
 	Save      []string
 }
 
-// Defaults are the rules the app starts with, as opencode's: every action is
-// allowed, except writing outside the workspace, which asks.
+// Defaults are the rules the app starts with, as opencode's: every action is allowed, except writing outside the workspace, which asks.
 func Defaults() []Rule {
 	return []Rule{
 		{Action: "read", Resource: "*", Effect: Allow},
@@ -113,8 +108,7 @@ func Saved(req Request) []Rule {
 	return rules
 }
 
-// IsPath reports whether an action's resources are file paths, which match
-// without case on Windows.
+// IsPath reports whether an action's resources are file paths, which match without case on Windows.
 func IsPath(action string) bool {
 	switch action {
 	case "read", "edit", "external_directory":
@@ -130,10 +124,8 @@ func matchResource(action, pattern, resource string) bool {
 	return match(pattern, resource)
 }
 
-// match matches a wildcard pattern where "*" is any run of characters and
-// "?" is one.
+// match matches a wildcard pattern where "*" is any run of characters and "?" is one.
 func match(pattern, value string) bool {
-	// Iterative wildcard matching avoids a regexp for every check.
 	p, v := 0, 0
 	star, mark := -1, 0
 	for v < len(value) {

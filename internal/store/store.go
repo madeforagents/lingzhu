@@ -1,5 +1,4 @@
-// Package store keeps the app's conversations, provider settings and
-// preferences in a local SQLite database.
+// Package store keeps the app's conversations, provider settings and preferences in a local SQLite database.
 package store
 
 import (
@@ -19,8 +18,7 @@ import (
 const (
 	fileName = "lingzhu.db"
 
-	// schemaVersion stays 0 while the app is unreleased: the schema is
-	// created whole, without migrations.
+	// schemaVersion stays 0 while the app is unreleased: the schema is created whole, without migrations.
 	schemaVersion = 0
 )
 
@@ -35,9 +33,7 @@ type Chats struct {
 	Conversations []*agent.Conversation
 }
 
-// Open opens the database in dir, creating it and its tables. The app is
-// unreleased, so there are no migrations: a database from an older build is
-// not upgraded.
+// Open opens the database in dir, creating it and its tables. The app is unreleased, so there are no migrations: a database from an older build is not upgraded.
 func Open(dir string) (*Store, error) {
 	if dir == "" {
 		return nil, errors.New("store: no app data directory")

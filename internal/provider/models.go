@@ -107,8 +107,7 @@ type wireList struct {
 	Models []wireModel `json:"models"`
 }
 
-// decodeModels reads the OpenAI list shape, a bare array, or a {"models":[]}
-// list some gateways use.
+// decodeModels reads the OpenAI list shape, a bare array, or a {"models":[]} list some gateways use.
 func decodeModels(body []byte) ([]wireModel, error) {
 	trimmed := strings.TrimSpace(string(body))
 	if trimmed == "" {
@@ -179,8 +178,7 @@ func defaultOutput(p PresetID) int {
 	}
 }
 
-// NewModel makes a model with the preset's conservative defaults, for a
-// model the provider's list did not include.
+// NewModel makes a model with the preset's conservative defaults, for a model the provider's list did not include.
 func NewModel(preset PresetID, id string) Model {
 	return Model{
 		ID:            id,
@@ -191,8 +189,7 @@ func NewModel(preset PresetID, id string) Model {
 	}
 }
 
-// isChatModel filters embeddings, images and speech out of OpenAI's full
-// model list.
+// isChatModel filters embeddings, images and speech out of OpenAI's full model list.
 func isChatModel(id string) bool {
 	l := strings.ToLower(id)
 	for _, word := range []string{

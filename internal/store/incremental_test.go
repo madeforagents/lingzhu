@@ -6,8 +6,7 @@ import (
 	"lingzhu/internal/agent"
 )
 
-// A save updates what changed, removes what is gone, and keeps the rows that
-// are still there, so a long conversation is not rewritten each time.
+// A save updates what changed, removes what is gone, and keeps the rows that are still there, so a long conversation is not rewritten each time.
 func TestSaveChatsIncremental(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)
@@ -26,7 +25,6 @@ func TestSaveChatsIncremental(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Change one message, drop another, and add a conversation.
 	conv.Messages = conv.Messages[:1]
 	conv.Messages = append(conv.Messages, &agent.Message{ID: 3, Role: agent.RoleAssistant, Text: "new", Done: true})
 	conv.Title = "changed"
@@ -51,7 +49,6 @@ func TestSaveChatsIncremental(t *testing.T) {
 		t.Errorf("messages %+v", msgs)
 	}
 
-	// Removing a conversation removes it and its messages.
 	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
 		t.Fatal(err)
 	}

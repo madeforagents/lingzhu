@@ -8,8 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// draftWorkspace lets a draft choose its folder between the welcome and the
-// composer.
+// draftWorkspace lets a draft choose its folder between the welcome and the composer.
 func (a *App) draftWorkspace(c *ui.Context, conv *agent.Conversation) {
 	label := a.text.NoWorkspace()
 	if conv.Workspace != "" {

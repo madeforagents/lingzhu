@@ -9,16 +9,14 @@ import (
 	toolpkg "lingzhu/internal/tool"
 )
 
-// partRef is one visible part of a conversation, with the message that
-// holds it.
+// partRef is one visible part of a conversation, with the message that holds it.
 type partRef struct {
 	message *agent.Message
 	index   int
 	part    *agent.Part
 }
 
-// chatRowKind says what a row holds: a whole message, one text part, a run of
-// activity, or the summary divider.
+// chatRowKind says what a row holds: a whole message, one text part, a run of activity, or the summary divider.
 type chatRowKind uint8
 
 const (
@@ -28,8 +26,7 @@ const (
 	chatRowCompaction
 )
 
-// activityKind says what a run of activity holds: calls and thoughts folded
-// together, reads alone, or file changes alone.
+// activityKind says what a run of activity holds: calls and thoughts folded together, reads alone, or file changes alone.
 type activityKind uint8
 
 const (
@@ -38,15 +35,13 @@ const (
 	activityFile
 )
 
-// Timeline styles: grouped folds a run of calls into one activity row, and
-// separate lists reads and file changes on rows of their own.
+// Timeline styles: grouped folds a run of calls into one activity row, and separate lists reads and file changes on rows of their own.
 const (
 	timelineGrouped  = "grouped"
 	timelineSeparate = "separate"
 )
 
-// chatRow is one row of the message list: a message, one text part of a
-// reply, a run of the agent's thoughts and calls, or a summary divider.
+// chatRow is one row of the message list: a message, one text part of a reply, a run of the agent's thoughts and calls, or a summary divider.
 type chatRow struct {
 	key      any
 	kind     chatRowKind
@@ -55,9 +50,7 @@ type chatRow struct {
 	parts    []partRef
 }
 
-// chatRowSignature hashes the shape of a conversation's messages: what a row
-// projection depends on. Text and part contents grow in place, so only a new
-// message, a new part, or a change that shows or hides a row changes it.
+// chatRowSignature hashes the message shape a row projection depends on, not text that grows in place.
 func chatRowSignature(conv *agent.Conversation, separate bool) uint64 {
 	const (
 		offset64 = 14695981039346656037
@@ -89,13 +82,9 @@ func chatRowSignature(conv *agent.Conversation, separate bool) uint64 {
 		for i := range m.Parts {
 			part := &m.Parts[i]
 			mix(uint64(partKind(part.Type)))
-			// A text part that gains text can stop being hidden, and a
-			// reasoning part only shows while it streams before it has text.
 			if part.Text != "" {
 				mix(3)
 			}
-			// A reasoning part shows while it streams before it has text,
-			// and a failed question folds into the run unlike a working one.
 			if part.Type == agent.PartReasoning || part.Tool == "question" {
 				mix(uint64(partStatus(part.Status)))
 			}
@@ -135,9 +124,7 @@ func partStatus(status string) uint8 {
 	return 5
 }
 
-// partJoinsActivity reports whether a part folds into the run of activity
-// around it, as opencode's default timeline places thoughts and calls. Text
-// and a question stand on their own rows.
+// partJoinsActivity reports whether a part folds into the run of activity around it, as opencode's default timeline places thoughts and calls. Text and a question stand on their own rows.
 func partJoinsActivity(part agent.Part) bool {
 	switch part.Type {
 	case agent.PartText:
@@ -148,8 +135,7 @@ func partJoinsActivity(part agent.Part) bool {
 	return true
 }
 
-// partActivity says which row a call belongs on in the separate timeline
-// style: reads together, file changes together, everything else folded.
+// partActivity says which row a call belongs on in the separate timeline style: reads together, file changes together, everything else folded.
 func partActivity(part agent.Part) activityKind {
 	if part.Type != agent.PartTool {
 		return activityContext
@@ -189,15 +175,12 @@ func (a *App) setTimelineStyle(style string) {
 	}
 }
 
-// rowsFor projects the chosen conversation into list rows in the timeline
-// style the user chose.
+// rowsFor projects the chosen conversation into list rows in the timeline style the user chose.
 func (a *App) rowsFor(conv *agent.Conversation) []chatRow {
 	return a.view.rowsFor(conv, a.timelineStyle == timelineSeparate)
 }
 
-// rowsFor projects conv's messages into list rows, reusing the last
-// projection while their shape has not changed, so a long conversation is
-// not projected again on every frame.
+// rowsFor projects conv's messages into list rows, reusing the last projection while their shape has not changed, so a long conversation is not projected again on every frame.
 func (v *viewState) rowsFor(conv *agent.Conversation, separate bool) []chatRow {
 	signature := chatRowSignature(conv, separate)
 	if cached, ok := v.rows[conv.ID]; ok && cached.signature == signature {
@@ -208,11 +191,7 @@ func (v *viewState) rowsFor(conv *agent.Conversation, separate bool) []chatRow {
 	return rows
 }
 
-// chatRows projects a conversation into rows by walking the parts in order,
-// as opencode's timeline does: thoughts and calls next to each other fold
-// into one run, whichever assistant message they came from, while text, a
-// question, a turn and a summary break the run. In the separate style, reads
-// and file changes end the run they would join, so each reads as its own.
+// chatRows groups adjacent thoughts and calls into runs, breaking them at text, questions, turns and summaries; separate also splits reads and edits.
 func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 	messages := conv.Messages
 	rows := make([]chatRow, 0, len(messages)+1)
@@ -255,8 +234,6 @@ func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 		if !messageVisible(message) {
 			continue
 		}
-		// A turn, a notice, a failed reply or one still waiting draws as a
-		// whole message, which breaks the run around it.
 		if message.Role != agent.RoleAssistant || message.Err != "" || !messagePartsVisible(message) {
 			flush()
 			rows = append(rows, chatRow{key: message.ID, kind: chatRowMessage, message: message})
@@ -268,8 +245,6 @@ func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 				if part.Type == agent.PartReasoning && !reasoningVisible(*part) {
 					continue
 				}
-				// In the separate style a failed call stands on its own row,
-				// so the failure is not buried in a run that worked.
 				if separate && part.Type == agent.PartTool && part.Status == agent.PartError {
 					flush()
 					activity = []partRef{{message: message, index: j, part: part}}
@@ -290,8 +265,6 @@ func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 				continue
 			}
 			if part.Type == agent.PartText {
-				// An empty text part draws nothing, so it does not split
-				// the run, as in opencode's timeline.
 				if strings.TrimSpace(part.Text) == "" {
 					continue
 				}
@@ -303,7 +276,6 @@ func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 				})
 				continue
 			}
-			// A question stands alone, between the work on either side.
 			flush()
 			ref := partRef{message: message, index: j, part: part}
 			rows = append(rows, chatRow{
@@ -318,15 +290,12 @@ func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 	return rows
 }
 
-// activityKey names a run of activity by its first part, so the row stays
-// open as calls append to its end.
+// activityKey names a run of activity by its first part, so the row stays open as calls append to its end.
 func activityKey(conv *agent.Conversation, first partRef) string {
 	return fmt.Sprintf("%d:g%d:%d", conv.ID, first.message.ID, first.index)
 }
 
-// reasoningVisible reports whether a reasoning part has something to show:
-// text, or a thought still coming. A finished part with no text leaves no
-// empty row.
+// reasoningVisible reports whether a reasoning part has something to show: text, or a thought still coming. A finished part with no text leaves no empty row.
 func reasoningVisible(part agent.Part) bool {
 	if part.Type != agent.PartReasoning {
 		return false
@@ -357,9 +326,7 @@ func messagePartsVisible(m *agent.Message) bool {
 	return false
 }
 
-// messageVisible reports whether a message draws anything. A streaming
-// message draws its waiting row; a finished empty one would only leave a
-// gap.
+// messageVisible reports whether a message draws anything. A streaming message draws its waiting row; a finished empty one would only leave a gap.
 func messageVisible(m *agent.Message) bool {
 	if m == nil {
 		return false
@@ -392,8 +359,7 @@ func messageVisible(m *agent.Message) bool {
 	return false
 }
 
-// toolGroupCounts counts a group's calls, counting a file read or changed
-// more than once only once.
+// toolGroupCounts counts a group's calls, counting a file read or changed more than once only once.
 func toolGroupCounts(tools []partRef) (edits, reads, searches, shells, others int) {
 	edited := map[string]bool{}
 	read := map[string]bool{}

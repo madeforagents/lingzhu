@@ -11,8 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The question dialog collects choices and custom text, one question at a
-// time.
+// The question dialog collects choices and custom text, one question at a time.
 func TestQuestionDialogAnswers(t *testing.T) {
 	a := New()
 	a.current().Messages = []*agent.Message{{ID: 1, Role: agent.RoleUser, Text: "go", Done: true}}
@@ -58,8 +57,7 @@ func TestQuestionDialogAnswers(t *testing.T) {
 	}
 }
 
-// Multiple choice toggles, single choice replaces, and custom text joins the
-// selected labels.
+// Multiple choice toggles, single choice replaces, and custom text joins the selected labels.
 func TestQuestionChoices(t *testing.T) {
 	questions := []tool.QuestionPrompt{{
 		Question: "Pick",

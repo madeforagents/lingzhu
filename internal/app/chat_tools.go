@@ -14,10 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// messageActivity draws a run of thoughts and calls: a summary line for its
-// calls, even a lone one, as opencode's timeline does, and thought rows when
-// there are no calls. Reads and file changes named apart keep their own
-// labels.
+// messageActivity draws a run of thoughts and calls as a summary line, with thought rows when there are no calls.
 func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []partRef, kind activityKind) {
 	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Shrink(0).Children(func() {
 		if len(parts) == 0 {
@@ -50,8 +47,7 @@ func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []p
 	})
 }
 
-// toolRow draws one tool call as a line of activity, opening to its output,
-// diff or error, as opencode's timeline does.
+// toolRow draws one tool call as a line of activity, opening to its output, diff or error, as opencode's timeline does.
 func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int) {
 	t := c.Theme()
 	key := fmt.Sprintf("%d:%d:%d", conv.ID, m.ID, index)
@@ -89,15 +85,11 @@ func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message,
 	})
 }
 
-// toolGroup draws a run of thoughts and calls as one line of activity,
-// opening to the parts themselves. The line counts the calls, even a lone
-// one, as opencode's timeline does; thoughts show once it opens.
+// toolGroup draws thoughts and calls as one activity line; a lone question keeps its own row.
 func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []partRef) {
 	if len(tools) == 0 {
 		return
 	}
-	// A question is the prompt itself, so it keeps its own row rather than
-	// folding into a summary line.
 	if len(tools) == 1 && tools[0].part.Type == agent.PartTool && tools[0].part.Tool == "question" {
 		tool := tools[0]
 		a.toolRow(c, conv, tool.message, tool.part, tool.index)
@@ -106,8 +98,7 @@ func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []partRef
 	a.activityGroup(c, conv, tools, a.toolGroupLabel(tools))
 }
 
-// activityGroup draws a run of calls as one line with label, opening to the
-// calls and thoughts it holds.
+// activityGroup draws a run of calls as one line with label, opening to the calls and thoughts it holds.
 func (a *App) activityGroup(c *ui.Context, conv *agent.Conversation, tools []partRef, label string) {
 	t := c.Theme()
 	first := tools[0]
@@ -137,8 +128,7 @@ func (a *App) activityGroup(c *ui.Context, conv *agent.Conversation, tools []par
 	})
 }
 
-// readGroupLabel names the files a run of reads opened, as opencode's read
-// group does, and falls back to a count when there are many.
+// readGroupLabel names the files a run of reads opened, as opencode's read group does, and falls back to a count when there are many.
 func (a *App) readGroupLabel(tools []partRef) string {
 	names := toolFileNames(tools)
 	if len(names) == 0 {
@@ -150,8 +140,7 @@ func (a *App) readGroupLabel(tools []partRef) string {
 	return a.text.ToolGroupRead() + " " + strings.Join(names, ", ")
 }
 
-// fileGroupLabel names the files a run of changes touched, and falls back to
-// a count when there are many.
+// fileGroupLabel names the files a run of changes touched, and falls back to a count when there are many.
 func (a *App) fileGroupLabel(tools []partRef) string {
 	names := toolFileNames(tools)
 	if len(names) == 0 {
@@ -189,8 +178,7 @@ func toolFileNames(tools []partRef) []string {
 	return names
 }
 
-// toolGroupDetails lists a group's calls and thoughts, each a row of its
-// own.
+// toolGroupDetails lists a group's calls and thoughts, each a row of its own.
 func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []partRef) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
@@ -243,8 +231,7 @@ func (a *App) toolGroupStatus(c *ui.Context, tools []partRef) {
 	}
 }
 
-// toolGroupLabel names a group by what it did: "Ran 2 commands · Read 3
-// files". Changes and commands name it before reads.
+// toolGroupLabel names a group by what it did: "Ran 2 commands · Read 3 files". Changes and commands name it before reads.
 func (a *App) toolGroupLabel(tools []partRef) string {
 	edits, reads, searches, shells, others := toolGroupCounts(tools)
 	var phrases []string
@@ -269,8 +256,7 @@ func (a *App) toolGroupLabel(tools []partRef) string {
 	return strings.Join(phrases, " · ")
 }
 
-// groupFiles, groupCommands, groupTimes and groupTools pick the singular or
-// plural noun of a group label.
+// groupFiles, groupCommands, groupTimes and groupTools pick the singular or plural noun of a group label.
 func (a *App) groupFiles(n int) string {
 	if n == 1 {
 		return a.text.ToolGroupFilesOne(n)
@@ -299,8 +285,7 @@ func (a *App) groupTools(n int) string {
 	return a.text.ToolGroupToolsOther(n)
 }
 
-// toolRowText is the line a tool call shows: its name, what it touched, how
-// it ended, and the arrow that opens it.
+// toolRowText is the line a tool call shows: its name, what it touched, how it ended, and the arrow that opens it.
 func (a *App) toolRowText(c *ui.Context, part *agent.Part, label, summary string, expandable, open bool) {
 	t := c.Theme()
 	ui.Text(c, label).FontSize(12).FontWeight(530).TextColor(t.TextMuted).MaxLines(1).Shrink(0)
@@ -392,8 +377,7 @@ func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 	}
 }
 
-// toolDetails hangs a call's output, diff or error under its row, along a
-// quiet rail.
+// toolDetails hangs a call's output, diff or error under its row, along a quiet rail.
 func (a *App) toolDetails(c *ui.Context, part *agent.Part, summary, key string) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
@@ -460,9 +444,7 @@ func (a *App) toolDiff(c *ui.Context, part *agent.Part, summary string) {
 	})
 }
 
-// toolOutput shows a call's output, a shell's command above it, scrolling
-// inside a bounded box rather than cutting it off. A running call follows
-// its end until the user scrolls up.
+// toolOutput shows a call's output, a shell's command above it, scrolling inside a bounded box rather than cutting it off. A running call follows its end until the user scrolls up.
 func (a *App) toolOutput(c *ui.Context, part *agent.Part, key string) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Gap(6).Children(func() {
@@ -505,14 +487,12 @@ func (a *App) toolError(c *ui.Context, part *agent.Part) {
 	})
 }
 
-// trimToolText drops the trailing line breaks a tool leaves after its last
-// line, which would otherwise draw an empty line under the content.
+// trimToolText drops the trailing line breaks a tool leaves after its last line, which would otherwise draw an empty line under the content.
 func trimToolText(text string) string {
 	return strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 }
 
-// toolInputValue reads a string argument of a tool call, without the line
-// breaks around it.
+// toolInputValue reads a string argument of a tool call, without the line breaks around it.
 func toolInputValue(input, key string) string {
 	var values map[string]any
 	if err := json.Unmarshal([]byte(input), &values); err != nil {

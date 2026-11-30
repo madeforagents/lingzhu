@@ -1,5 +1,4 @@
-// Package tool implements the file and shell tools a conversation can use
-// inside its workspace.
+// Package tool implements the file and shell tools a conversation can use inside its workspace.
 package tool
 
 import (
@@ -21,8 +20,7 @@ import (
 type Env struct {
 	Workspace string
 	SessionID string
-	// Ask asks the user the question tool's prompts and returns one answer
-	// list per prompt.
+	// Ask asks the user the question tool's prompts and returns one answer list per prompt.
 	Ask func(context.Context, []QuestionPrompt) ([][]string, error)
 }
 
@@ -43,8 +41,7 @@ type Runtime struct {
 	authorize func(context.Context, permission.Request) error
 }
 
-// NewRuntime makes the tools for a workspace. authorize is called for every
-// request; nil allows everything, as tests do.
+// NewRuntime makes the tools for a workspace. authorize is called for every request; nil allows everything, as tests do.
 func NewRuntime(workspace, sessionID string, authorize func(context.Context, permission.Request) error) *Runtime {
 	if abs, err := filepath.Abs(workspace); err == nil {
 		workspace = abs
@@ -133,8 +130,7 @@ type toolPath struct {
 	outside bool
 }
 
-// resolve turns a tool's path into an absolute path and checks whether it
-// leaves the workspace.
+// resolve turns a tool's path into an absolute path and checks whether it leaves the workspace.
 func (env Env) resolve(value string) (toolPath, error) {
 	if env.Workspace == "" {
 		return toolPath{}, errors.New("no workspace is open")
@@ -188,8 +184,7 @@ func within(parent, child string) bool {
 	return equal || inside
 }
 
-// externalRequest asks for a path outside the workspace, which a write
-// needs.
+// externalRequest asks for a path outside the workspace, which a write needs.
 func externalRequest(info toolPath) []permission.Request {
 	if !info.outside {
 		return nil
@@ -213,8 +208,7 @@ func decode(input json.RawMessage, value any) error {
 	return nil
 }
 
-// cappedBuffer keeps at most limit bytes and notes what it dropped. It is
-// safe for stdout and stderr writing at once.
+// cappedBuffer keeps at most limit bytes and notes what it dropped. It is safe for stdout and stderr writing at once.
 type cappedBuffer struct {
 	mu        sync.Mutex
 	buf       strings.Builder

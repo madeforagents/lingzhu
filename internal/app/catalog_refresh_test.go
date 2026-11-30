@@ -10,9 +10,7 @@ import (
 	"lingzhu/internal/store"
 )
 
-// models.dev's levels stand in when a provider model carries none, and a
-// prefix in a custom provider's model ID finds the catalog entry. The
-// provider's own levels still win.
+// models.dev's levels stand in when a provider model carries none, and a prefix in a custom provider's model ID finds the catalog entry. The provider's own levels still win.
 func TestApplyCatalog(t *testing.T) {
 	a := newTestApp(t)
 	catalog, err := provider.ParseCatalog([]byte(`{
@@ -70,8 +68,7 @@ func newTestAppWithStore(t *testing.T) *App {
 	return a
 }
 
-// Without a cache, the bundled snapshot is the boot-time floor and is not
-// mistaken for a recent check.
+// Without a cache, the bundled snapshot is the boot-time floor and is not mistaken for a recent check.
 func TestLoadCatalogSnapshot(t *testing.T) {
 	a := newTestApp(t)
 	a.loadCatalog()
@@ -83,8 +80,7 @@ func TestLoadCatalogSnapshot(t *testing.T) {
 	}
 }
 
-// The snapshot is not treated as a recent check, so the live request still
-// runs on top of it.
+// The snapshot is not treated as a recent check, so the live request still runs on top of it.
 func TestStartCatalogRefreshAfterSnapshot(t *testing.T) {
 	a := newTestApp(t)
 	a.loadCatalog()
@@ -127,8 +123,7 @@ func TestLoadCatalogCache(t *testing.T) {
 	}
 }
 
-// A changed body is cached; a 304 or a byte-identical body updates only the
-// metadata and does not replace the parsed catalog.
+// A changed body is cached; a 304 or a byte-identical body updates only the metadata and does not replace the parsed catalog.
 func TestRefreshCatalogCache(t *testing.T) {
 	a := newTestAppWithStore(t)
 	body := `{"test":{"models":{"test":{"reasoning":true,"reasoning_options":[{"type":"effort","values":["low","max"]}]}}}}`

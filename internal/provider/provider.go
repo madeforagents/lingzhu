@@ -1,5 +1,4 @@
-// Package provider describes the model services the app can talk to: their
-// endpoints, credentials and model catalogs.
+// Package provider describes the model services the app can talk to: their endpoints, credentials and model catalogs.
 package provider
 
 import (
@@ -21,8 +20,7 @@ const (
 // UserAgent names the app to model services.
 const UserAgent = "Lingzhu/0.1.0"
 
-// Config is one configured provider: a built-in service or a custom
-// OpenAI-compatible endpoint.
+// Config is one configured provider: a built-in service or a custom OpenAI-compatible endpoint.
 type Config struct {
 	ID          string
 	Preset      PresetID
@@ -41,11 +39,9 @@ type Model struct {
 	ContextWindow int    `json:"context_window,omitempty"`
 	MaxOutput     int    `json:"max_output_tokens,omitempty"`
 	Tools         bool   `json:"tools,omitempty"`
-	// ReasoningEfforts are the effort levels the model accepts, in the
-	// order its provider lists them. Empty means it has no level to choose.
+	// ReasoningEfforts are the effort levels the model accepts, in the order its provider lists them. Empty means it has no level to choose.
 	ReasoningEfforts []string `json:"reasoning_efforts,omitempty"`
-	// Disabled keeps the model out of the model pickers while it stays
-	// listed with its provider.
+	// Disabled keeps the model out of the model pickers while it stays listed with its provider.
 	Disabled bool `json:"disabled,omitempty"`
 }
 
@@ -96,8 +92,7 @@ var presets = []Preset{
 	},
 }
 
-// Presets returns the built-in providers in the order the interface shows
-// them.
+// Presets returns the built-in providers in the order the interface shows them.
 func Presets() []Preset {
 	return append([]Preset(nil), presets...)
 }
@@ -124,8 +119,7 @@ func NewCustomID() string {
 	return "custom-" + hex.EncodeToString(b[:])
 }
 
-// ChatURL is where chat requests go, or empty when the provider has no base
-// URL. It is the one place the chat path is assembled.
+// ChatURL is where chat requests go, or empty when the provider has no base URL. It is the one place the chat path is assembled.
 func (c Config) ChatURL() string {
 	base := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
 	if base == "" {
@@ -141,8 +135,7 @@ func (c Config) ChatURL() string {
 	return base + slash(path)
 }
 
-// ModelsURL is where the model list comes from, or empty when the provider
-// has no model list.
+// ModelsURL is where the model list comes from, or empty when the provider has no model list.
 func (c Config) ModelsURL() string {
 	base := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
 	if base == "" || c.ModelsPath == "" {
@@ -161,8 +154,7 @@ func (c Config) Headers(sessionID string) map[string]string {
 	return p.Headers(sessionID)
 }
 
-// openCodeHeaders identifies Lingzhu and keeps one routing session per
-// conversation, as OpenCode Go asks clients to.
+// openCodeHeaders identifies Lingzhu and keeps one routing session per conversation, as OpenCode Go asks clients to.
 func openCodeHeaders(sessionID string) map[string]string {
 	h := map[string]string{
 		"User-Agent":        UserAgent,

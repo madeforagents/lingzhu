@@ -22,22 +22,16 @@ func main() {
 		a.Load()
 		mygo.App.OnQuit(a.Close)
 		a.Win = mygo.NewWindow(mygo.WindowOptions{
-			Title:     "Lingzhu Agent",
-			Width:     1000,
-			Height:    700,
-			MinWidth:  720,
-			MinHeight: 520,
-			// Opens where the user left it last time.
-			StateKey: "main",
-			// The view draws its own title bar and window buttons, under
-			// the system's resize edges.
+			Title:             "Lingzhu Agent",
+			Width:             1000,
+			Height:            700,
+			MinWidth:          720,
+			MinHeight:         520,
+			StateKey:          "main",
 			TitleBarStyle:     mygo.TitleBarHidden,
 			HideWindowButtons: true,
-			// Matches the light and dark themes, so no white flash before
-			// the first frame.
-			BackgroundColor: components.WindowBackground,
-			// The window shows the interface MyGo draws, not a web page.
-			Content: ui.View(a.View),
+			BackgroundColor:   components.WindowBackground,
+			Content:           ui.View(a.View),
 		})
 		a.StartModelRefresh()
 		a.StartCatalogRefresh()

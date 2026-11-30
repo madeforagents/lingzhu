@@ -13,38 +13,27 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-// viewState is what the frames keep: the scroll position of each message
-// list, markdown state, and the dialogs' fields. None of it outlives the
-// process.
+// viewState is what the frames keep: the scroll position of each message list, markdown state, and the dialogs' fields. None of it outlives the process.
 type viewState struct {
 	lists map[uint64]*ui.ListState
 	md    markdown.Options
 
-	// openParts keeps which tool calls are open, by conversation, message
-	// and part, so a row stays open as the view builds again.
+	// openParts keeps which tool calls are open, by conversation, message and part, so a row stays open as the view builds again.
 	openParts map[string]*bool
 
-	// scrolls keeps the output scroll of each tool call, so a running call
-	// follows its end while the user can still scroll back through it.
+	// scrolls keeps the output scroll of each tool call, so a running call follows its end while the user can still scroll back through it.
 	scrolls map[string]*ui.ScrollState
 
-	// draftSaves holds the pending save of each conversation's draft, so
-	// typing writes the database once the user pauses rather than on every
-	// key.
+	// draftSaves holds the pending save of each conversation's draft, so typing writes the database once the user pauses rather than on every key.
 	draftSaves map[uint64]*draftSave
 
-	// rows keeps the last projection of each conversation's messages, with
-	// the shape it was made for, so a long conversation is not projected
-	// again on every frame.
+	// rows keeps the last projection of each conversation's messages, with the shape it was made for, so a long conversation is not projected again on every frame.
 	rows map[uint64]*rowsCache
 
-	// chatScroll holds where the message list and its last row showed last
-	// frame, to tell how far the end is below the view.
+	// chatScroll holds where the message list and its last row showed last frame, to tell how far the end is below the view.
 	chatScroll chatScroll
 
-	// searchOpen shows the conversation search dialog. searchQuery is what
-	// the field edits, searchSeen the query the results were last built for,
-	// and searchIndex the result Enter opens.
+	// searchOpen shows the conversation search dialog. searchQuery is what the field edits, searchSeen the query the results were last built for, and searchIndex the result Enter opens.
 	searchOpen  bool
 	searchQuery string
 	searchSeen  string
@@ -93,15 +82,12 @@ type settingsForm struct {
 	confirmDelete bool
 }
 
-// draftSave is a conversation's draft waiting to be written, so typing does
-// not hit the database on every key. generation marks the newest edit; a
-// timer only writes the draft it was started for.
+// draftSave is a conversation's draft waiting to be written, so typing does not hit the database on every key. generation marks the newest edit; a timer only writes the draft it was started for.
 type draftSave struct {
 	generation uint64
 }
 
-// rowsCache is a conversation's last row projection and the shape it was
-// made for.
+// rowsCache is a conversation's last row projection and the shape it was made for.
 type rowsCache struct {
 	signature uint64
 	rows      []chatRow
@@ -120,8 +106,7 @@ func newViewState() viewState {
 	}
 }
 
-// forgetView drops what the frames kept for a conversation that is closed or
-// gone, so a long session does not hold rows for conversations nobody sees.
+// forgetView drops what the frames kept for a conversation that is closed or gone, so a long session does not hold rows for conversations nobody sees.
 func (v *viewState) forget(id uint64) {
 	delete(v.lists, id)
 	prefix := strconv.FormatUint(id, 10) + ":"
@@ -139,8 +124,7 @@ func (v *viewState) forget(id uint64) {
 	delete(v.rows, id)
 }
 
-// sync drops what no conversation holds anymore, as the list of a deleted
-// chat.
+// sync drops what no conversation holds anymore, as the list of a deleted chat.
 func (v *viewState) sync(chats []*agent.Conversation) {
 	live := make(map[uint64]bool, len(chats))
 	for _, conv := range chats {
@@ -185,8 +169,7 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 	}
 }
 
-// listFor returns a conversation's message list, keeping it from frame to
-// frame.
+// listFor returns a conversation's message list, keeping it from frame to frame.
 func (v *viewState) listFor(id uint64) *ui.ListState {
 	if v.lists == nil {
 		v.lists = map[uint64]*ui.ListState{}
@@ -199,8 +182,7 @@ func (v *viewState) listFor(id uint64) *ui.ListState {
 	return list
 }
 
-// openPart returns the open state of a tool call, shared by the frames that
-// draw it and the clicks that open it.
+// openPart returns the open state of a tool call, shared by the frames that draw it and the clicks that open it.
 func (v *viewState) openPart(key string) *bool {
 	if v.openParts == nil {
 		v.openParts = map[string]*bool{}
@@ -213,8 +195,7 @@ func (v *viewState) openPart(key string) *bool {
 	return open
 }
 
-// scrollFor returns the output scroll of a tool call, kept from frame to
-// frame so a running call follows its end and the user can scroll back.
+// scrollFor returns the output scroll of a tool call, kept from frame to frame so a running call follows its end and the user can scroll back.
 func (v *viewState) scrollFor(key string) *ui.ScrollState {
 	if v.scrolls == nil {
 		v.scrolls = map[string]*ui.ScrollState{}

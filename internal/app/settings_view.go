@@ -9,8 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// settingsDialog draws the provider and model settings over the window
-// while open.
+// settingsDialog draws the provider and model settings over the window while open.
 func (a *App) settingsDialog(c *ui.Context) {
 	ui.Modal(c, &a.view.settingsOpen, func() {
 		t := c.Theme()
@@ -88,8 +87,7 @@ func (a *App) providerRow(c *ui.Context, entry providerEntry) {
 	}
 }
 
-// providerDetail draws the selected provider's form. A built-in provider
-// only asks for its key; a custom provider also names its endpoint.
+// providerDetail draws the selected provider's form. A built-in provider only asks for its key; a custom provider also names its endpoint.
 func (a *App) providerDetail(c *ui.Context) {
 	f := &a.view.form
 	t := c.Theme()
@@ -214,8 +212,7 @@ func (a *App) providerTitle() string {
 	return a.providerPreset().Name
 }
 
-// providerDescription names what the selected provider offers, in the
-// style of opencode's provider notes.
+// providerDescription names what the selected provider offers, in the style of opencode's provider notes.
 func (a *App) providerDescription() string {
 	switch a.view.form.preset {
 	case provider.OpenAI:

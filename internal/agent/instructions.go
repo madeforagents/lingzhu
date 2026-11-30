@@ -2,9 +2,7 @@ package agent
 
 import "sort"
 
-// observeInstructions records a snapshot and names the files that differ
-// from the conversation's baseline. The first snapshot is the baseline and
-// is not a change, as at the start of a session.
+// observeInstructions records a snapshot and names the files that differ from the conversation's baseline. The first snapshot is the baseline and is not a change, as at the start of a session.
 func (conv *Conversation) observeInstructions(snapshot InstructionSnapshot) (InstructionChange, bool) {
 	if snapshot.Digests == nil {
 		return InstructionChange{}, false

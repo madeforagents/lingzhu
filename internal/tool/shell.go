@@ -21,16 +21,13 @@ const (
 	shellMaxOutput      = 128 * 1024
 )
 
-// Markers the shell tool writes after its output, so a view can read how a
-// command ended without parsing prose.
+// Markers the shell tool writes after its output, so a view can read how a command ended without parsing prose.
 const (
 	shellTimeoutMarker = "(command timed out after "
 	shellExitMarker    = "(exit code "
 )
 
-// ShellTimedOut reports whether a shell result ended at its timeout. The
-// tool appends the marker at the end, so a command's own output that
-// mentions it does not count.
+// ShellTimedOut reports whether a shell result ended at its timeout. The tool appends the marker at the end, so a command's own output that mentions it does not count.
 func ShellTimedOut(output string) bool {
 	at := strings.LastIndex(output, shellTimeoutMarker)
 	if at < 0 {
@@ -58,8 +55,7 @@ func ShellExit(output string) (int, bool) {
 	return code, true
 }
 
-// shellProgress writes a command's output to its buffer and reports what it
-// has printed so far, so a running command shows its output in the view.
+// shellProgress writes a command's output to its buffer and reports what it has printed so far, so a running command shows its output in the view.
 type shellProgress struct {
 	buf      *cappedBuffer
 	progress *progressThrottle

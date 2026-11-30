@@ -8,8 +8,7 @@ import (
 	"lingzhu/internal/agent"
 )
 
-// A running command reports what it has printed, so the view can show it
-// before the command ends.
+// A running command reports what it has printed, so the view can show it before the command ends.
 func TestShellProgressReportsOutput(t *testing.T) {
 	buf := &cappedBuffer{limit: 1024}
 	var reports []string

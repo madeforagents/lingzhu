@@ -13,8 +13,7 @@ func TestDiffStats(t *testing.T) {
 	}
 }
 
-// DiffLines drops only the diff's own file headers, not changed lines that
-// happen to begin with dashes or pluses.
+// DiffLines drops only the diff's own file headers, not changed lines that happen to begin with dashes or pluses.
 func TestDiffLinesKeepsChangedDashes(t *testing.T) {
 	lines := DiffLines("--- a/x\n+++ b/x\n@@ -1 +1 @@\n--- old comment\n+++ new comment\n")
 	if len(lines) != 3 || lines[1] != "--- old comment" || lines[2] != "+++ new comment" {
@@ -56,7 +55,6 @@ func TestShellTimedOut(t *testing.T) {
 	if ShellTimedOut("out\n(exit code 1)") {
 		t.Error("read a timeout from a failed command")
 	}
-	// A command whose own output mentions the marker is not a timeout.
 	if ShellTimedOut("grep: (command timed out after 2m0s)\nmore output\n") {
 		t.Error("read a timeout from command output")
 	}

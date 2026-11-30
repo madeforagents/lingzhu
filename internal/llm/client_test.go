@@ -114,8 +114,7 @@ func TestStreamReasoningEffort(t *testing.T) {
 	}
 }
 
-// DeepSeek's thinking mode is switched beside the effort, and "none" turns
-// it off without an effort.
+// DeepSeek's thinking mode is switched beside the effort, and "none" turns it off without an effort.
 func TestStreamDeepSeekThinking(t *testing.T) {
 	for _, tc := range []struct {
 		effort, wantEffort, wantThinking string
@@ -315,8 +314,7 @@ func TestFinishReason(t *testing.T) {
 	}
 }
 
-// Reasoning details and opaque state are kept for replay, with streamed
-// text fragments joined.
+// Reasoning details and opaque state are kept for replay, with streamed text fragments joined.
 func TestStreamReasoningNative(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -363,8 +361,7 @@ func TestStreamReasoningNative(t *testing.T) {
 	}
 }
 
-// Replayed assistant messages carry their reasoning field, details and
-// opaque state, without the stream-only index Kimi rejects.
+// Replayed assistant messages carry their reasoning field, details and opaque state, without the stream-only index Kimi rejects.
 func TestReplayReasoning(t *testing.T) {
 	got := make(chan chatRequest, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -427,8 +424,7 @@ func TestReplayReasoning(t *testing.T) {
 	}
 }
 
-// Kimi-style summary details replay with reasoning_content and without the
-// stream-only index.
+// Kimi-style summary details replay with reasoning_content and without the stream-only index.
 func TestReplayKimiReasoning(t *testing.T) {
 	got := make(chan chatRequest, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -533,8 +529,7 @@ func TestStreamError(t *testing.T) {
 	}
 }
 
-// A failed request is a structured error, so a caller can say it in its own
-// language.
+// A failed request is a structured error, so a caller can say it in its own language.
 func TestStreamErrorKind(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)

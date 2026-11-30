@@ -1,7 +1,6 @@
 package tool
 
-// Kind groups tools by what they do, so the interface can name a run of
-// calls without knowing every tool by name.
+// Kind groups tools by what they do, so the interface can name a run of calls without knowing every tool by name.
 type Kind uint8
 
 const (
@@ -12,14 +11,12 @@ const (
 	KindShell
 )
 
-// Descriptor says how a tool reads in the interface: what kind of work it
-// does and which input keys a row shows beside its name.
+// Descriptor says how a tool reads in the interface: what kind of work it does and which input keys a row shows beside its name.
 type Descriptor struct {
 	Kind Kind
 	// Summary lists the input keys a row shows, first one present wins.
 	Summary []string
-	// Path says the summary is a file path, which a group label counts
-	// once however often it is read or changed.
+	// Path says the summary is a file path, which a group label counts once however often it is read or changed.
 	Path bool
 }
 
@@ -35,9 +32,7 @@ var descriptors = map[string]Descriptor{
 	"webfetch": {Kind: KindOther, Summary: []string{"url"}},
 }
 
-// Describe returns how a tool reads in the interface. A tool the app does
-// not ship reads as any other, with the keys a generic call is likely to
-// carry.
+// Describe returns how a tool reads in the interface. A tool the app does not ship reads as any other, with the keys a generic call is likely to carry.
 func Describe(name string) Descriptor {
 	if d, ok := descriptors[name]; ok {
 		return d

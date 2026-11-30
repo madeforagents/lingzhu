@@ -123,8 +123,7 @@ func TestShell(t *testing.T) {
 	}
 }
 
-// Reading is allowed anywhere; writing outside the workspace asks, and
-// .env files are read like any other file.
+// Reading is allowed anywhere; writing outside the workspace asks, and .env files are read like any other file.
 func TestExternalPaths(t *testing.T) {
 	env := testEnv(t)
 	requests, err := Read{}.Requests(json.RawMessage(`{"path":"../outside.txt"}`), env)

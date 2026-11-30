@@ -6,8 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// ComposerProps is the message composer: the draft it edits, what it says
-// about the model, and what sending, stopping and choosing a model do.
+// ComposerProps is the message composer: the draft it edits, what it says about the model, and what sending, stopping and choosing a model do.
 type ComposerProps struct {
 	// Text is the draft the field edits.
 	Text        *string
@@ -15,38 +14,31 @@ type ComposerProps struct {
 	// ModelLabel names what answers; ModelLive shows it as configured.
 	ModelLabel string
 	ModelLive  bool
-	// ReasoningLabel names the chosen reasoning level, which ReasoningMenu
-	// lists; an empty label hides the chip.
+	// ReasoningLabel names the chosen reasoning level, which ReasoningMenu lists; an empty label hides the chip.
 	ReasoningLabel       string
 	ReasoningAccessLabel string
 	ReasoningMenu        func(*ui.Menu)
-	// Busy shows the stop button and queues a typed prompt while a reply
-	// streams.
+	// Busy shows the stop button and queues a typed prompt while a reply streams.
 	Busy bool
-	// OnSend sends the text and reports whether it went; the field clears
-	// only when it did.
+	// OnSend sends the text and reports whether it went; the field clears only when it did.
 	OnSend func(text string) bool
 	// OnQueue holds the text until the streaming reply ends.
 	OnQueue func(text string) bool
 	OnStop  func()
-	// OnChange reports the draft after the user edits it, so the app can
-	// keep it for the next launch.
+	// OnChange reports the draft after the user edits it, so the app can keep it for the next launch.
 	OnChange func(text string)
 	// OnModel opens the model settings.
 	OnModel func()
-	// SendLabel, QueueLabel, StopLabel and ModelAccessLabel name the submit
-	// buttons and the model chip for assistive technology.
+	// SendLabel, QueueLabel, StopLabel and ModelAccessLabel name the submit buttons and the model chip for assistive technology.
 	SendLabel        string
 	QueueLabel       string
 	StopLabel        string
 	ModelAccessLabel string
-	// QueuePlaceholder replaces the field's placeholder while a reply
-	// streams, so queuing is discoverable.
+	// QueuePlaceholder replaces the field's placeholder while a reply streams, so queuing is discoverable.
 	QueuePlaceholder string
 }
 
-// Composer draws the floating message card: a borderless field, and below it
-// the model chip and the contrast send or stop button.
+// Composer draws the floating message card: a borderless field, and below it the model chip and the contrast send or stop button.
 func Composer(c *ui.Context, p ComposerProps) {
 	t := c.Theme()
 	ui.Column(c).Padding(8, 20, 16, 20).Children(func() {
@@ -121,8 +113,7 @@ func Composer(c *ui.Context, p ComposerProps) {
 	})
 }
 
-// submitButton draws the contrast button that sends the draft, or the pair
-// that stops the streaming reply and queues the draft.
+// submitButton draws the contrast button that sends the draft, or the pair that stops the streaming reply and queues the draft.
 func submitButton(c *ui.Context, p ComposerProps) {
 	if p.Busy {
 		ui.Row(c).Gap(4).Children(func() {

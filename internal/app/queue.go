@@ -6,8 +6,7 @@ import (
 	"lingzhu/internal/agent"
 )
 
-// queue adds text to conv, sending it at once when the conversation is idle
-// and holding it until the reply ends when it is not.
+// queue adds text to conv, sending it at once when the conversation is idle and holding it until the reply ends when it is not.
 func (a *App) queue(conv *agent.Conversation, text string) bool {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -23,8 +22,7 @@ func (a *App) queue(conv *agent.Conversation, text string) bool {
 	return true
 }
 
-// sendQueued sends the first prompt a conversation waits on. It reports
-// whether one went.
+// sendQueued sends the first waiting prompt, keeping the user's draft, and reports whether one went.
 func (a *App) sendQueued(conv *agent.Conversation) bool {
 	if len(conv.Queued) == 0 || conv.Busy() {
 		return false
@@ -39,15 +37,13 @@ func (a *App) sendQueued(conv *agent.Conversation) bool {
 		a.saveChats()
 		return false
 	}
-	// A queued prompt leaves the draft the user is typing alone.
 	conv.Draft = draft
 	delete(a.pausedQueues, conv.ID)
 	a.saveChats()
 	return true
 }
 
-// steerQueued sends one waiting prompt now: an idle conversation sends it
-// at once, and a running one stops first, then sends it before the rest.
+// steerQueued sends one waiting prompt now: an idle conversation sends it at once, and a running one stops first, then sends it before the rest.
 func (a *App) steerQueued(conv *agent.Conversation, index int) bool {
 	if index < 0 || index >= len(conv.Queued) {
 		return false
@@ -110,8 +106,7 @@ func (a *App) queuePaused(conv *agent.Conversation) bool {
 	return a.pausedQueues[conv.ID]
 }
 
-// pauseQueue holds queued prompts after the user stops a reply. A steer
-// waiting for the old reply goes back to the front of the queue.
+// pauseQueue holds queued prompts after the user stops a reply. A steer waiting for the old reply goes back to the front of the queue.
 func (a *App) pauseQueue(conv *agent.Conversation) {
 	if text, ok := a.steerQueues[conv.ID]; ok {
 		delete(a.steerQueues, conv.ID)
@@ -122,8 +117,7 @@ func (a *App) pauseQueue(conv *agent.Conversation) {
 	}
 }
 
-// afterTurn sends a steered prompt or the next queued one once a reply has
-// ended, unless the queue was paused or its conversation is gone.
+// afterTurn sends a steered prompt or the next queued one once a reply has ended, unless the queue was paused or its conversation is gone.
 func (a *App) afterTurn(conv *agent.Conversation) {
 	if a.closed || conv.Closed || conv.Busy() || a.conversation(conv.ID) != conv {
 		return
@@ -144,9 +138,7 @@ func (a *App) afterTurn(conv *agent.Conversation) {
 	a.sendQueued(conv)
 }
 
-// finishTurn saves a finished reply and continues its queue. A test's
-// synchronous send reaches afterTurn from send instead, so a queued prompt
-// never starts before the message that called for it is saved.
+// finishTurn saves a finished reply and continues its queue; a test send reaches this from send.
 func (a *App) finishTurn(conv *agent.Conversation, async bool) {
 	a.update(func() {
 		a.saveChats()

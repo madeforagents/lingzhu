@@ -9,9 +9,7 @@ import (
 	"lingzhu/internal/agent"
 )
 
-// LoadChats reads the conversations in sidebar order, their messages, and
-// the chosen conversation. A reply that was streaming when the app quit
-// comes back whole, and one that never got text goes.
+// LoadChats reads the conversations in sidebar order, their messages, and the chosen conversation. A reply that was streaming when the app quit comes back whole, and one that never got text goes.
 func (s *Store) LoadChats() (Chats, error) {
 	rows, err := s.db.Query(`SELECT id, title, draft, updated_at,
 		model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary,
@@ -106,7 +104,6 @@ func (s *Store) LoadChats() (Chats, error) {
 			Parts: textParts(parts),
 			Meta:  messageMeta(meta),
 		}
-		// Parts are the record; SyncParts fills Text and ToolCalls from them.
 		message.SyncParts()
 		conv.Messages = append(conv.Messages, message)
 	}
@@ -173,9 +170,7 @@ func messageMeta(value string) *agent.MessageMeta {
 	return &meta
 }
 
-// SaveChats writes the conversations and the chosen one. It updates what
-// changed and removes what is gone, rather than replacing every row, so a
-// long conversation is not rewritten each time a reply finishes.
+// SaveChats writes changed conversations and removes gone ones, without rewriting every row.
 func (s *Store) SaveChats(state Chats) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -260,8 +255,7 @@ const saveMessageSQL = `INSERT INTO messages
 		parts_json = excluded.parts_json,
 		meta_json = excluded.meta_json`
 
-// SaveMessage writes one message at a streaming boundary, leaving the rest of
-// the conversation untouched, so a crash keeps the parts that finished.
+// SaveMessage writes one message at a streaming boundary, leaving the rest of the conversation untouched, so a crash keeps the parts that finished.
 func (s *Store) SaveMessage(conversationID uint64, position int, m *agent.Message) error {
 	partsJSON, metaJSON, err := messageJSON(m)
 	if err != nil {
@@ -291,8 +285,7 @@ func messageJSON(m *agent.Message) (partsJSON, metaJSON string, err error) {
 	return string(encodedParts), metaJSON, nil
 }
 
-// deleteGone removes the conversations and messages a save no longer holds,
-// leaving the rows that are still there in place.
+// deleteGone removes the conversations and messages a save no longer holds, leaving the rows that are still there in place.
 func deleteGone(tx *sql.Tx, live map[uint64]*agent.Conversation) error {
 	rows, err := tx.Query("SELECT id FROM conversations")
 	if err != nil {
@@ -362,9 +355,7 @@ func holdsMessage(conv *agent.Conversation, id uint64) bool {
 	return false
 }
 
-// SaveDraftText writes a conversation's composer text as it changes. A
-// draft first typed in becomes a temporary conversation, so it comes back at
-// the next launch; the first send promotes it to a saved session.
+// SaveDraftText writes a conversation's composer text, promoting a first draft to a temporary conversation.
 func (s *Store) SaveDraftText(conv *agent.Conversation, position int) error {
 	sessionID := conv.SessionID
 	if sessionID == "" {

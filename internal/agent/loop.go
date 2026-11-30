@@ -13,14 +13,11 @@ import (
 // maxToolSteps bounds a reply that keeps calling tools.
 const maxToolSteps = 24
 
-// run streams one reply, running its tool calls and asking the model again
-// until it answers without one.
+// run streams one reply, runs its calls at once, asks again after tools, and clears running before OnFinish.
 func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	if opts.OnFinish != nil {
 		defer opts.OnFinish()
 	}
-	// Clear running before OnFinish, so a continuation sees an idle
-	// conversation.
 	defer func() { conv.running = false }()
 	post := opts.Post
 	if post == nil {
@@ -54,8 +51,6 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		if ctx.Err() != nil {
 			return
 		}
-		// Check the cached instructions before every step, so a file saved
-		// while a tool runs reaches the model at the next step.
 		if step > 0 && opts.Instructions != nil {
 			next := opts.Instructions()
 			textChanged := next.Text != instructions.Text
@@ -205,8 +200,6 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				post(func() {})
 			}
 		} else {
-			// The calls run at once, as opencode runs them, and hand their
-			// results back to this goroutine, which owns the message.
 			updates := make(chan toolUpdate, 64)
 			results := make(chan toolOutcome, len(calls))
 			for index, call := range calls {
@@ -215,8 +208,6 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 						select {
 						case updates <- toolUpdate{index: index, progress: progress}:
 						default:
-							// A report the loop has no room for is dropped;
-							// the result carries the rest.
 						}
 					})
 					result, err := opts.Tools.Execute(callCtx, call)
@@ -238,8 +229,6 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					if update.progress.Diff != "" {
 						part.Diff = update.progress.Diff
 					}
-					// Progress redraws without saving; the settled part saves
-					// the whole output.
 					if now := time.Now(); lastPost.IsZero() || now.Sub(lastPost) >= toolProgressInterval {
 						lastPost = now
 						post(func() {})
@@ -247,8 +236,6 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				case outcome = <-results:
 					settled++
 					if ctx.Err() != nil {
-						// The reply stopped as this call settled; its result
-						// is no longer wanted.
 						cancelRunningParts(reply, first, len(calls), ctx.Err())
 						finishCanceled(reply, ctx.Err())
 						emitMessage(opts, position, reply)
@@ -361,8 +348,7 @@ func mergeResponse(m *Message, response *ResponseMeta) {
 	}
 }
 
-// mergeTokens keeps every count a provider reported, even when it spread
-// them over more than one stream event.
+// mergeTokens keeps every count a provider reported, even when it spread them over more than one stream event.
 func mergeTokens(current, next *TokenUsage) *TokenUsage {
 	if next == nil {
 		return current
@@ -422,8 +408,7 @@ func finishCanceled(m *Message, err error) {
 	m.Finish()
 }
 
-// sayError says a model failure in the interface's language, through the
-// formatter the app gave, or in the error's own words.
+// sayError says a model failure in the interface's language, through the formatter the app gave, or in the error's own words.
 func sayError(opts SendOptions, err error) string {
 	if opts.FormatError != nil {
 		return opts.FormatError(err)
@@ -444,8 +429,7 @@ func errorKind(err error) string {
 	return ""
 }
 
-// toolProgressInterval is how often a running tool's progress redraws the
-// view. The settled result always draws once more.
+// toolProgressInterval is how often a running tool's progress redraws the view. The settled result always draws once more.
 const toolProgressInterval = 100 * time.Millisecond
 
 // toolUpdate is a running call's progress so far, from the tool's goroutine.
@@ -454,16 +438,14 @@ type toolUpdate struct {
 	progress ToolProgress
 }
 
-// toolOutcome is one parallel call's result, handed back to the run goroutine
-// that owns the message.
+// toolOutcome is one parallel call's result, handed back to the run goroutine that owns the message.
 type toolOutcome struct {
 	index  int
 	result ToolResult
 	err    error
 }
 
-// cancelRunningParts marks the calls still running when a stop settles, so a
-// reply stopped mid-step leaves no part that looks busy.
+// cancelRunningParts marks the calls still running when a stop settles, so a reply stopped mid-step leaves no part that looks busy.
 func cancelRunningParts(m *Message, first, count int, err error) {
 	now := time.Now().UnixMilli()
 	for i := 0; i < count; i++ {

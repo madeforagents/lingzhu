@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// Instructions are checked before every step, so a change made while a tool
-// runs reaches the next model call and leaves a notice.
+// Instructions are checked before every step, so a change made while a tool runs reaches the next model call and leaves a notice.
 func TestInstructionChangeMidTurn(t *testing.T) {
 	conv := NewConversation(1)
 	conv.Workspace = t.TempDir()
@@ -46,8 +45,7 @@ func TestInstructionChangeMidTurn(t *testing.T) {
 	}
 }
 
-// A change between turns is noticed before the next step, without reading
-// the files again in the loop.
+// A change between turns is noticed before the next step, without reading the files again in the loop.
 func TestInstructionChangeBetweenTurns(t *testing.T) {
 	conv := NewConversation(1)
 	snapshot := InstructionSnapshot{Text: "one", Digests: map[string]string{"a": "1"}}
@@ -76,8 +74,7 @@ func TestInstructionChangeBetweenTurns(t *testing.T) {
 	}
 }
 
-// An unavailable snapshot keeps the baseline instead of reporting every
-// file as removed.
+// An unavailable snapshot keeps the baseline instead of reporting every file as removed.
 func TestInstructionUnavailable(t *testing.T) {
 	conv := NewConversation(1)
 	snapshot := InstructionSnapshot{Text: "one", Digests: map[string]string{"a": "1"}}

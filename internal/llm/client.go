@@ -1,5 +1,4 @@
-// Package llm talks to OpenAI-compatible chat completion APIs, streaming
-// replies as they come.
+// Package llm talks to OpenAI-compatible chat completion APIs, streaming replies as they come.
 package llm
 
 import (
@@ -25,26 +24,19 @@ type Client struct {
 	Model      string
 	APIKey     string
 	ProviderID string
-	// Headers are sent with each request, such as a provider's session
-	// routing header.
+	// Headers are sent with each request, such as a provider's session routing header.
 	Headers map[string]string
-	// ReasoningEffort asks a reasoning model to think this hard, naming a
-	// level the model accepts. Empty leaves the model's default.
+	// ReasoningEffort asks a reasoning model to think this hard, naming a level the model accepts. Empty leaves the model's default.
 	ReasoningEffort string
-	// Preset is the provider the client talks to, which decides how its
-	// reasoning setting is spelled.
+	// Preset is the provider the client talks to, which decides how its reasoning setting is spelled.
 	Preset provider.PresetID
 	// HTTP is the client requests go through; nil uses http.DefaultClient.
 	HTTP *http.Client
-	// IdleTimeout ends a stream that stops sending events for this long, so
-	// a silent connection does not wait until the user stops it. Zero uses
-	// the default.
+	// IdleTimeout ends a stream that stops sending events for this long, so a silent connection does not wait until the user stops it. Zero uses the default.
 	IdleTimeout time.Duration
 }
 
-// defaultIdleTimeout is how long a stream may stay silent before it is
-// treated as stalled. It is generous enough for a model that thinks before
-// its first token, and still ends a connection the service dropped.
+// defaultIdleTimeout is how long a stream may stay silent before it is treated as stalled.
 const defaultIdleTimeout = 3 * time.Minute
 
 // ErrorKind is where a model request failed.
@@ -63,8 +55,7 @@ const (
 	ErrIdle
 )
 
-// Error is a failed model request, with what the interface needs to say it
-// in its own language. Its Error method is the English form.
+// Error is a failed model request, with what the interface needs to say it in its own language. Its Error method is the English form.
 type Error struct {
 	Kind ErrorKind
 	// Status is the HTTP status, as "401 Unauthorized".
@@ -147,12 +138,9 @@ type chatCallFunction struct {
 	Arguments string `json:"arguments"`
 }
 
-// Stream sends messages and the tools the model may call, then streams its
-// reply and tool calls.
+// Stream sends messages and the tools the model may call, then streams its reply and tool calls.
 func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []agent.ToolDef) (<-chan agent.Chunk, error) {
 	body := chatRequest{Model: c.Model, Stream: true, ReasoningEffort: c.ReasoningEffort}
-	// DeepSeek's thinking mode is a switch beside the effort; "none" turns it
-	// off without sending an effort, as OpenCode's DeepSeek adapter does.
 	if c.Preset == provider.DeepSeek && body.ReasoningEffort != "" {
 		if body.ReasoningEffort == "none" {
 			body.ReasoningEffort = ""
@@ -390,8 +378,7 @@ func (c *Client) idleTimeout() time.Duration {
 	return defaultIdleTimeout
 }
 
-// idleBody closes a response body that stops sending for too long, so a
-// stalled stream ends instead of waiting for the user to stop it.
+// idleBody closes a response body that stops sending for too long, so a stalled stream ends instead of waiting for the user to stop it.
 type idleBody struct {
 	io.ReadCloser
 	timeout time.Duration
@@ -399,11 +386,11 @@ type idleBody struct {
 	stalled atomic.Bool
 }
 
+// newIdleBody closes body when reads stall, unblocking the read that waits on it.
 func newIdleBody(body io.ReadCloser, timeout time.Duration) *idleBody {
 	b := &idleBody{ReadCloser: body, timeout: timeout}
 	b.timer = time.AfterFunc(timeout, func() {
 		b.stalled.Store(true)
-		// Closing the body unblocks the read that was waiting on it.
 		_ = body.Close()
 	})
 	return b
@@ -427,8 +414,7 @@ func (b *idleBody) Idle() bool {
 	return b.stalled.Load()
 }
 
-// usagePayload is what OpenAI-compatible providers report for token counts,
-// in the names they use. A provider sends one or two of each pair.
+// usagePayload is what OpenAI-compatible providers report for token counts, in the names they use. A provider sends one or two of each pair.
 type usagePayload struct {
 	PromptTokens             int `json:"prompt_tokens"`
 	CompletionTokens         int `json:"completion_tokens"`
@@ -523,8 +509,7 @@ func (e *Error) MessageError() agent.MessageError {
 	return agent.MessageError{Kind: kind, Status: e.Status, Body: e.Body, Message: message}
 }
 
-// reasoningText reads the reasoning a provider streams, in the shapes
-// providers use: a string, an object's text or content, or a list of those.
+// reasoningText reads the reasoning a provider streams, in the shapes providers use: a string, an object's text or content, or a list of those.
 func reasoningText(raw json.RawMessage) string {
 	if len(raw) == 0 {
 		return ""

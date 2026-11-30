@@ -2,9 +2,7 @@ package components
 
 import "github.com/egoist/mygo/ui"
 
-// QuietTextInput draws a single-line text input with the theme's field look,
-// without the accent border or focus ring it shows while focused. Its caret
-// still marks the focus.
+// QuietTextInput draws a single-line text input with the theme's field look, without the accent border or focus ring it shows while focused. Its caret still marks the focus.
 func QuietTextInput(c *ui.Context, value *string) ui.Element {
 	t := c.Theme()
 	in := ui.TextInputBase(c, value).
