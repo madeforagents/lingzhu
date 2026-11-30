@@ -24,7 +24,7 @@ func (a *App) sidebar(c *ui.Context) {
 		Gap(2).
 		Children(func() {
 			components.NavRow(c, components.NavRowProps{
-				Label:   a.text.SearchChats(),
+				Label:   a.text.ChatHistory(),
 				Icon:    components.NavIconSearch,
 				OnClick: a.openSearch,
 			})

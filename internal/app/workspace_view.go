@@ -15,7 +15,9 @@ func (a *App) draftWorkspace(c *ui.Context, conv *agent.Conversation) {
 	if conv.Workspace != "" {
 		label = workspaceName(conv.Workspace)
 	}
-	ui.Row(c).Justify(ui.Center).Children(func() {
+	t := c.Theme()
+	ui.Row(c).Justify(ui.Center).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Text(c, a.text.WorkspaceFrom()).FontSize(12).TextColor(t.TextMuted)
 		chip := components.Chip(c, components.ChipProps{
 			Label:         label,
 			LabelMaxWidth: 320,
@@ -23,26 +25,10 @@ func (a *App) draftWorkspace(c *ui.Context, conv *agent.Conversation) {
 			AccessLabel:   a.text.ChooseWorkspace(),
 		})
 		chip.PopoverMenuButton(a.workspaceMenu(conv))
+		if start := a.text.WorkspaceStart(); start != "" {
+			ui.Text(c, start).FontSize(12).TextColor(t.TextMuted)
+		}
 	})
-}
-
-// workspaceButton shows the conversation's folder and lists the recent
-// ones.
-func (a *App) workspaceButton(c *ui.Context, conv *agent.Conversation) {
-	t := c.Theme()
-	label := a.text.NoWorkspace()
-	if conv.Workspace != "" {
-		label = workspaceName(conv.Workspace)
-	}
-	button := ui.ButtonBase(c).Height(24).Padding(0, 8).Radius(6).Label(label)
-	if button.Hovered() {
-		button.Background(t.Surface)
-	}
-	button.Children(func() {
-		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).MaxLines(1).MaxWidth(130)
-		ui.Text(c, "▾").FontSize(9).TextColor(t.TextMuted)
-	})
-	button.PopoverMenuButton(a.workspaceMenu(conv))
 }
 
 // pickWorkspace asks for a folder with the system's picker.

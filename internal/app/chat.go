@@ -20,26 +20,18 @@ func (a *App) chat(c *ui.Context) {
 		a.emptyChat(c)
 		return
 	}
-	t := c.Theme()
 	draft := conv.Temporary && len(conv.Messages) == 0
 	ui.Column(c.Key(conv.ID)).Grow(1).FillHeight().Children(func() {
 		ui.Row(c).
 			Height(48).
 			PaddingX(20).
 			AlignItems(ui.Center).
-			Gap(10).
 			Children(func() {
 				ui.Text(c, a.chatTitle(conv)).
 					FontSize(13).
 					FontWeight(530).
 					MaxLines(1).
 					Grow(1)
-				if !draft {
-					a.workspaceButton(c, conv)
-					ui.Text(c, a.modelLabel(conv)).
-						FontSize(11).
-						TextColor(t.TextMuted)
-				}
 			})
 		// A draft is not a session yet: the welcome, the workspace choice
 		// and the composer wait together in the middle of the window, as
@@ -48,7 +40,7 @@ func (a *App) chat(c *ui.Context) {
 		if draft {
 			ui.Column(c).Grow(1).Center().Children(func() {
 				ui.Column(c).MaxWidth(840).FillWidth().Gap(16).Children(func() {
-					a.welcome(c, conv)
+					a.welcome(c)
 					a.draftWorkspace(c, conv)
 					a.composer(c, conv)
 				})
@@ -62,7 +54,7 @@ func (a *App) chat(c *ui.Context) {
 		list.FollowAnimation = &ui.Smooth
 		if len(rows) == 0 {
 			ui.Column(c).Grow(1).Center().Children(func() {
-				a.welcome(c, conv)
+				a.welcome(c)
 			})
 		} else {
 			ui.List(c, list, len(rows), func(i int) {
@@ -137,20 +129,11 @@ func (a *App) emptyChat(c *ui.Context) {
 }
 
 // welcome fills an empty conversation.
-func (a *App) welcome(c *ui.Context, conv *agent.Conversation) {
-	t := c.Theme()
-	subtitle := a.text.WelcomeNoModel()
-	if a.hasModel(conv) {
-		subtitle = a.text.WelcomeModel(a.modelLabel(conv))
-	}
-	ui.Column(c).MaxWidth(400).AlignSelf(ui.Center).Gap(8).Children(func() {
+func (a *App) welcome(c *ui.Context) {
+	ui.Column(c).MaxWidth(400).AlignSelf(ui.Center).Children(func() {
 		ui.Text(c, a.text.WelcomeTitle()).
 			FontSize(22).
 			FontWeight(600).
-			TextAlign(ui.Center)
-		ui.Text(c, subtitle).
-			TextColor(t.TextMuted).
-			LineHeight(1.5).
 			TextAlign(ui.Center)
 	})
 }

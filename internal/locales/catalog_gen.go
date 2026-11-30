@@ -44,6 +44,16 @@ func (msgs Messages) SearchChats() string {
 	return Catalog.Format(msgs.locale, "searchChats", nil)
 }
 
+// ChatHistory says "历史会话"
+// in the language the app shows.
+func ChatHistory() string { return In(i18n.Locale()).ChatHistory() }
+
+// ChatHistory says "历史会话"
+// in the language of msgs.
+func (msgs Messages) ChatHistory() string {
+	return Catalog.Format(msgs.locale, "chatHistory", nil)
+}
+
 // NewChat says "新建对话"
 // in the language the app shows.
 func NewChat() string { return In(i18n.Locale()).NewChat() }
@@ -212,30 +222,6 @@ func NoChats() string { return In(i18n.Locale()).NoChats() }
 // in the language of msgs.
 func (msgs Messages) NoChats() string {
 	return Catalog.Format(msgs.locale, "noChats", nil)
-}
-
-// WelcomeModel says "桌面里的 AI Agent，当前模型 {model}。"
-// in the language the app shows.
-//
-// The welcome line of an empty conversation, naming the configured model.
-func WelcomeModel(model string) string { return In(i18n.Locale()).WelcomeModel(model) }
-
-// WelcomeModel says "桌面里的 AI Agent，当前模型 {model}。"
-// in the language of msgs.
-//
-// The welcome line of an empty conversation, naming the configured model.
-func (msgs Messages) WelcomeModel(model string) string {
-	return Catalog.Format(msgs.locale, "welcomeModel", map[string]any{"model": model})
-}
-
-// WelcomeNoModel says "桌面里的 AI Agent。选择模型后开始对话。"
-// in the language the app shows.
-func WelcomeNoModel() string { return In(i18n.Locale()).WelcomeNoModel() }
-
-// WelcomeNoModel says "桌面里的 AI Agent。选择模型后开始对话。"
-// in the language of msgs.
-func (msgs Messages) WelcomeNoModel() string {
-	return Catalog.Format(msgs.locale, "welcomeNoModel", nil)
 }
 
 // TimeJustNow says "刚刚"
@@ -510,6 +496,26 @@ func ChooseWorkspace() string { return In(i18n.Locale()).ChooseWorkspace() }
 // in the language of msgs.
 func (msgs Messages) ChooseWorkspace() string {
 	return Catalog.Format(msgs.locale, "chooseWorkspace", nil)
+}
+
+// WorkspaceFrom says "从"
+// in the language the app shows.
+func WorkspaceFrom() string { return In(i18n.Locale()).WorkspaceFrom() }
+
+// WorkspaceFrom says "从"
+// in the language of msgs.
+func (msgs Messages) WorkspaceFrom() string {
+	return Catalog.Format(msgs.locale, "workspaceFrom", nil)
+}
+
+// WorkspaceStart says "开始"
+// in the language the app shows.
+func WorkspaceStart() string { return In(i18n.Locale()).WorkspaceStart() }
+
+// WorkspaceStart says "开始"
+// in the language of msgs.
+func (msgs Messages) WorkspaceStart() string {
+	return Catalog.Format(msgs.locale, "workspaceStart", nil)
 }
 
 // AddWorkspace says "添加工作区…"

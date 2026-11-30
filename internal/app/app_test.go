@@ -708,7 +708,7 @@ func TestSearchChats(t *testing.T) {
 	tt.Type("第二个话题")
 	tt.Key(0, ui.KeyEnter)
 
-	if err := tt.Click("搜索会话"); err != nil {
+	if err := tt.Click("历史会话"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -726,7 +726,7 @@ func TestSearchChats(t *testing.T) {
 		t.Errorf("chose %q after searching", got)
 	}
 
-	if err := tt.Click("搜索会话"); err != nil {
+	if err := tt.Click("历史会话"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -738,7 +738,7 @@ func TestSearchChats(t *testing.T) {
 		t.Errorf("search %v %q after Escape", a.view.searchOpen, a.view.searchQuery)
 	}
 
-	if err := tt.Click("搜索会话"); err != nil {
+	if err := tt.Click("历史会话"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -756,7 +756,7 @@ func TestSearchChats(t *testing.T) {
 func TestSearchOutside(t *testing.T) {
 	a := New()
 	tt := ui.NewTester(a.View, 1000, 700)
-	if err := tt.Click("搜索会话"); err != nil {
+	if err := tt.Click("历史会话"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -807,7 +807,7 @@ func TestSearchKeys(t *testing.T) {
 	a.chats[0].UpdatedAt = time.Now().Add(-2 * time.Hour)
 	a.chats[1].UpdatedAt = time.Now().Add(-time.Hour)
 
-	if err := tt.Click("搜索会话"); err != nil {
+	if err := tt.Click("历史会话"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -820,7 +820,7 @@ func TestSearchKeys(t *testing.T) {
 	if a.current() != a.chats[0] {
 		t.Errorf("chose %q after Down", a.current().Title)
 	}
-	if err := tt.Click("搜索会话"); err != nil {
+	if err := tt.Click("历史会话"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

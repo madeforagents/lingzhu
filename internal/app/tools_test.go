@@ -12,8 +12,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The header shows the conversation's workspace.
-func TestWorkspaceHeader(t *testing.T) {
+// A draft shows the workspace folder's name.
+func TestDraftWorkspaceName(t *testing.T) {
 	a := New()
 	conv := a.current()
 	conv.Workspace = filepath.Join(t.TempDir(), "project")
@@ -52,6 +52,20 @@ func TestDraftWorkspaceChoice(t *testing.T) {
 	send, ok := tt.Find("发送")
 	if !ok {
 		t.Fatalf("no send button in %q", tt.Texts())
+	}
+	from, ok := tt.Find("从")
+	if !ok {
+		t.Fatalf("no workspace lead-in in %q", tt.Texts())
+	}
+	start, ok := tt.Find("开始")
+	if !ok {
+		t.Fatalf("no workspace lead-out in %q", tt.Texts())
+	}
+	if from.X+from.W > workspace.X {
+		t.Errorf("workspace lead-in at x %.1f is not before it", from.X)
+	}
+	if start.X < workspace.X+workspace.W {
+		t.Errorf("workspace lead-out at x %.1f is not after it", start.X)
 	}
 	if greeting.Y+greeting.H > workspace.Y {
 		t.Errorf("workspace at y %.1f is not below the welcome", workspace.Y)
