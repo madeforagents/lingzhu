@@ -85,7 +85,9 @@ func UnifiedDiff(path, before, after string) string {
 			b.WriteString("… (diff truncated)\n")
 			return false
 		}
-		b.WriteString(prefix + text + "\n")
+		b.WriteString(prefix)
+		b.WriteString(text)
+		b.WriteString("\n")
 		lines++
 		return true
 	}
