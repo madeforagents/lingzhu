@@ -218,7 +218,7 @@
   "@reasoningChip": {
     "description": "The composer chip naming the reasoning effort.",
     "placeholders": {
-      "level": { "type": "String", "example": "Medium" }
+      "level": { "type": "String", "example": "high" }
     }
   },
   "reasoningDefault": "Default",

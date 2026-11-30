@@ -27,8 +27,8 @@ type Client struct {
 	// Headers are sent with each request, such as a provider's session
 	// routing header.
 	Headers map[string]string
-	// ReasoningEffort asks a reasoning model to think this hard: "low",
-	// "medium" or "high". Empty leaves the model's default.
+	// ReasoningEffort asks a reasoning model to think this hard, naming a
+	// level the model accepts. Empty leaves the model's default.
 	ReasoningEffort string
 	// Preset is the provider the client talks to, which decides how its
 	// reasoning setting is spelled.

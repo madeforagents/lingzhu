@@ -55,18 +55,14 @@ func (a *App) RefreshModels() {
 		if cfg.ModelsURL() == "" || cfg.KeyRequired && a.keys[cfg.ID] == "" {
 			continue
 		}
-		a.refreshModels(cfg.ID)
+		a.refreshModels(cfg)
 	}
 }
 
 // refreshModels fetches one provider's models, applying them on the UI
 // thread. Without a window, as in tests, it fetches at once.
-func (a *App) refreshModels(id string) {
-	cfg, ok := a.providerByID(id)
-	if !ok || cfg.ModelsURL() == "" {
-		return
-	}
-	key := a.keys[id]
+func (a *App) refreshModels(cfg provider.Config) {
+	key := a.keys[cfg.ID]
 	fetch := func() ([]provider.Model, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -74,7 +70,7 @@ func (a *App) refreshModels(id string) {
 	}
 	if a.Win == nil {
 		if models, err := fetch(); err == nil && len(models) > 0 {
-			a.applyModels(id, models)
+			a.applyModels(cfg, key, models)
 		}
 		return
 	}
@@ -87,37 +83,46 @@ func (a *App) refreshModels(id string) {
 			if a.closed {
 				return
 			}
-			a.applyModels(id, models)
+			a.applyModels(cfg, key, models)
 		})
 	}()
 }
 
 // applyModels replaces a provider's cached models, keeping the ones the
-// user hid and the open settings form in step.
-func (a *App) applyModels(id string, models []provider.Model) {
-	cfg, ok := a.providerByID(id)
-	if !ok {
+// user hid and the open settings form in step. A result fetched with a
+// provider or key that has since changed is dropped.
+func (a *App) applyModels(expected provider.Config, key string, models []provider.Model) {
+	cfg, ok := a.providerByID(expected.ID)
+	if !ok || !sameProviderConfig(cfg, expected) || a.keys[cfg.ID] != key {
 		return
 	}
 	merged := keepDisabled(cfg.Models, models)
-	merged = a.catalog.Enrich(id, merged)
 	if reflect.DeepEqual(cfg.Models, merged) {
 		return
 	}
 	cfg.Models = merged
 	if a.store != nil {
 		if err := a.store.SaveProvider(cfg); err != nil {
-			if a.view.form.id == id {
+			if a.view.form.id == cfg.ID {
 				a.view.form.err = a.text.ErrSaveSettings() + err.Error()
 			}
 			return
 		}
 	}
 	a.replaceProvider(cfg)
-	if a.view.form.id == id {
+	if a.view.form.id == cfg.ID {
 		a.view.form.models = append([]provider.Model(nil), cfg.Models...)
 		a.view.form.err = ""
 	}
+}
+
+// sameProviderConfig reports whether two snapshots describe the same
+// endpoint, so a model list fetched from an edited provider is not applied.
+func sameProviderConfig(a, b provider.Config) bool {
+	return a.Preset == b.Preset &&
+		a.BaseURL == b.BaseURL &&
+		a.ChatPath == b.ChatPath &&
+		a.ModelsPath == b.ModelsPath
 }
 
 // keepDisabled carries the models the user hid from the cached list to the

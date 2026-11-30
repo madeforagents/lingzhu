@@ -333,10 +333,7 @@ func TestProviderRoundTrip(t *testing.T) {
 			ContextWindow:    32768,
 			MaxOutput:        4096,
 			Tools:            true,
-			Reasoning:        true,
 			ReasoningEfforts: []string{"low", "high", "max"},
-			ReasoningToggle:  true,
-			ReasoningBudget:  &provider.ReasoningBudget{Min: 1024, Max: 32768},
 			Disabled:         true,
 		}},
 	}
@@ -371,9 +368,7 @@ func TestProviderRoundTrip(t *testing.T) {
 	got := providers[0]
 	if got.ID != want.ID || got.Preset != want.Preset || got.BaseURL != want.BaseURL ||
 		len(got.Models) != 1 || got.Models[0].ID != "qwen" || !got.Models[0].Disabled ||
-		len(got.Models[0].ReasoningEfforts) != 3 || got.Models[0].ReasoningEfforts[2] != "max" ||
-		!got.Models[0].ReasoningToggle || got.Models[0].ReasoningBudget == nil ||
-		got.Models[0].ReasoningBudget.Max != 32768 {
+		len(got.Models[0].ReasoningEfforts) != 3 || got.Models[0].ReasoningEfforts[2] != "max" {
 		t.Errorf("provider %+v", got)
 	}
 	chats, err := s.LoadChats()

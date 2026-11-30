@@ -203,29 +203,29 @@ func (a *App) refreshProvider(id string) {
 		defer cancel()
 		models, err := a.lister.List(ctx, cfg, key)
 		a.update(func() {
-			a.finishModels(id, models, err)
+			a.finishModels(cfg, key, models, err)
 		})
 	}()
 }
 
 // finishModels stores a model list that arrived.
-func (a *App) finishModels(id string, models []provider.Model, err error) {
-	if _, ok := a.providerByID(id); !ok {
-		if a.view.form.id == id {
+func (a *App) finishModels(expected provider.Config, key string, models []provider.Model, err error) {
+	if _, ok := a.providerByID(expected.ID); !ok {
+		if a.view.form.id == expected.ID {
 			a.view.form.loading = false
 		}
 		return
 	}
-	if a.view.form.id == id {
+	if a.view.form.id == expected.ID {
 		a.view.form.loading = false
 	}
 	if err != nil {
-		if a.view.form.id == id {
+		if a.view.form.id == expected.ID {
 			a.view.form.err = a.text.ErrModels() + err.Error()
 		}
 		return
 	}
-	a.applyModels(id, models)
+	a.applyModels(expected, key, models)
 }
 
 // disconnectProvider forgets a built-in provider's key and configuration.

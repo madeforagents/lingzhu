@@ -63,15 +63,20 @@ type App struct {
 	lister         modelLister
 	// modelTimer refreshes the providers' model lists periodically.
 	modelTimer *time.Timer
-	// catalog holds models.dev's reasoning metadata, and catalogTimer
-	// refreshes it. catalogETag skips a body that has not changed.
-	catalog      *provider.Catalog
-	catalogETag  string
-	catalogTimer *time.Timer
-	loadErr      string
-	chatErr      string
-	settingsErr  string
-	closed       bool
+	// catalog holds the catalog's reasoning metadata, and catalogTimer
+	// refreshes it. catalogETag, catalogDigest and catalogUpdatedAt decide
+	// whether a fetched body is new.
+	catalog          *provider.Catalog
+	catalogETag      string
+	catalogDigest    string
+	catalogUpdatedAt time.Time
+	catalogTimer     *time.Timer
+	catalogFetch     catalogFetcher
+	catalogMu        sync.Mutex
+	loadErr          string
+	chatErr          string
+	settingsErr      string
+	closed           bool
 
 	// view is what only the frames keep: scroll positions, markdown state
 	// and the dialogs' fields.
@@ -85,6 +90,7 @@ func New() *App {
 		view:         newViewState(),
 		keys:         map[string]string{},
 		lister:       newLister(),
+		catalogFetch: fetchCatalog,
 		pausedQueues: map[uint64]bool{},
 		steerQueues:  map[uint64]string{},
 	}
@@ -112,6 +118,7 @@ func (a *App) Load() {
 		a.loadProviderState()
 		a.loadRecentWorkspaces()
 	}
+	a.loadCatalog()
 	a.cleanToolOutput()
 	a.loadChats()
 	a.initDefaultWorkspace()

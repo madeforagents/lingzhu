@@ -21,8 +21,8 @@ type Conversation struct {
 	// means it uses the first configured model.
 	ModelProvider string
 	ModelID       string
-	// ReasoningEffort is how hard a reasoning model thinks: "low", "medium"
-	// or "high". Empty keeps the model's default.
+	// ReasoningEffort is the level the conversation's model accepts, as
+	// the model names it. Empty keeps the model's default.
 	ReasoningEffort string
 
 	// SessionID identifies the conversation to providers that route or

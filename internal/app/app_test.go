@@ -228,19 +228,18 @@ func TestModelPicker(t *testing.T) {
 	}
 }
 
-// A model that does not reason, or reasons without effort levels, offers no
-// reasoning chip.
+// A model without effort levels offers no reasoning chip.
 func TestComposerReasoningHidden(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		reasoning bool
+		name    string
+		efforts []string
 	}{
 		{name: "plain"},
-		{name: "fixed reasoning", reasoning: true},
+		{name: "empty list", efforts: []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := newTestApp(t)
-			a.providers[0].Models[0].Reasoning = tc.reasoning
+			a.providers[0].Models[0].ReasoningEfforts = tc.efforts
 			tt := ui.NewTester(a.View, 1000, 700)
 			tt.Frame()
 			if tt.HasText(a.text.ReasoningChip(a.text.ReasoningDefault())) {
@@ -254,7 +253,6 @@ func TestComposerReasoningHidden(t *testing.T) {
 // what its requests ask for.
 func TestComposerReasoning(t *testing.T) {
 	a := newTestApp(t)
-	a.providers[0].Models[0].Reasoning = true
 	a.providers[0].Models[0].ReasoningEfforts = []string{"low", "high", "max"}
 	conv := a.current()
 	tt := ui.NewTester(a.View, 1000, 700)
@@ -337,12 +335,13 @@ func TestProviderModels(t *testing.T) {
 	if err := a.openStore(); err != nil {
 		t.Fatal(err)
 	}
-	a.replaceProvider(provider.Config{
+	cfg := provider.Config{
 		ID: "openai", Preset: provider.OpenAI, Name: "OpenAI",
 		BaseURL: "https://api.openai.com/v1",
-	})
-	a.finishModels("openai", []provider.Model{{ID: "gpt", Name: "GPT", Tools: true}}, nil)
-	cfg, _ := a.providerByID("openai")
+	}
+	a.replaceProvider(cfg)
+	a.finishModels(cfg, "", []provider.Model{{ID: "gpt", Name: "GPT", Tools: true}}, nil)
+	cfg, _ = a.providerByID("openai")
 	if len(cfg.Models) != 1 || cfg.Models[0].ID != "gpt" {
 		t.Fatalf("models %+v", cfg.Models)
 	}

@@ -41,26 +41,12 @@ type Model struct {
 	ContextWindow int    `json:"context_window,omitempty"`
 	MaxOutput     int    `json:"max_output_tokens,omitempty"`
 	Tools         bool   `json:"tools,omitempty"`
-	Reasoning     bool   `json:"reasoning,omitempty"`
 	// ReasoningEfforts are the effort levels the model accepts, in the
-	// order its provider lists them. Empty means it reasons without a
-	// level to choose.
+	// order its provider lists them. Empty means it has no level to choose.
 	ReasoningEfforts []string `json:"reasoning_efforts,omitempty"`
-	// ReasoningToggle says the model's reasoning can be switched on and
-	// off without naming an effort.
-	ReasoningToggle bool `json:"reasoning_toggle,omitempty"`
-	// ReasoningBudget is the token range the model's reasoning may use,
-	// when its catalog names one.
-	ReasoningBudget *ReasoningBudget `json:"reasoning_budget,omitempty"`
 	// Disabled keeps the model out of the model pickers while it stays
 	// listed with its provider.
 	Disabled bool `json:"disabled,omitempty"`
-}
-
-// ReasoningBudget is the token range a model's reasoning may use.
-type ReasoningBudget struct {
-	Min int `json:"min,omitempty"`
-	Max int `json:"max,omitempty"`
 }
 
 // Ref names a model on a provider.

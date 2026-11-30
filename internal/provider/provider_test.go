@@ -84,7 +84,7 @@ func TestListOpenAI(t *testing.T) {
 	if models[0].ID != "gpt-chat" || models[0].ContextWindow != 64000 || !models[0].Tools {
 		t.Errorf("first model %+v", models[0])
 	}
-	if models[1].ID != "o3" || !models[1].Reasoning || len(models[1].ReasoningEfforts) != 0 {
+	if models[1].ID != "o3" || len(models[1].ReasoningEfforts) != 0 {
 		t.Errorf("second model %+v", models[1])
 	}
 	if models[0].MaxOutput == 0 {
@@ -111,15 +111,14 @@ func TestListReasoningEfforts(t *testing.T) {
 	if len(models) != 3 {
 		t.Fatalf("models %+v", models)
 	}
-	if !models[0].Reasoning || len(models[0].ReasoningEfforts) != 3 ||
-		models[0].ReasoningEfforts[0] != "low" || models[0].ReasoningEfforts[2] != "max" ||
-		models[0].ReasoningBudget == nil || models[0].ReasoningBudget.Max != 32768 {
+	if len(models[0].ReasoningEfforts) != 3 ||
+		models[0].ReasoningEfforts[0] != "low" || models[0].ReasoningEfforts[2] != "max" {
 		t.Errorf("effort model %+v", models[0])
 	}
-	if !models[1].Reasoning || !models[1].ReasoningToggle || len(models[1].ReasoningEfforts) != 0 {
+	if len(models[1].ReasoningEfforts) != 0 {
 		t.Errorf("toggle model %+v", models[1])
 	}
-	if models[2].Reasoning || len(models[2].ReasoningEfforts) != 0 {
+	if len(models[2].ReasoningEfforts) != 0 {
 		t.Errorf("plain model %+v", models[2])
 	}
 }
@@ -145,14 +144,14 @@ func TestListReasoningLevelFields(t *testing.T) {
 	if len(models) != 5 {
 		t.Fatalf("models %+v", models)
 	}
-	if !models[0].Reasoning || len(models[0].ReasoningEfforts) != 3 ||
+	if len(models[0].ReasoningEfforts) != 3 ||
 		models[0].ReasoningEfforts[1] != "high" || models[0].ReasoningEfforts[2] != "max" {
 		t.Errorf("level list %+v", models[0])
 	}
-	if !models[1].Reasoning || len(models[1].ReasoningEfforts) != 0 {
+	if len(models[1].ReasoningEfforts) != 0 {
 		t.Errorf("empty level list %+v", models[1])
 	}
-	if !models[2].Reasoning || len(models[2].ReasoningEfforts) != 2 ||
+	if len(models[2].ReasoningEfforts) != 2 ||
 		models[2].ReasoningEfforts[0] != "none" || models[2].ReasoningEfforts[1] != "xhigh" {
 		t.Errorf("supported levels %+v", models[2])
 	}
@@ -162,20 +161,6 @@ func TestListReasoningLevelFields(t *testing.T) {
 	}
 	if len(models[4].ReasoningEfforts) != 1 || models[4].ReasoningEfforts[0] != "low" {
 		t.Errorf("catalog efforts with an empty level list %+v", models[4])
-	}
-}
-
-// Models known to reason are recognized even when the list leaves it out.
-func TestReasoningModelNames(t *testing.T) {
-	for _, id := range []string{"gpt-5", "gpt-6", "o3-mini", "deepseek-reasoner", "deepseek-v4", "qwen-thinking"} {
-		if !looksLikeReasoningModel(id) {
-			t.Errorf("%q does not reason", id)
-		}
-	}
-	for _, id := range []string{"gpt-4o", "deepseek-chat", "qwen"} {
-		if looksLikeReasoningModel(id) {
-			t.Errorf("%q reasons", id)
-		}
 	}
 }
 

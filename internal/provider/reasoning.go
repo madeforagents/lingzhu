@@ -5,32 +5,13 @@ import (
 	"strings"
 )
 
-// reasoningSpec is a model's reasoning controls, normalized from the shapes
-// catalogs use: models.dev v2's capabilities.reasoning, Magpie's level
-// lists, ChatGPT's supported_reasoning_levels and Modal's reasoning_options.
-type reasoningSpec struct {
-	supported bool
-	toggle    bool
-	efforts   []string
-	budget    *ReasoningBudget
-}
-
-// modelReasoning reads a model's reasoning controls from its metadata and
-// the level lists some gateways return beside it.
-func modelReasoning(m wireModel) reasoningSpec {
-	out := reasoningMeta(reasoningRaw(m))
-	if levels, listed := declaredReasoningEfforts(m); listed {
-		out.supported = true
-		// An empty list from one shape does not erase efforts the catalog
-		// object already named.
-		if len(levels) > 0 || len(out.efforts) == 0 {
-			out.efforts = levels
-		}
+// modelReasoningEfforts reads the effort levels a model accepts, from the
+// catalog's reasoning object and the level lists some gateways return.
+func modelReasoningEfforts(m wireModel) []string {
+	if levels := declaredReasoningEfforts(m); len(levels) > 0 {
+		return levels
 	}
-	if !out.supported && looksLikeReasoningModel(m.ID) {
-		out.supported = true
-	}
-	return out
+	return reasoningEfforts(reasoningRaw(m))
 }
 
 // reasoningRaw returns the model's reasoning metadata, from the catalog's
@@ -44,52 +25,35 @@ func reasoningRaw(m wireModel) json.RawMessage {
 	return m.Reasoning
 }
 
-// reasoningMeta reads the reasoning field itself: a bare boolean, or the
-// catalog's object with its toggle, efforts and budget.
-func reasoningMeta(raw json.RawMessage) reasoningSpec {
+// reasoningEfforts reads an effort list from a reasoning object or a bare
+// array. Other shapes, such as a boolean, name no level.
+func reasoningEfforts(raw json.RawMessage) []string {
 	if len(raw) == 0 || string(raw) == "null" {
-		return reasoningSpec{}
-	}
-	var enabled bool
-	if err := json.Unmarshal(raw, &enabled); err == nil {
-		return reasoningSpec{supported: enabled}
+		return nil
 	}
 	var obj struct {
-		Supported *bool            `json:"supported"`
-		Toggle    bool             `json:"toggle"`
-		Effort    []string         `json:"effort"`
-		Budget    *ReasoningBudget `json:"budget"`
+		Effort []string `json:"effort"`
 	}
-	if err := json.Unmarshal(raw, &obj); err != nil {
-		return reasoningSpec{}
+	if err := json.Unmarshal(raw, &obj); err == nil {
+		return normalizeEfforts(obj.Effort)
 	}
-	out := reasoningSpec{
-		toggle:  obj.Toggle,
-		efforts: normalizeEfforts(obj.Effort),
-		budget:  obj.Budget,
+	var list []string
+	if err := json.Unmarshal(raw, &list); err == nil {
+		return normalizeEfforts(list)
 	}
-	out.supported = len(out.efforts) > 0 || out.toggle || out.budget != nil
-	if obj.Supported != nil {
-		out.supported = *obj.Supported
-	}
-	return out
+	return nil
 }
 
 // declaredReasoningEfforts reads the level lists a gateway may send beside
 // reasoning, as Magpie does with reasoning_levels and
-// supported_reasoning_levels. listed says one of them was present, so an
-// empty list means the model offers no level.
-func declaredReasoningEfforts(m wireModel) (efforts []string, listed bool) {
+// supported_reasoning_levels.
+func declaredReasoningEfforts(m wireModel) []string {
 	for _, raw := range []json.RawMessage{m.ReasoningLevels, m.ReasoningEfforts, m.ReasoningOptions, m.SupportedReasoningLevels} {
-		if len(raw) == 0 || string(raw) == "null" {
-			continue
-		}
-		listed = true
-		if len(efforts) == 0 {
-			efforts = parseReasoningLevels(raw)
+		if levels := parseReasoningLevels(raw); len(levels) > 0 {
+			return levels
 		}
 	}
-	return efforts, listed
+	return nil
 }
 
 // parseReasoningLevels reads a level list in the shapes gateways use: names,
@@ -143,16 +107,4 @@ func normalizeEfforts(values []string) []string {
 		out = append(out, value)
 	}
 	return out
-}
-
-// looksLikeReasoningModel recognizes reasoning families whose catalogs do
-// not carry capability metadata.
-func looksLikeReasoningModel(id string) bool {
-	l := strings.ToLower(id)
-	for _, word := range []string{"reason", "thinking", "o1", "o3", "o4", "gpt-5", "gpt-6", "deepseek-v4"} {
-		if strings.Contains(l, word) {
-			return true
-		}
-	}
-	return false
 }

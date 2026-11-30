@@ -16,7 +16,7 @@ type reasoningChoice struct {
 }
 
 // reasoningEfforts returns the levels conv's model accepts, in the order its
-// provider lists them.
+// provider lists them and, when it lists none, the catalog's.
 func (a *App) reasoningEfforts(conv *agent.Conversation) []string {
 	ref := a.modelRef(conv)
 	if ref.Provider == "" || ref.Model == "" {
@@ -27,9 +27,13 @@ func (a *App) reasoningEfforts(conv *agent.Conversation) []string {
 		return nil
 	}
 	for _, model := range cfg.Models {
-		if model.ID == ref.Model {
+		if model.ID != ref.Model {
+			continue
+		}
+		if len(model.ReasoningEfforts) > 0 {
 			return model.ReasoningEfforts
 		}
+		return a.catalog.Lookup(cfg.ID, model.ID)
 	}
 	return nil
 }

@@ -145,11 +145,7 @@ func withDefaults(cfg Config, m wireModel) Model {
 	} else if m.ToolCall != nil {
 		out.Tools = *m.ToolCall
 	}
-	reasoning := modelReasoning(m)
-	out.Reasoning = reasoning.supported
-	out.ReasoningEfforts = reasoning.efforts
-	out.ReasoningToggle = reasoning.toggle
-	out.ReasoningBudget = reasoning.budget
+	out.ReasoningEfforts = modelReasoningEfforts(m)
 	if out.ContextWindow == 0 {
 		out.ContextWindow = defaultContext(cfg.Preset)
 	}
