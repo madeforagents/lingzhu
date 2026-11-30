@@ -158,7 +158,7 @@ func (a *App) welcome(c *ui.Context, conv *agent.Conversation) {
 // composer maps the conversation to the composer component: its draft, what
 // answers it, and the actions the buttons report.
 func (a *App) composer(c *ui.Context, conv *agent.Conversation) {
-	components.Composer(c, components.ComposerProps{
+	props := components.ComposerProps{
 		Text:             &conv.Draft,
 		Placeholder:      a.text.ComposerPlaceholder(),
 		QueuePlaceholder: a.text.QueuePlaceholder(),
@@ -174,5 +174,11 @@ func (a *App) composer(c *ui.Context, conv *agent.Conversation) {
 		OnStop:           func() { a.stop(conv) },
 		OnModel:          func() { a.openModelPicker(conv) },
 		OnChange:         func(string) { a.saveDraftText(conv) },
-	})
+	}
+	if a.hasReasoning(conv) {
+		props.ReasoningLabel = a.reasoningLabel(conv)
+		props.ReasoningAccessLabel = a.text.ReasoningLevel()
+		props.ReasoningMenu = a.reasoningMenu(conv)
+	}
+	components.Composer(c, props)
 }

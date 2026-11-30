@@ -212,6 +212,7 @@ func (a *App) chooseModel(ref provider.Ref) {
 	}
 	conv.ModelProvider = ref.Provider
 	conv.ModelID = ref.Model
+	a.dropUnsupportedReasoning(conv)
 	a.saveChats()
 	a.rememberModel(ref)
 	a.view.modelPickerOpen = false

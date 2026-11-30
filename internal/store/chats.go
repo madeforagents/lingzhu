@@ -14,7 +14,7 @@ import (
 // comes back whole, and one that never got text goes.
 func (s *Store) LoadChats() (Chats, error) {
 	rows, err := s.db.Query(`SELECT id, title, draft, updated_at,
-		model_provider, model_id, session_id, workspace, closed, temporary,
+		model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary,
 		queued_json, summary, summary_cutoff
 		FROM conversations ORDER BY position`)
 	if err != nil {
@@ -30,6 +30,7 @@ func (s *Store) LoadChats() (Chats, error) {
 			updated   int64
 			provider  string
 			model     string
+			effort    string
 			sessionID string
 			workspace string
 			closed    int
@@ -38,7 +39,7 @@ func (s *Store) LoadChats() (Chats, error) {
 			summary   string
 			cutoff    uint64
 		)
-		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff); err != nil {
+		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff); err != nil {
 			rows.Close()
 			return Chats{}, err
 		}
@@ -46,19 +47,20 @@ func (s *Store) LoadChats() (Chats, error) {
 			sessionID = agent.NewSessionID()
 		}
 		conv := &agent.Conversation{
-			ID:            id,
-			Title:         title,
-			Draft:         draft,
-			UpdatedAt:     timeFromUnix(updated),
-			ModelProvider: provider,
-			ModelID:       model,
-			SessionID:     sessionID,
-			Workspace:     workspace,
-			Closed:        closed != 0,
-			Temporary:     temporary != 0,
-			Queued:        stringList(queued),
-			Summary:       summary,
-			SummaryCutoff: cutoff,
+			ID:              id,
+			Title:           title,
+			Draft:           draft,
+			UpdatedAt:       timeFromUnix(updated),
+			ModelProvider:   provider,
+			ModelID:         model,
+			ReasoningEffort: effort,
+			SessionID:       sessionID,
+			Workspace:       workspace,
+			Closed:          closed != 0,
+			Temporary:       temporary != 0,
+			Queued:          stringList(queued),
+			Summary:         summary,
+			SummaryCutoff:   cutoff,
 		}
 		out.Conversations = append(out.Conversations, conv)
 		byID[id] = conv
@@ -178,8 +180,8 @@ func (s *Store) SaveChats(state Chats) error {
 		}
 		if _, err := tx.Exec(
 			`INSERT INTO conversations
-			(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET
 				position = excluded.position,
 				title = excluded.title,
@@ -187,6 +189,7 @@ func (s *Store) SaveChats(state Chats) error {
 				updated_at = excluded.updated_at,
 				model_provider = excluded.model_provider,
 				model_id = excluded.model_id,
+				reasoning_effort = excluded.reasoning_effort,
 				session_id = excluded.session_id,
 				workspace = excluded.workspace,
 				closed = excluded.closed,
@@ -195,7 +198,7 @@ func (s *Store) SaveChats(state Chats) error {
 				summary = excluded.summary,
 				summary_cutoff = excluded.summary_cutoff`,
 			conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
-			conv.ModelProvider, conv.ModelID, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
+			conv.ModelProvider, conv.ModelID, conv.ReasoningEffort, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
 			string(queued), conv.Summary, conv.SummaryCutoff,
 		); err != nil {
 			return err
@@ -321,11 +324,11 @@ func (s *Store) SaveDraftText(conv *agent.Conversation, position int) error {
 	}
 	_, err = s.db.Exec(
 		`INSERT INTO conversations
-		(id, position, title, draft, updated_at, model_provider, model_id, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET draft = excluded.draft`,
 		conv.ID, position, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
-		conv.ModelProvider, conv.ModelID, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
+		conv.ModelProvider, conv.ModelID, conv.ReasoningEffort, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
 		string(queued), conv.Summary, conv.SummaryCutoff,
 	)
 	return err

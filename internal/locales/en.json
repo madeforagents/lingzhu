@@ -213,6 +213,15 @@
   "chooseModel": "Choose model",
   "chooseModelHint": "This changes the current conversation; new chats start with the same model.",
   "manageProviders": "Manage providers…",
+  "reasoningLevel": "Reasoning level",
+  "reasoningChip": "Reasoning: {level}",
+  "@reasoningChip": {
+    "description": "The composer chip naming the reasoning effort.",
+    "placeholders": {
+      "level": { "type": "String", "example": "Medium" }
+    }
+  },
+  "reasoningDefault": "Default",
   "openAIDescription": "GPT models for fast, capable general AI tasks",
   "deepSeekDescription": "DeepSeek models for reasoning and coding tasks",
   "openCodeGoDescription": "Low cost subscription for everyone",

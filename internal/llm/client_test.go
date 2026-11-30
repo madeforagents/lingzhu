@@ -67,6 +67,9 @@ func TestStream(t *testing.T) {
 	if !req.body.Stream || req.body.Model != "test-model" {
 		t.Errorf("request %+v", req.body)
 	}
+	if req.body.ReasoningEffort != "" {
+		t.Errorf("reasoning effort %q without a choice", req.body.ReasoningEffort)
+	}
 	want := []chatMessage{
 		{Role: "user", Content: "hi"},
 		{Role: "assistant", Content: "hello"},
@@ -80,6 +83,76 @@ func TestStream(t *testing.T) {
 		if got.Role != m.Role || got.Content != m.Content {
 			t.Errorf("message %d is %+v, want %+v", i, got, m)
 		}
+	}
+}
+
+// A chosen reasoning effort is sent with the request.
+func TestStreamReasoningEffort(t *testing.T) {
+	got := make(chan chatRequest, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		got <- body
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	c.ReasoningEffort = "high"
+	ch, err := c.Stream(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "hi"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	if effort := (<-got).ReasoningEffort; effort != "high" {
+		t.Errorf("reasoning effort %q", effort)
+	}
+}
+
+// DeepSeek's thinking mode is switched beside the effort, and "none" turns
+// it off without an effort.
+func TestStreamDeepSeekThinking(t *testing.T) {
+	for _, tc := range []struct {
+		effort, wantEffort, wantThinking string
+	}{
+		{effort: "high", wantEffort: "high", wantThinking: "enabled"},
+		{effort: "none", wantThinking: "disabled"},
+	} {
+		t.Run(tc.effort, func(t *testing.T) {
+			got := make(chan chatRequest, 1)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body chatRequest
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Errorf("request body: %v", err)
+					return
+				}
+				got <- body
+				w.Header().Set("Content-Type", "text/event-stream")
+				io.WriteString(w, "data: [DONE]\n\n")
+			}))
+			defer srv.Close()
+
+			c := New(provider.Config{Preset: provider.DeepSeek, BaseURL: srv.URL}, "m", "")
+			c.ReasoningEffort = tc.effort
+			ch, err := c.Stream(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "hi"}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range ch {
+			}
+			body := <-got
+			if body.ReasoningEffort != tc.wantEffort {
+				t.Errorf("reasoning effort %q", body.ReasoningEffort)
+			}
+			if body.Thinking == nil || body.Thinking.Type != tc.wantThinking {
+				t.Errorf("thinking %+v", body.Thinking)
+			}
+		})
 	}
 }
 

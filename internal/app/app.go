@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/llm"
@@ -60,10 +61,17 @@ type App struct {
 	questionAnswer func([]tool.QuestionPrompt) ([][]string, error)
 	text           locales.Messages
 	lister         modelLister
-	loadErr        string
-	chatErr        string
-	settingsErr    string
-	closed         bool
+	// modelTimer refreshes the providers' model lists periodically.
+	modelTimer *time.Timer
+	// catalog holds models.dev's reasoning metadata, and catalogTimer
+	// refreshes it. catalogETag skips a body that has not changed.
+	catalog      *provider.Catalog
+	catalogETag  string
+	catalogTimer *time.Timer
+	loadErr      string
+	chatErr      string
+	settingsErr  string
+	closed       bool
 
 	// view is what only the frames keep: scroll positions, markdown state
 	// and the dialogs' fields.
@@ -161,6 +169,8 @@ func (a *App) Focus() {
 
 // Close stops late background updates and closes the database.
 func (a *App) Close() {
+	a.stopModelRefresh()
+	a.stopCatalogRefresh()
 	a.flushDrafts()
 	a.closed = true
 	if a.store != nil {
@@ -220,6 +230,7 @@ func (a *App) modelFor(conv *agent.Conversation) agent.Model {
 	client := llm.New(cfg, ref.Model, a.keys[ref.Provider])
 	if conv != nil {
 		client.Headers = cfg.Headers(conv.SessionID)
+		client.ReasoningEffort = a.reasoningEffort(conv)
 	}
 	return client
 }

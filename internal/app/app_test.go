@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -224,6 +225,82 @@ func TestModelPicker(t *testing.T) {
 	a.chooseModel(a.view.modelPickerRef)
 	if got := a.current().ModelID; got != "a" {
 		t.Errorf("conversation model %q", got)
+	}
+}
+
+// A model that does not reason, or reasons without effort levels, offers no
+// reasoning chip.
+func TestComposerReasoningHidden(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reasoning bool
+	}{
+		{name: "plain"},
+		{name: "fixed reasoning", reasoning: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp(t)
+			a.providers[0].Models[0].Reasoning = tc.reasoning
+			tt := ui.NewTester(a.View, 1000, 700)
+			tt.Frame()
+			if tt.HasText(a.text.ReasoningChip(a.text.ReasoningDefault())) {
+				t.Errorf("a reasoning chip on a model without effort levels: %q", tt.Texts())
+			}
+		})
+	}
+}
+
+// A reasoning model offers its levels in the composer, and the choice is
+// what its requests ask for.
+func TestComposerReasoning(t *testing.T) {
+	a := newTestApp(t)
+	a.providers[0].Models[0].Reasoning = true
+	a.providers[0].Models[0].ReasoningEfforts = []string{"low", "high", "max"}
+	conv := a.current()
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	label := a.reasoningLabel(conv)
+	if !tt.HasText(label) {
+		t.Fatalf("no reasoning chip in %q", tt.Texts())
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{a.text.ReasoningDefault(), "low", "high", "max"}
+	if menu := tt.Menu(); !slices.Equal(menu, want) {
+		t.Fatalf("reasoning menu %q, want %q", menu, want)
+	}
+	if err := tt.ChooseMenuItem("max"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if conv.ReasoningEffort != "max" {
+		t.Errorf("reasoning effort %q", conv.ReasoningEffort)
+	}
+	if got := a.text.ReasoningChip("max"); !tt.HasText(got) {
+		t.Errorf("no %q in %q", got, tt.Texts())
+	}
+	client, ok := a.modelFor(conv).(*llm.Client)
+	if !ok || client.ReasoningEffort != "max" {
+		t.Errorf("model effort %+v", a.modelFor(conv))
+	}
+}
+
+// Switching to a model without the chosen level returns to its default.
+func TestModelSwitchDropsReasoning(t *testing.T) {
+	a := newTestApp(t)
+	a.providers[0].Models[0].ReasoningEfforts = []string{"low", "high"}
+	a.providers[0].Models = append(a.providers[0].Models, provider.Model{
+		ID: "plain", Name: "Plain", Tools: true,
+	})
+	conv := a.current()
+	conv.ModelProvider = "test"
+	conv.ModelID = "test"
+	conv.ReasoningEffort = "high"
+	a.view.modelPickerConv = conv.ID
+	a.chooseModel(provider.Ref{Provider: "test", Model: "plain"})
+	if conv.ReasoningEffort != "" {
+		t.Errorf("reasoning effort %q on a model without it", conv.ReasoningEffort)
 	}
 }
 

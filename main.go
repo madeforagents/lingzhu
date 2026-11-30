@@ -39,6 +39,8 @@ func main() {
 			// The window shows the interface MyGo draws, not a web page.
 			Content: ui.View(a.View),
 		})
+		a.StartModelRefresh()
+		a.StartCatalogRefresh()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

@@ -12,6 +12,7 @@ var schema = []string{
 		updated_at INTEGER NOT NULL DEFAULT 0,
 		model_provider TEXT NOT NULL DEFAULT '',
 		model_id TEXT NOT NULL DEFAULT '',
+		reasoning_effort TEXT NOT NULL DEFAULT '',
 		session_id TEXT NOT NULL DEFAULT '',
 		workspace TEXT NOT NULL DEFAULT '',
 		closed INTEGER NOT NULL DEFAULT 0,

@@ -83,16 +83,23 @@ func (l Lister) List(ctx context.Context, cfg Config, key string) ([]Model, erro
 }
 
 type wireModel struct {
-	ID            string          `json:"id"`
-	Name          string          `json:"name"`
-	DisplayName   string          `json:"display_name"`
-	ContextWindow int             `json:"context_window"`
-	ContextLength int             `json:"context_length"`
-	MaxOutput     int             `json:"max_output_tokens"`
-	MaxTokens     int             `json:"max_tokens"`
-	Tools         *bool           `json:"tools"`
-	ToolCall      *bool           `json:"tool_call"`
-	Reasoning     json.RawMessage `json:"reasoning"`
+	ID                       string          `json:"id"`
+	Name                     string          `json:"name"`
+	DisplayName              string          `json:"display_name"`
+	ContextWindow            int             `json:"context_window"`
+	ContextLength            int             `json:"context_length"`
+	MaxOutput                int             `json:"max_output_tokens"`
+	MaxTokens                int             `json:"max_tokens"`
+	Tools                    *bool           `json:"tools"`
+	ToolCall                 *bool           `json:"tool_call"`
+	Reasoning                json.RawMessage `json:"reasoning"`
+	ReasoningLevels          json.RawMessage `json:"reasoning_levels"`
+	ReasoningEfforts         json.RawMessage `json:"reasoning_efforts"`
+	ReasoningOptions         json.RawMessage `json:"reasoning_options"`
+	SupportedReasoningLevels json.RawMessage `json:"supported_reasoning_levels"`
+	Capabilities             *struct {
+		Reasoning json.RawMessage `json:"reasoning"`
+	} `json:"capabilities"`
 }
 
 type wireList struct {
@@ -138,9 +145,11 @@ func withDefaults(cfg Config, m wireModel) Model {
 	} else if m.ToolCall != nil {
 		out.Tools = *m.ToolCall
 	}
-	if reasoningEnabled(m.Reasoning) || looksLikeReasoningModel(m.ID) {
-		out.Reasoning = true
-	}
+	reasoning := modelReasoning(m)
+	out.Reasoning = reasoning.supported
+	out.ReasoningEfforts = reasoning.efforts
+	out.ReasoningToggle = reasoning.toggle
+	out.ReasoningBudget = reasoning.budget
 	if out.ContextWindow == 0 {
 		out.ContextWindow = defaultContext(cfg.Preset)
 	}
@@ -148,33 +157,6 @@ func withDefaults(cfg Config, m wireModel) Model {
 		out.MaxOutput = defaultOutput(cfg.Preset)
 	}
 	return out
-}
-
-func reasoningEnabled(raw json.RawMessage) bool {
-	if len(raw) == 0 || string(raw) == "null" {
-		return false
-	}
-	var b bool
-	if err := json.Unmarshal(raw, &b); err == nil {
-		return b
-	}
-	var obj struct {
-		Supported *bool `json:"supported"`
-	}
-	if err := json.Unmarshal(raw, &obj); err == nil && obj.Supported != nil {
-		return *obj.Supported
-	}
-	return false
-}
-
-func looksLikeReasoningModel(id string) bool {
-	l := strings.ToLower(id)
-	for _, word := range []string{"reason", "thinking", "o1", "o3", "o4"} {
-		if strings.Contains(l, word) {
-			return true
-		}
-	}
-	return false
 }
 
 func defaultContext(p PresetID) int {

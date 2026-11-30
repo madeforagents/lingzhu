@@ -328,12 +328,16 @@ func TestProviderRoundTrip(t *testing.T) {
 		ModelsPath:  "/models",
 		KeyRequired: false,
 		Models: []provider.Model{{
-			ID:            "qwen",
-			Name:          "Qwen",
-			ContextWindow: 32768,
-			MaxOutput:     4096,
-			Tools:         true,
-			Disabled:      true,
+			ID:               "qwen",
+			Name:             "Qwen",
+			ContextWindow:    32768,
+			MaxOutput:        4096,
+			Tools:            true,
+			Reasoning:        true,
+			ReasoningEfforts: []string{"low", "high", "max"},
+			ReasoningToggle:  true,
+			ReasoningBudget:  &provider.ReasoningBudget{Min: 1024, Max: 32768},
+			Disabled:         true,
 		}},
 	}
 	if err := s.SaveProvider(want); err != nil {
@@ -342,6 +346,7 @@ func TestProviderRoundTrip(t *testing.T) {
 	conv := agent.NewConversation(1)
 	conv.ModelProvider = want.ID
 	conv.ModelID = "qwen"
+	conv.ReasoningEffort = "high"
 	conv.Workspace = `C:\work`
 	conv.Closed = true
 	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
@@ -365,7 +370,10 @@ func TestProviderRoundTrip(t *testing.T) {
 	}
 	got := providers[0]
 	if got.ID != want.ID || got.Preset != want.Preset || got.BaseURL != want.BaseURL ||
-		len(got.Models) != 1 || got.Models[0].ID != "qwen" || !got.Models[0].Disabled {
+		len(got.Models) != 1 || got.Models[0].ID != "qwen" || !got.Models[0].Disabled ||
+		len(got.Models[0].ReasoningEfforts) != 3 || got.Models[0].ReasoningEfforts[2] != "max" ||
+		!got.Models[0].ReasoningToggle || got.Models[0].ReasoningBudget == nil ||
+		got.Models[0].ReasoningBudget.Max != 32768 {
 		t.Errorf("provider %+v", got)
 	}
 	chats, err := s.LoadChats()
@@ -373,7 +381,7 @@ func TestProviderRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	back := chats.Conversations[0]
-	if back.ModelProvider != want.ID || back.ModelID != "qwen" ||
+	if back.ModelProvider != want.ID || back.ModelID != "qwen" || back.ReasoningEffort != "high" ||
 		back.Workspace != `C:\work` || back.SessionID == "" || !back.Closed {
 		t.Errorf("conversation %+v", back)
 	}

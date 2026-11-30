@@ -234,6 +234,15 @@
   "chooseModel": "选择模型",
   "chooseModelHint": "只影响当前会话；新会话沿用当前模型。",
   "manageProviders": "管理供应商…",
+  "reasoningLevel": "推理级别",
+  "reasoningChip": "推理：{level}",
+  "@reasoningChip": {
+    "description": "The composer chip naming the reasoning effort.",
+    "placeholders": {
+      "level": { "type": "String", "example": "中" }
+    }
+  },
+  "reasoningDefault": "默认",
   "openAIDescription": "适合快速处理各类 AI 任务的 GPT 模型",
   "deepSeekDescription": "适合推理与编程任务的 DeepSeek 模型",
   "openCodeGoDescription": "适合所有人的低成本订阅",

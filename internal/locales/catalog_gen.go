@@ -1320,6 +1320,40 @@ func (msgs Messages) ManageProviders() string {
 	return Catalog.Format(msgs.locale, "manageProviders", nil)
 }
 
+// ReasoningLevel says "推理级别"
+// in the language the app shows.
+func ReasoningLevel() string { return In(i18n.Locale()).ReasoningLevel() }
+
+// ReasoningLevel says "推理级别"
+// in the language of msgs.
+func (msgs Messages) ReasoningLevel() string {
+	return Catalog.Format(msgs.locale, "reasoningLevel", nil)
+}
+
+// ReasoningChip says "推理：{level}"
+// in the language the app shows.
+//
+// The composer chip naming the reasoning effort.
+func ReasoningChip(level string) string { return In(i18n.Locale()).ReasoningChip(level) }
+
+// ReasoningChip says "推理：{level}"
+// in the language of msgs.
+//
+// The composer chip naming the reasoning effort.
+func (msgs Messages) ReasoningChip(level string) string {
+	return Catalog.Format(msgs.locale, "reasoningChip", map[string]any{"level": level})
+}
+
+// ReasoningDefault says "默认"
+// in the language the app shows.
+func ReasoningDefault() string { return In(i18n.Locale()).ReasoningDefault() }
+
+// ReasoningDefault says "默认"
+// in the language of msgs.
+func (msgs Messages) ReasoningDefault() string {
+	return Catalog.Format(msgs.locale, "reasoningDefault", nil)
+}
+
 // OpenAIDescription says "适合快速处理各类 AI 任务的 GPT 模型"
 // in the language the app shows.
 func OpenAIDescription() string { return In(i18n.Locale()).OpenAIDescription() }

@@ -210,8 +210,7 @@ func (a *App) refreshProvider(id string) {
 
 // finishModels stores a model list that arrived.
 func (a *App) finishModels(id string, models []provider.Model, err error) {
-	cfg, ok := a.providerByID(id)
-	if !ok {
+	if _, ok := a.providerByID(id); !ok {
 		if a.view.form.id == id {
 			a.view.form.loading = false
 		}
@@ -226,20 +225,7 @@ func (a *App) finishModels(id string, models []provider.Model, err error) {
 		}
 		return
 	}
-	cfg.Models = models
-	if a.store != nil {
-		if saveErr := a.store.SaveProvider(cfg); saveErr != nil {
-			if a.view.form.id == id {
-				a.view.form.err = a.text.ErrSaveSettings() + saveErr.Error()
-			}
-			return
-		}
-	}
-	a.replaceProvider(cfg)
-	if a.view.form.id == id {
-		a.view.form.models = append([]provider.Model(nil), models...)
-		a.view.form.err = ""
-	}
+	a.applyModels(id, models)
 }
 
 // disconnectProvider forgets a built-in provider's key and configuration.

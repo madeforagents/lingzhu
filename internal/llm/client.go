@@ -27,6 +27,12 @@ type Client struct {
 	// Headers are sent with each request, such as a provider's session
 	// routing header.
 	Headers map[string]string
+	// ReasoningEffort asks a reasoning model to think this hard: "low",
+	// "medium" or "high". Empty leaves the model's default.
+	ReasoningEffort string
+	// Preset is the provider the client talks to, which decides how its
+	// reasoning setting is spelled.
+	Preset provider.PresetID
 	// HTTP is the client requests go through; nil uses http.DefaultClient.
 	HTTP *http.Client
 	// IdleTimeout ends a stream that stops sending events for this long, so
@@ -87,14 +93,20 @@ func (e *Error) Error() string {
 
 // New makes a client for the provider at cfg.
 func New(cfg provider.Config, model, key string) *Client {
-	return &Client{BaseURL: cfg.BaseURL, ChatPath: cfg.ChatPath, Model: model, APIKey: key}
+	return &Client{BaseURL: cfg.BaseURL, ChatPath: cfg.ChatPath, Model: model, APIKey: key, Preset: cfg.Preset}
 }
 
 type chatRequest struct {
-	Model    string        `json:"model"`
-	Messages []chatMessage `json:"messages"`
-	Stream   bool          `json:"stream"`
-	Tools    []chatTool    `json:"tools,omitempty"`
+	Model           string        `json:"model"`
+	Messages        []chatMessage `json:"messages"`
+	Stream          bool          `json:"stream"`
+	Tools           []chatTool    `json:"tools,omitempty"`
+	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
+	Thinking        *chatThinking `json:"thinking,omitempty"`
+}
+
+type chatThinking struct {
+	Type string `json:"type"`
 }
 
 type chatMessage struct {
@@ -129,7 +141,17 @@ type chatCallFunction struct {
 // Stream sends messages and the tools the model may call, then streams its
 // reply and tool calls.
 func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []agent.ToolDef) (<-chan agent.Chunk, error) {
-	body := chatRequest{Model: c.Model, Stream: true}
+	body := chatRequest{Model: c.Model, Stream: true, ReasoningEffort: c.ReasoningEffort}
+	// DeepSeek's thinking mode is a switch beside the effort; "none" turns it
+	// off without sending an effort, as OpenCode's DeepSeek adapter does.
+	if c.Preset == provider.DeepSeek && body.ReasoningEffort != "" {
+		if body.ReasoningEffort == "none" {
+			body.ReasoningEffort = ""
+			body.Thinking = &chatThinking{Type: "disabled"}
+		} else {
+			body.Thinking = &chatThinking{Type: "enabled"}
+		}
+	}
 	for _, m := range messages {
 		role := "user"
 		switch m.Role {

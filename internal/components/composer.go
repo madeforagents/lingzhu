@@ -15,6 +15,11 @@ type ComposerProps struct {
 	// ModelLabel names what answers; ModelLive shows it as configured.
 	ModelLabel string
 	ModelLive  bool
+	// ReasoningLabel names the chosen reasoning level, which ReasoningMenu
+	// lists; an empty label hides the chip.
+	ReasoningLabel       string
+	ReasoningAccessLabel string
+	ReasoningMenu        func(*ui.Menu)
 	// Busy shows the stop button and queues a typed prompt while a reply
 	// streams.
 	Busy bool
@@ -101,6 +106,14 @@ func Composer(c *ui.Context, p ComposerProps) {
 					AccessLabel: p.ModelAccessLabel,
 					OnClick:     p.OnModel,
 				})
+				if p.ReasoningLabel != "" && p.ReasoningMenu != nil {
+					chip := Chip(c, ChipProps{
+						Label:       p.ReasoningLabel,
+						Chevron:     true,
+						AccessLabel: p.ReasoningAccessLabel,
+					})
+					chip.PopoverMenuButton(p.ReasoningMenu)
+				}
 				ui.Spacer(c)
 				submitButton(c, p)
 			})

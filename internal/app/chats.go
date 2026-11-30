@@ -94,6 +94,7 @@ func (a *App) newChat() *agent.Conversation {
 	if cur := a.current(); cur != nil && cur.ModelProvider != "" && cur.ModelID != "" {
 		conv.ModelProvider = cur.ModelProvider
 		conv.ModelID = cur.ModelID
+		conv.ReasoningEffort = cur.ReasoningEffort
 	} else if a.availableModel(a.lastModel) {
 		conv.ModelProvider = a.lastModel.Provider
 		conv.ModelID = a.lastModel.Model
