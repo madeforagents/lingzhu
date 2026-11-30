@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -35,7 +36,9 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			return
 		}
 		if text := opts.InstructionsNotice(change); text != "" {
-			conv.add(RoleNotice, text, true)
+			position := len(conv.Messages)
+			notice := conv.add(RoleNotice, text, true)
+			emitMessage(opts, position, notice)
 			post(func() {})
 		}
 	}
@@ -55,8 +58,12 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		// while a tool runs reaches the model at the next step.
 		if step > 0 && opts.Instructions != nil {
 			next := opts.Instructions()
+			textChanged := next.Text != instructions.Text
+			instructions = next
 			if change, changed := conv.observeInstructions(next); changed {
 				addNotice(change)
+			}
+			if textChanged {
 				prompt = systemPrompt(conv.Workspace, defs, next.Text)
 			}
 		}
@@ -71,13 +78,26 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		messages = fitMessages(messages, defs, conv.contextBudget(opts))
 		conv.ContextTokens = estimateMessagesTokens(messages, defs)
 		post(func() {})
-		reply := conv.add(RoleAssistant, "", false)
+		reply, position := addReply(conv, opts)
+		modelStep := NewStep(StepChat, reply.ID, opts.Request)
+		if reply.Meta != nil {
+			reply.Meta.StepID = modelStep.ID
+		}
+		emitStep(opts, modelStep)
+		emitMessage(opts, position, reply)
 		ch, err := model.Stream(ctx, messages, defs)
 		if err != nil {
 			if ctx.Err() == nil {
-				reply.Err, reply.Done = sayError(opts, err), true
+				reply.Err = sayError(opts, err)
+				finishWithError(reply, err)
+				modelStep.Fail(err)
 				reply.PartsDone()
+				emitStep(opts, modelStep)
+				emitMessage(opts, position, reply)
 				post(func() {})
+			} else {
+				modelStep.Cancel(ctx.Err())
+				emitStep(opts, modelStep)
 			}
 			return
 		}
@@ -87,30 +107,46 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		for chunk := range ch {
 			if chunk.Err != nil {
 				if ctx.Err() == nil {
-					reply.Err, reply.Done = sayError(opts, chunk.Err), true
+					reply.Err = sayError(opts, chunk.Err)
+					finishWithError(reply, chunk.Err)
+					modelStep.Fail(chunk.Err)
 					reply.PartsDone()
+					emitStep(opts, modelStep)
+					emitMessage(opts, position, reply)
 					post(func() {})
+				} else {
+					modelStep.Cancel(ctx.Err())
+					emitStep(opts, modelStep)
 				}
 				return
 			}
+			if chunk.Response != nil {
+				mergeResponse(reply, chunk.Response)
+				modelStep.MergeResponse(chunk.Response)
+			}
 			if chunk.Reasoning != "" {
+				noteFirstToken(reply, modelStep)
 				if reasoningPart < 0 {
 					reply.Parts = append(reply.Parts, Part{Type: PartReasoning, Status: PartStreaming})
 					reasoningPart = len(reply.Parts) - 1
+					emitMessage(opts, position, reply)
 				}
 				reply.Parts[reasoningPart].Text += chunk.Reasoning
 				post(func() {})
 			}
 			if chunk.Text != "" {
+				noteFirstToken(reply, modelStep)
 				if textPart < 0 {
 					reply.Parts = append(reply.Parts, Part{Type: PartText, Status: PartStreaming})
 					textPart = len(reply.Parts) - 1
+					emitMessage(opts, position, reply)
 				}
 				reply.Text += chunk.Text
 				reply.Parts[textPart].Text += chunk.Text
 				post(func() {})
 			}
 			if chunk.ToolCall != nil {
+				noteFirstToken(reply, modelStep)
 				call := pending[chunk.ToolCall.Index]
 				if call == nil {
 					call = &pendingCall{}
@@ -120,19 +156,26 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			}
 		}
 		if ctx.Err() != nil {
-			reply.Done = true
+			modelStep.Cancel(ctx.Err())
+			emitStep(opts, modelStep)
+			finishCanceled(reply, ctx.Err())
 			reply.PartsDone()
+			emitMessage(opts, position, reply)
 			return
 		}
+		modelStep.Complete()
+		emitStep(opts, modelStep)
 		if reasoningPart >= 0 {
 			reply.Parts[reasoningPart].Status = PartDone
 		}
 		if textPart >= 0 {
 			reply.Parts[textPart].Status = PartDone
 		}
+		emitMessage(opts, position, reply)
 		calls := orderedCalls(pending)
 		if len(calls) == 0 {
-			reply.Done = true
+			reply.Finish()
+			emitMessage(opts, position, reply)
 			post(func() {})
 			return
 		}
@@ -146,6 +189,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				Input:      call.Arguments,
 			})
 		}
+		emitMessage(opts, position, reply)
 		post(func() {})
 		for i, call := range calls {
 			part := &reply.Parts[first+i]
@@ -153,6 +197,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				part.Status = PartError
 				part.Error = "no tools are available"
 				part.ErrorKind = ErrorNoTools
+				emitMessage(opts, position, reply)
 				post(func() {})
 				continue
 			}
@@ -162,7 +207,8 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				part.Error = ctx.Err().Error()
 				part.ErrorKind = ErrorCanceled
 				post(func() {})
-				reply.Done = true
+				finishCanceled(reply, ctx.Err())
+				emitMessage(opts, position, reply)
 				return
 			}
 			if err != nil {
@@ -176,18 +222,150 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				part.OutputPath = result.OutputPath
 				part.Truncated = result.Truncated
 			}
+			emitMessage(opts, position, reply)
 			post(func() {})
 		}
 		reply.SyncParts()
-		reply.Done = true
+		reply.Finish()
+		emitMessage(opts, position, reply)
 		post(func() {})
 		if step == maxToolSteps-1 {
-			last := conv.add(RoleAssistant, "", true)
+			last, lastPosition := addReply(conv, opts)
 			last.Err = ErrToolLimit
+			if last.Meta != nil {
+				last.Meta.Finish = "error"
+				last.Meta.Error = &MessageError{Kind: "tool_limit", Message: ErrToolLimit}
+			}
+			last.Finish()
+			emitMessage(opts, lastPosition, last)
 			post(func() {})
 			return
 		}
 	}
+}
+
+// addReply starts an assistant message and records the model call behind it.
+func addReply(conv *Conversation, opts SendOptions) (*Message, int) {
+	position := len(conv.Messages)
+	reply := conv.add(RoleAssistant, "", false)
+	reply.Meta = &MessageMeta{
+		Provider:        opts.Request.Provider,
+		Model:           opts.Request.Model,
+		ReasoningEffort: opts.Request.ReasoningEffort,
+		CreatedAt:       time.Now().UnixMilli(),
+	}
+	return reply, position
+}
+
+// emitMessage hands a saved-copy of a message to the app at a part boundary.
+func emitMessage(opts SendOptions, position int, message *Message) {
+	if opts.OnMessage != nil {
+		opts.OnMessage(position, message.Snapshot())
+	}
+}
+
+// emitStep hands a saved-copy of a model call to the app.
+func emitStep(opts SendOptions, step *Step) {
+	if opts.OnStep != nil {
+		opts.OnStep(step.Snapshot())
+	}
+}
+
+// noteFirstToken records when the provider first sent content for a reply.
+func noteFirstToken(m *Message, step *Step) {
+	now := time.Now().UnixMilli()
+	if m.Meta != nil && m.Meta.FirstTokenAt == 0 {
+		m.Meta.FirstTokenAt = now
+	}
+	step.NoteFirstToken()
+}
+
+// mergeResponse records what the service said about a streamed reply.
+func mergeResponse(m *Message, response *ResponseMeta) {
+	if m.Meta == nil {
+		return
+	}
+	if response.ID != "" {
+		m.Meta.ResponseID = response.ID
+	}
+	if response.Model != "" {
+		m.Meta.ResponseModel = response.Model
+	}
+	if response.Finish != "" {
+		m.Meta.Finish = response.Finish
+	}
+	if response.RawFinish != "" {
+		m.Meta.RawFinish = response.RawFinish
+	}
+	if response.Tokens != nil {
+		m.Meta.Tokens = mergeTokens(m.Meta.Tokens, response.Tokens)
+	}
+	if response.Native != nil {
+		if encoded, err := json.Marshal(response.Native); err == nil {
+			m.Meta.Native = encoded
+		}
+	}
+}
+
+// mergeTokens keeps every count a provider reported, even when it spread
+// them over more than one stream event.
+func mergeTokens(current, next *TokenUsage) *TokenUsage {
+	if next == nil {
+		return current
+	}
+	if current == nil {
+		copied := *next
+		return &copied
+	}
+	if next.Input != 0 {
+		current.Input = next.Input
+	}
+	if next.Output != 0 {
+		current.Output = next.Output
+	}
+	if next.Reasoning != 0 {
+		current.Reasoning = next.Reasoning
+	}
+	if next.CacheRead != 0 {
+		current.CacheRead = next.CacheRead
+	}
+	if next.CacheWrite != 0 {
+		current.CacheWrite = next.CacheWrite
+	}
+	return current
+}
+
+// modelError is an error that can describe itself for the database.
+type modelError interface {
+	MessageError() MessageError
+}
+
+// finishWithError stores why a model call failed and marks the reply whole.
+func finishWithError(m *Message, err error) {
+	if m.Meta != nil {
+		m.Meta.Error = messageErrorOf(err)
+		if m.Meta.Finish == "" {
+			m.Meta.Finish = "error"
+		}
+	}
+	m.Finish()
+}
+
+// messageErrorOf describes an error for a message or step record.
+func messageErrorOf(err error) *MessageError {
+	if described, ok := err.(modelError); ok {
+		failure := described.MessageError()
+		return &failure
+	}
+	return &MessageError{Kind: "error", Message: err.Error()}
+}
+
+// finishCanceled marks a reply the user stopped.
+func finishCanceled(m *Message, err error) {
+	if m.Meta != nil {
+		m.Meta.Error = &MessageError{Kind: ErrorCanceled, Message: err.Error()}
+	}
+	m.Finish()
 }
 
 // sayError says a model failure in the interface's language, through the

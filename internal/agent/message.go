@@ -2,8 +2,39 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
+	"time"
 )
+
+// Snapshot returns a copy safe to keep while the message keeps streaming.
+func (m *Message) Snapshot() *Message {
+	copied := *m
+	copied.Parts = append([]Part(nil), m.Parts...)
+	copied.ToolCalls = append([]ToolCall(nil), m.ToolCalls...)
+	if m.Meta != nil {
+		meta := *m.Meta
+		if m.Meta.Tokens != nil {
+			tokens := *m.Meta.Tokens
+			meta.Tokens = &tokens
+		}
+		if m.Meta.Error != nil {
+			failure := *m.Meta.Error
+			meta.Error = &failure
+		}
+		meta.Native = append(json.RawMessage(nil), m.Meta.Native...)
+		copied.Meta = &meta
+	}
+	return &copied
+}
+
+// Finish marks a message whole and records when its model call ended.
+func (m *Message) Finish() {
+	m.Done = true
+	if m.Meta != nil && m.Meta.CompletedAt == 0 {
+		m.Meta.CompletedAt = time.Now().UnixMilli()
+	}
+}
 
 // StopTools marks the tool parts a stop cut short as canceled.
 func (m *Message) StopTools() {

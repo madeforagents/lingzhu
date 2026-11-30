@@ -44,7 +44,7 @@ func TestCompact(t *testing.T) {
 		)
 	}
 	model := &compactModel{summary: "The first question was answered."}
-	if compacted, possible := conv.compact(context.Background(), model, 100_000, 2); !compacted || !possible {
+	if compacted, possible := conv.compact(context.Background(), SendOptions{Model: model}, 100_000, 2); !compacted || !possible {
 		t.Fatalf("compacted %v possible %v", compacted, possible)
 	}
 	if conv.Summary != model.summary || conv.SummaryCutoff != 2 {
@@ -81,7 +81,12 @@ func TestCompactIfNeeded(t *testing.T) {
 		{ID: 4, Role: RoleAssistant, Text: long, Done: true},
 	}
 	model := &compactModel{summary: "A long first exchange."}
-	opts := SendOptions{Model: model, ContextWindow: 2000, MaxOutput: 200}
+	var steps []*Step
+	opts := SendOptions{
+		Model: model, ContextWindow: 2000, MaxOutput: 200,
+		Request: MessageRequest{Provider: "p", Model: "m"},
+		OnStep:  func(step *Step) { steps = append(steps, step) },
+	}
 	if !conv.compactIfNeeded(context.Background(), opts, "system", nil, nil) {
 		t.Fatal("did not compact")
 	}
@@ -90,6 +95,16 @@ func TestCompactIfNeeded(t *testing.T) {
 	}
 	if conv.Compacting {
 		t.Error("still compacting")
+	}
+	if len(steps) != 2 {
+		t.Fatalf("steps %+v", steps)
+	}
+	start, final := steps[0], steps[1]
+	if start.Kind != StepCompaction || start.MessageID != 0 || start.Status != StepRunning {
+		t.Errorf("start step %+v", start)
+	}
+	if final.ID != start.ID || final.Status != StepDone || final.FirstTokenAt == 0 || final.CompletedAt == 0 {
+		t.Errorf("final step %+v", final)
 	}
 }
 

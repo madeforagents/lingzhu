@@ -100,6 +100,9 @@ func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	if conv.Title == "" {
 		conv.Title = titleFrom(text)
 	}
+	if opts.OnStart != nil {
+		opts.OnStart()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	conv.cancel = cancel
 	conv.running = true
@@ -119,7 +122,7 @@ func (conv *Conversation) Send(text string, opts SendOptions) bool {
 func (conv *Conversation) Stop() {
 	n := len(conv.Messages)
 	if n > 0 && conv.Messages[n-1].Role == RoleAssistant {
-		conv.Messages[n-1].Done = true
+		conv.Messages[n-1].Finish()
 		conv.Messages[n-1].StopTools()
 		conv.Messages[n-1].PartsDone()
 	}

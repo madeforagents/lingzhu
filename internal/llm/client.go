@@ -20,10 +20,11 @@ import (
 
 // Client is an OpenAI-compatible chat completion endpoint.
 type Client struct {
-	BaseURL  string
-	ChatPath string
-	Model    string
-	APIKey   string
+	BaseURL    string
+	ChatPath   string
+	Model      string
+	APIKey     string
+	ProviderID string
 	// Headers are sent with each request, such as a provider's session
 	// routing header.
 	Headers map[string]string
@@ -93,7 +94,10 @@ func (e *Error) Error() string {
 
 // New makes a client for the provider at cfg.
 func New(cfg provider.Config, model, key string) *Client {
-	return &Client{BaseURL: cfg.BaseURL, ChatPath: cfg.ChatPath, Model: model, APIKey: key, Preset: cfg.Preset}
+	return &Client{
+		BaseURL: cfg.BaseURL, ChatPath: cfg.ChatPath, Model: model, APIKey: key,
+		ProviderID: cfg.ID, Preset: cfg.Preset,
+	}
 }
 
 type chatRequest struct {
@@ -110,10 +114,15 @@ type chatThinking struct {
 }
 
 type chatMessage struct {
-	Role       string         `json:"role"`
-	Content    string         `json:"content"`
-	ToolCalls  []chatToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string         `json:"tool_call_id,omitempty"`
+	Role             string          `json:"role"`
+	Content          string          `json:"content"`
+	ToolCalls        []chatToolCall  `json:"tool_calls,omitempty"`
+	ToolCallID       string          `json:"tool_call_id,omitempty"`
+	ReasoningContent string          `json:"reasoning_content,omitempty"`
+	Reasoning        string          `json:"reasoning,omitempty"`
+	ReasoningText    string          `json:"reasoning_text,omitempty"`
+	ReasoningDetails json.RawMessage `json:"reasoning_details,omitempty"`
+	ReasoningOpaque  string          `json:"reasoning_opaque,omitempty"`
 }
 
 type chatTool struct {
@@ -170,6 +179,9 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 				Function: chatCallFunction{Name: call.Name, Arguments: call.Arguments},
 			})
 		}
+		if role == "assistant" {
+			applyReasoning(&message, m, c.ProviderID)
+		}
 		body.Messages = append(body.Messages, message)
 	}
 	for _, tool := range tools {
@@ -220,6 +232,24 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 		body := newIdleBody(resp.Body, c.idleTimeout())
 		defer body.Close()
 		defer close(ch)
+		var (
+			responseID, responseModel string
+			nativeField               string
+			nativeDetails             []json.RawMessage
+			nativeOpaque              string
+		)
+		defer func() {
+			if nativeField == "" && len(nativeDetails) == 0 && nativeOpaque == "" {
+				return
+			}
+			native := &agent.ReasoningNative{Field: nativeField, Opaque: nativeOpaque}
+			if len(nativeDetails) > 0 {
+				if encoded, err := json.Marshal(nativeDetails); err == nil {
+					native.Details = encoded
+				}
+			}
+			send(ctx, ch, agent.Chunk{Response: &agent.ResponseMeta{Native: native}})
+		}()
 		scanner := bufio.NewScanner(body)
 		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 		for scanner.Scan() {
@@ -236,12 +266,20 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 				return
 			}
 			var event struct {
+				ID      string        `json:"id"`
+				Model   string        `json:"model"`
+				Created int64         `json:"created"`
+				Usage   *usagePayload `json:"usage"`
 				Choices []struct {
-					Delta struct {
+					FinishReason string        `json:"finish_reason"`
+					Usage        *usagePayload `json:"usage"`
+					Delta        struct {
 						Content          string          `json:"content"`
 						ReasoningContent json.RawMessage `json:"reasoning_content"`
 						Reasoning        json.RawMessage `json:"reasoning"`
+						ReasoningText    json.RawMessage `json:"reasoning_text"`
 						ReasoningDetails json.RawMessage `json:"reasoning_details"`
+						ReasoningOpaque  string          `json:"reasoning_opaque"`
 						ToolCalls        []struct {
 							Index    int    `json:"index"`
 							ID       string `json:"id"`
@@ -265,13 +303,57 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 				send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrServer, Message: event.Error.Message}})
 				return
 			}
-			for _, choice := range event.Choices {
-				reasoning := reasoningText(choice.Delta.ReasoningContent)
-				if reasoning == "" {
-					reasoning = reasoningText(choice.Delta.Reasoning)
+			var response *agent.ResponseMeta
+			if event.ID != "" && event.ID != responseID {
+				responseID = event.ID
+				response = &agent.ResponseMeta{ID: event.ID}
+			}
+			if event.Model != "" && event.Model != responseModel {
+				responseModel = event.Model
+				if response == nil {
+					response = &agent.ResponseMeta{}
 				}
-				if reasoning == "" {
-					reasoning = reasoningText(choice.Delta.ReasoningDetails)
+				response.Model = event.Model
+			}
+			if event.Usage != nil {
+				if response == nil {
+					response = &agent.ResponseMeta{}
+				}
+				response.Tokens = tokenUsage(event.Usage)
+			}
+			for _, choice := range event.Choices {
+				if choice.FinishReason != "" {
+					if response == nil {
+						response = &agent.ResponseMeta{}
+					}
+					response.Finish = finishReason(choice.FinishReason)
+					response.RawFinish = choice.FinishReason
+				}
+				if choice.Usage != nil {
+					if response == nil {
+						response = &agent.ResponseMeta{}
+					}
+					response.Tokens = tokenUsage(choice.Usage)
+				}
+			}
+			if response != nil {
+				send(ctx, ch, agent.Chunk{Response: response})
+			}
+			for _, choice := range event.Choices {
+				if choice.Delta.ReasoningOpaque != "" {
+					nativeOpaque = choice.Delta.ReasoningOpaque
+				}
+				if len(choice.Delta.ReasoningDetails) > 0 {
+					nativeDetails = mergeReasoningDetails(nativeDetails, choice.Delta.ReasoningDetails)
+				}
+				reasoning, field := reasoningDelta(
+					choice.Delta.ReasoningContent,
+					choice.Delta.Reasoning,
+					choice.Delta.ReasoningText,
+					choice.Delta.ReasoningDetails,
+				)
+				if field != "" && nativeField == "" {
+					nativeField = field
 				}
 				if reasoning != "" {
 					send(ctx, ch, agent.Chunk{Reasoning: reasoning})
@@ -345,6 +427,102 @@ func (b *idleBody) Idle() bool {
 	return b.stalled.Load()
 }
 
+// usagePayload is what OpenAI-compatible providers report for token counts,
+// in the names they use. A provider sends one or two of each pair.
+type usagePayload struct {
+	PromptTokens             int `json:"prompt_tokens"`
+	CompletionTokens         int `json:"completion_tokens"`
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	ReasoningTokens          int `json:"reasoning_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+	CacheWriteInputTokens    int `json:"cache_write_input_tokens"`
+	PromptCacheHitTokens     int `json:"prompt_cache_hit_tokens"`
+	PromptCacheMissTokens    int `json:"prompt_cache_miss_tokens"`
+	CachedTokens             int `json:"cached_tokens"`
+	PromptTokensDetails      *struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+	CompletionTokensDetails *struct {
+		ReasoningTokens int `json:"reasoning_tokens"`
+	} `json:"completion_tokens_details"`
+}
+
+// tokenUsage maps a provider's usage object to the counts the app keeps.
+func tokenUsage(raw *usagePayload) *agent.TokenUsage {
+	if raw == nil {
+		return nil
+	}
+	usage := &agent.TokenUsage{
+		Input:  firstCount(raw.PromptTokens, raw.InputTokens),
+		Output: firstCount(raw.CompletionTokens, raw.OutputTokens),
+	}
+	if usage.Input == 0 {
+		usage.Input = raw.PromptCacheHitTokens + raw.PromptCacheMissTokens
+	}
+	usage.Reasoning = raw.ReasoningTokens
+	if raw.CompletionTokensDetails != nil && raw.CompletionTokensDetails.ReasoningTokens != 0 {
+		usage.Reasoning = raw.CompletionTokensDetails.ReasoningTokens
+	}
+	usage.CacheRead = firstCount(raw.CacheReadInputTokens, raw.PromptCacheHitTokens, raw.CachedTokens)
+	if raw.PromptTokensDetails != nil && raw.PromptTokensDetails.CachedTokens != 0 {
+		usage.CacheRead = raw.PromptTokensDetails.CachedTokens
+	}
+	usage.CacheWrite = firstCount(raw.CacheCreationInputTokens, raw.CacheWriteInputTokens)
+	return usage
+}
+
+// firstCount returns the first non-zero count.
+func firstCount(counts ...int) int {
+	for _, count := range counts {
+		if count != 0 {
+			return count
+		}
+	}
+	return 0
+}
+
+// finishReason maps a provider's finish reason to the names the app keeps.
+func finishReason(raw string) string {
+	switch raw {
+	case "stop":
+		return "stop"
+	case "length":
+		return "length"
+	case "tool_calls", "function_call", "tool-call", "tool-calls":
+		return "tool-calls"
+	case "content_filter", "content-filter":
+		return "content-filter"
+	case "error":
+		return "error"
+	default:
+		return "unknown"
+	}
+}
+
+// MessageError describes a failed request for a message's metadata.
+func (e *Error) MessageError() agent.MessageError {
+	kind := "error"
+	switch e.Kind {
+	case ErrStatus:
+		kind = "status"
+	case ErrParse:
+		kind = "parse"
+	case ErrServer:
+		kind = "server"
+	case ErrRead:
+		kind = "read"
+	case ErrIdle:
+		kind = "idle"
+	}
+	message := e.Message
+	if message == "" && e.Err != nil {
+		message = e.Err.Error()
+	}
+	return agent.MessageError{Kind: kind, Status: e.Status, Body: e.Body, Message: message}
+}
+
 // reasoningText reads the reasoning a provider streams, in the shapes
 // providers use: a string, an object's text or content, or a list of those.
 func reasoningText(raw json.RawMessage) string {
@@ -358,12 +536,16 @@ func reasoningText(raw json.RawMessage) string {
 	var object struct {
 		Content string `json:"content"`
 		Text    string `json:"text"`
+		Summary string `json:"summary"`
 	}
 	if json.Unmarshal(raw, &object) == nil {
 		if object.Content != "" {
 			return object.Content
 		}
-		return object.Text
+		if object.Text != "" {
+			return object.Text
+		}
+		return object.Summary
 	}
 	var list []json.RawMessage
 	if json.Unmarshal(raw, &list) == nil {

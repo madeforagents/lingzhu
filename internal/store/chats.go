@@ -73,7 +73,7 @@ func (s *Store) LoadChats() (Chats, error) {
 	}
 	rows.Close()
 
-	messages, err := s.db.Query(`SELECT conversation_id, id, role, text, done, err_text, parts_json
+	messages, err := s.db.Query(`SELECT conversation_id, id, role, text, done, err_text, parts_json, meta_json
 		FROM messages ORDER BY conversation_id, position`)
 	if err != nil {
 		return Chats{}, err
@@ -87,8 +87,9 @@ func (s *Store) LoadChats() (Chats, error) {
 			done   int
 			errMsg string
 			parts  string
+			meta   string
 		)
-		if err := messages.Scan(&convID, &id, &role, &text, &done, &errMsg, &parts); err != nil {
+		if err := messages.Scan(&convID, &id, &role, &text, &done, &errMsg, &parts, &meta); err != nil {
 			messages.Close()
 			return Chats{}, err
 		}
@@ -103,6 +104,7 @@ func (s *Store) LoadChats() (Chats, error) {
 			Done:  done != 0,
 			Err:   errMsg,
 			Parts: textParts(parts),
+			Meta:  messageMeta(meta),
 		}
 		// Parts are the record; SyncParts fills Text and ToolCalls from them.
 		message.SyncParts()
@@ -157,6 +159,18 @@ func textParts(parts string) []agent.Part {
 		return nil
 	}
 	return stored
+}
+
+// messageMeta reads the model call recorded on a message.
+func messageMeta(value string) *agent.MessageMeta {
+	if value == "" || value == "{}" || value == "null" {
+		return nil
+	}
+	var meta agent.MessageMeta
+	if err := json.Unmarshal([]byte(value), &meta); err != nil {
+		return nil
+	}
+	return &meta
 }
 
 // SaveChats writes the conversations and the chosen one. It updates what
@@ -216,27 +230,11 @@ func (s *Store) SaveChats(state Chats) error {
 			return err
 		}
 		for mpos, m := range conv.Messages {
-			parts := m.Parts
-			if len(parts) == 0 && m.Text != "" {
-				parts = []agent.Part{{Type: agent.PartText, Text: m.Text}}
-			}
-			partsJSON, err := json.Marshal(parts)
+			partsJSON, metaJSON, err := messageJSON(m)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(
-				`INSERT INTO messages
-				(conversation_id, id, position, role, text, done, err_text, parts_json)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT(conversation_id, id) DO UPDATE SET
-					position = excluded.position,
-					role = excluded.role,
-					text = excluded.text,
-					done = excluded.done,
-					err_text = excluded.err_text,
-					parts_json = excluded.parts_json`,
-				conv.ID, m.ID, mpos, int(m.Role), m.Text, m.Done, m.Err, string(partsJSON),
-			); err != nil {
+			if _, err := tx.Exec(saveMessageSQL, conv.ID, m.ID, mpos, int(m.Role), m.Text, m.Done, m.Err, partsJSON, metaJSON); err != nil {
 				return err
 			}
 		}
@@ -248,6 +246,49 @@ func (s *Store) SaveChats(state Chats) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+const saveMessageSQL = `INSERT INTO messages
+	(conversation_id, id, position, role, text, done, err_text, parts_json, meta_json)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	ON CONFLICT(conversation_id, id) DO UPDATE SET
+		position = excluded.position,
+		role = excluded.role,
+		text = excluded.text,
+		done = excluded.done,
+		err_text = excluded.err_text,
+		parts_json = excluded.parts_json,
+		meta_json = excluded.meta_json`
+
+// SaveMessage writes one message at a streaming boundary, leaving the rest of
+// the conversation untouched, so a crash keeps the parts that finished.
+func (s *Store) SaveMessage(conversationID uint64, position int, m *agent.Message) error {
+	partsJSON, metaJSON, err := messageJSON(m)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(saveMessageSQL, conversationID, m.ID, position, int(m.Role), m.Text, m.Done, m.Err, partsJSON, metaJSON)
+	return err
+}
+
+// messageJSON encodes the parts and model call recorded on a message.
+func messageJSON(m *agent.Message) (partsJSON, metaJSON string, err error) {
+	parts := m.Parts
+	if len(parts) == 0 && m.Text != "" {
+		parts = []agent.Part{{Type: agent.PartText, Text: m.Text}}
+	}
+	encodedParts, err := json.Marshal(parts)
+	if err != nil {
+		return "", "", err
+	}
+	if m.Meta != nil {
+		encodedMeta, err := json.Marshal(m.Meta)
+		if err != nil {
+			return "", "", err
+		}
+		metaJSON = string(encodedMeta)
+	}
+	return string(encodedParts), metaJSON, nil
 }
 
 // deleteGone removes the conversations and messages a save no longer holds,

@@ -85,6 +85,46 @@ func (a *App) saveChats() {
 	a.chatErr = ""
 }
 
+// saveMessage writes one streaming stage of a message on the UI thread, so a
+// reply that crashes keeps every part that reached a boundary.
+func (a *App) saveMessage(convID uint64, position int, message *agent.Message) {
+	if a.dataDir == "" {
+		return
+	}
+	a.update(func() {
+		if a.closed {
+			return
+		}
+		if err := a.openStore(); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+			return
+		}
+		if err := a.store.SaveMessage(convID, position, message); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+		}
+	})
+}
+
+// saveStep writes one model call on the UI thread, so compaction and chat
+// calls are recorded even when they produce no assistant message.
+func (a *App) saveStep(convID uint64, step *agent.Step) {
+	if a.dataDir == "" {
+		return
+	}
+	a.update(func() {
+		if a.closed {
+			return
+		}
+		if err := a.openStore(); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+			return
+		}
+		if err := a.store.SaveStep(convID, step); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+		}
+	})
+}
+
 // newChat adds a temporary conversation and shows it. It becomes a saved
 // conversation when its first message is sent.
 func (a *App) newChat() *agent.Conversation {
@@ -273,22 +313,27 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 		Post:               post,
 		Model:              model,
 		Tools:              tools,
+		Request:            agent.MessageRequest{Provider: conv.ModelProvider, Model: conv.ModelID, ReasoningEffort: a.reasoningEffort(conv)},
 		ContextWindow:      contextWindow,
 		MaxOutput:          maxOutput,
 		FormatError:        a.modelError,
 		Instructions:       func() agent.InstructionSnapshot { return a.instructionSnapshot(conv) },
 		InstructionsNotice: func(change agent.InstructionChange) string { return a.instructionNotice(conv.Workspace, change) },
-		OnFinish:           func() { a.finishTurn(conv, post != nil) },
+		OnStart: func() {
+			draft := conv.Temporary
+			conv.Temporary = false
+			a.saveChats()
+			if draft {
+				a.rememberWorkspace(conv.Workspace)
+			}
+		},
+		OnMessage: func(position int, message *agent.Message) { a.saveMessage(conv.ID, position, message) },
+		OnStep:    func(step *agent.Step) { a.saveStep(conv.ID, step) },
+		OnFinish:  func() { a.finishTurn(conv, post != nil) },
 	}) {
 		return false
 	}
 	delete(a.pausedQueues, conv.ID)
-	draft := conv.Temporary
-	conv.Temporary = false
-	a.saveChats()
-	if draft {
-		a.rememberWorkspace(conv.Workspace)
-	}
 	// A test's send runs the whole reply before Send returns, so its queue
 	// continues here, after the conversation was promoted and saved.
 	if post == nil {

@@ -935,6 +935,18 @@ func TestDraftChat(t *testing.T) {
 	if !a.send(a.current(), "开始会话") {
 		t.Fatal("send refused")
 	}
+	reply := a.current().Messages[1]
+	if reply.Meta == nil || reply.Meta.Provider != "test" || reply.Meta.Model != "test" {
+		t.Errorf("reply meta %+v", reply.Meta)
+	}
+	steps, err := a.store.LoadSteps(a.current().ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(steps) != 1 || steps[0].Kind != agent.StepChat || steps[0].Status != agent.StepDone ||
+		steps[0].MessageID != reply.ID || steps[0].ID != reply.Meta.StepID {
+		t.Errorf("steps %+v", steps)
+	}
 	if a.current().Temporary {
 		t.Error("the sent conversation is still temporary")
 	}

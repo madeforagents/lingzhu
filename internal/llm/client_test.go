@@ -234,6 +234,257 @@ func TestStreamToolCalls(t *testing.T) {
 	}
 }
 
+// A stream reports its response id, model, finish reason and token usage.
+func TestStreamMetadata(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"id":"resp_1","model":"served-model","choices":[{"delta":{"content":"hi"}}]}`+"\n\n")
+		io.WriteString(w, `data: {"id":"resp_1","model":"served-model","choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":2},"completion_tokens_details":{"reasoning_tokens":3}}}`+"\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	ch, err := c.Stream(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "hi"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response agent.ResponseMeta
+	for chunk := range ch {
+		if chunk.Err != nil {
+			t.Fatal(chunk.Err)
+		}
+		if chunk.Response == nil {
+			continue
+		}
+		if chunk.Response.ID != "" {
+			response.ID = chunk.Response.ID
+		}
+		if chunk.Response.Model != "" {
+			response.Model = chunk.Response.Model
+		}
+		if chunk.Response.Finish != "" {
+			response.Finish = chunk.Response.Finish
+		}
+		if chunk.Response.RawFinish != "" {
+			response.RawFinish = chunk.Response.RawFinish
+		}
+		if chunk.Response.Tokens != nil {
+			response.Tokens = chunk.Response.Tokens
+		}
+	}
+	if response.ID != "resp_1" || response.Model != "served-model" {
+		t.Errorf("response %+v", response)
+	}
+	if response.Finish != "tool-calls" || response.RawFinish != "tool_calls" {
+		t.Errorf("finish %q raw %q", response.Finish, response.RawFinish)
+	}
+	if response.Tokens == nil || response.Tokens.Input != 10 || response.Tokens.Output != 5 ||
+		response.Tokens.Reasoning != 3 || response.Tokens.CacheRead != 2 {
+		t.Errorf("tokens %+v", response.Tokens)
+	}
+}
+
+// Usage counts arrive under more than one provider name.
+func TestTokenUsageNames(t *testing.T) {
+	got := tokenUsage(&usagePayload{
+		InputTokens:           7,
+		OutputTokens:          4,
+		ReasoningTokens:       2,
+		CacheReadInputTokens:  3,
+		CacheWriteInputTokens: 1,
+	})
+	if got.Input != 7 || got.Output != 4 || got.Reasoning != 2 || got.CacheRead != 3 || got.CacheWrite != 1 {
+		t.Errorf("usage %+v", got)
+	}
+}
+
+// Finish reasons are normalized, with the provider's word kept beside them.
+func TestFinishReason(t *testing.T) {
+	for raw, want := range map[string]string{
+		"stop":           "stop",
+		"length":         "length",
+		"tool_calls":     "tool-calls",
+		"function_call":  "tool-calls",
+		"content_filter": "content-filter",
+		"other":          "unknown",
+	} {
+		if got := finishReason(raw); got != want {
+			t.Errorf("finishReason(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+// Reasoning details and opaque state are kept for replay, with streamed
+// text fragments joined.
+func TestStreamReasoningNative(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"reasoning_content":"think "}}]}`+"\n\n")
+		io.WriteString(w, `data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"a","signature":"sig"}]}}]}`+"\n\n")
+		io.WriteString(w, `data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"b","index":0}]}}]}`+"\n\n")
+		io.WriteString(w, `data: {"choices":[{"delta":{"reasoning_opaque":"opaque"}}]}`+"\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	ch, err := c.Stream(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "hi"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var native *agent.ReasoningNative
+	for chunk := range ch {
+		if chunk.Err != nil {
+			t.Fatal(chunk.Err)
+		}
+		if chunk.Response != nil && chunk.Response.Native != nil {
+			native = chunk.Response.Native
+		}
+	}
+	if native == nil {
+		t.Fatal("no native reasoning")
+	}
+	if native.Field != "reasoning_content" || native.Opaque != "opaque" {
+		t.Errorf("native %+v", native)
+	}
+	var details []struct {
+		Type      string `json:"type"`
+		Text      string `json:"text"`
+		Index     *int   `json:"index"`
+		Signature string `json:"signature"`
+	}
+	if err := json.Unmarshal(native.Details, &details); err != nil {
+		t.Fatal(err)
+	}
+	if len(details) != 1 || details[0].Type != "reasoning.text" || details[0].Text != "ab" ||
+		details[0].Signature != "sig" || (details[0].Index != nil && *details[0].Index != 0) {
+		t.Errorf("details %+v", details)
+	}
+}
+
+// Replayed assistant messages carry their reasoning field, details and
+// opaque state, without the stream-only index Kimi rejects.
+func TestReplayReasoning(t *testing.T) {
+	got := make(chan chatRequest, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		got <- body
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	ch, err := c.Stream(context.Background(), []agent.Message{{
+		Role: agent.RoleAssistant,
+		Text: "answer",
+		Parts: []agent.Part{{
+			Type: agent.PartReasoning, Text: "think", Status: agent.PartDone,
+		}},
+		Meta: &agent.MessageMeta{Native: json.RawMessage(`{
+			"field":"reasoning_content",
+			"details":[
+				{"type":"summary","summary":"summary","index":1},
+				{"type":"reasoning.text","text":"text","index":0,"signature":"sig"}
+			],
+			"opaque":"opaque"
+		}`)},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	body := <-got
+	if len(body.Messages) != 1 {
+		t.Fatalf("messages %+v", body.Messages)
+	}
+	message := body.Messages[0]
+	if message.ReasoningContent != "think" || message.ReasoningOpaque != "opaque" {
+		t.Errorf("message %+v", message)
+	}
+	var details []struct {
+		Type      string `json:"type"`
+		Text      string `json:"text"`
+		Summary   string `json:"summary"`
+		Index     *int   `json:"index"`
+		Signature string `json:"signature"`
+	}
+	if err := json.Unmarshal(message.ReasoningDetails, &details); err != nil {
+		t.Fatal(err)
+	}
+	if len(details) != 2 || details[0].Type != "summary" || details[0].Summary != "summary" || details[0].Index != nil {
+		t.Errorf("summary detail %+v", details)
+	}
+	if details[1].Type != "reasoning.text" || details[1].Text != "text" || details[1].Signature != "sig" ||
+		details[1].Index == nil || *details[1].Index != 0 {
+		t.Errorf("text detail %+v", details[1])
+	}
+}
+
+// Kimi-style summary details replay with reasoning_content and without the
+// stream-only index.
+func TestReplayKimiReasoning(t *testing.T) {
+	got := make(chan chatRequest, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		got <- body
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	ch, err := c.Stream(context.Background(), []agent.Message{{
+		Role:  agent.RoleAssistant,
+		Parts: []agent.Part{{Type: agent.PartReasoning, Text: "thinking", Status: agent.PartDone}},
+		Meta: &agent.MessageMeta{Native: json.RawMessage(`{
+			"details":[{"type":"summary","summary":"thinking","index":0}]
+		}`)},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	message := (<-got).Messages[0]
+	if message.ReasoningContent != "thinking" {
+		t.Errorf("reasoning content %q", message.ReasoningContent)
+	}
+	var details []map[string]any
+	if err := json.Unmarshal(message.ReasoningDetails, &details); err != nil {
+		t.Fatal(err)
+	}
+	if len(details) != 1 || details[0]["index"] != nil || details[0]["summary"] != "thinking" {
+		t.Errorf("details %+v", details)
+	}
+}
+
+// Native reasoning from one provider is not replayed to another.
+func TestReasoningProviderMismatch(t *testing.T) {
+	var target chatMessage
+	source := agent.Message{
+		Parts: []agent.Part{{Type: agent.PartReasoning, Text: "think"}},
+		Meta: &agent.MessageMeta{
+			Provider: "provider-a",
+			Native:   json.RawMessage(`{"field":"reasoning_content"}`),
+		},
+	}
+	applyReasoning(&target, source, "provider-b")
+	if target.ReasoningContent != "" {
+		t.Errorf("reasoning %q", target.ReasoningContent)
+	}
+}
+
 // A provider can use its own chat path and headers.
 func TestStreamEndpoint(t *testing.T) {
 	got := make(chan *http.Request, 1)

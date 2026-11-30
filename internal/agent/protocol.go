@@ -114,10 +114,57 @@ var ErrDismissed = errors.New("the user dismissed the prompt")
 // ErrToolLimit says a reply stopped after too many tool calls.
 const ErrToolLimit = "tool call limit reached"
 
+// TokenUsage is what a provider reported for one model call. Input is the
+// provider's prompt count; the cache fields break out the cached part.
+type TokenUsage struct {
+	Input      int `json:"input,omitempty"`
+	Output     int `json:"output,omitempty"`
+	Reasoning  int `json:"reasoning,omitempty"`
+	CacheRead  int `json:"cache_read,omitempty"`
+	CacheWrite int `json:"cache_write,omitempty"`
+}
+
+// MessageError is a model failure kept apart from the text a message shows.
+type MessageError struct {
+	Kind    string `json:"kind,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Body    string `json:"body,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// ReasoningNative is provider-owned reasoning data kept for replay: the
+// scalar field it arrived in, structured details and opaque state.
+type ReasoningNative struct {
+	Field   string          `json:"field,omitempty"`
+	Details json.RawMessage `json:"details,omitempty"`
+	Opaque  string          `json:"opaque,omitempty"`
+}
+
+// MessageMeta records the model call that wrote a message: what answered it,
+// what the service reported, and when it ran. Times are Unix milliseconds.
+type MessageMeta struct {
+	StepID          string          `json:"step_id,omitempty"`
+	Provider        string          `json:"provider,omitempty"`
+	Model           string          `json:"model,omitempty"`
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
+	ResponseID      string          `json:"response_id,omitempty"`
+	ResponseModel   string          `json:"response_model,omitempty"`
+	Finish          string          `json:"finish,omitempty"`
+	RawFinish       string          `json:"raw_finish,omitempty"`
+	Tokens          *TokenUsage     `json:"tokens,omitempty"`
+	Cost            float64         `json:"cost,omitempty"`
+	Native          json.RawMessage `json:"native,omitempty"`
+	Error           *MessageError   `json:"error,omitempty"`
+	CreatedAt       int64           `json:"created_at,omitempty"`
+	FirstTokenAt    int64           `json:"first_token_at,omitempty"`
+	CompletedAt     int64           `json:"completed_at,omitempty"`
+}
+
 // Message is one turn of a conversation. Text grows while an assistant
 // reply streams in; Done is true once it is whole, and Err says why a
 // request failed. Parts keep the text, reasoning and tool calls in the
-// order they arrived.
+// order they arrived. Meta records the model call behind an assistant
+// message.
 type Message struct {
 	ID         uint64
 	Role       Role
@@ -127,14 +174,26 @@ type Message struct {
 	Parts      []Part
 	ToolCalls  []ToolCall
 	ToolCallID string
+	Meta       *MessageMeta
+}
+
+// ResponseMeta is what a provider reported while one reply streamed.
+type ResponseMeta struct {
+	ID        string
+	Model     string
+	Finish    string
+	RawFinish string
+	Tokens    *TokenUsage
+	Native    *ReasoningNative
 }
 
 // Chunk is a piece of a streaming reply, its reasoning, a tool call being
-// built, or the error that ended it.
+// built, what the service reported about it, or the error that ended it.
 type Chunk struct {
 	Reasoning string
 	Text      string
 	ToolCall  *ToolCallDelta
+	Response  *ResponseMeta
 	Err       error
 }
 
@@ -163,12 +222,31 @@ func (c InstructionChange) Empty() bool {
 	return len(c.Added) == 0 && len(c.Changed) == 0 && len(c.Removed) == 0
 }
 
+// MessageRequest names the model call a turn makes, as the conversation
+// asked for it, so each reply keeps the answer it got.
+type MessageRequest struct {
+	Provider        string
+	Model           string
+	ReasoningEffort string
+}
+
 // SendOptions says what answers a message and how its progress reaches the
 // view. A nil Post completes synchronously, as tests do.
 type SendOptions struct {
 	Post  func(func())
 	Model Model
 	Tools ToolExecutor
+	// Request is recorded on every assistant message the turn writes.
+	Request MessageRequest
+	// OnStart runs after the user's message is added and before the reply
+	// starts, so the app can save the conversation first.
+	OnStart func()
+	// OnMessage receives a copy of a message when a part reaches a boundary
+	// worth saving. It runs on the reply's goroutine.
+	OnMessage func(position int, message *Message)
+	// OnStep receives a copy of each model call when it starts and when it
+	// ends, so non-chat calls such as compaction are recorded too.
+	OnStep func(step *Step)
 	// Instructions returns the current instructions without reading them
 	// again; the loop calls it before every step, so a change mid-turn
 	// reaches the next step.

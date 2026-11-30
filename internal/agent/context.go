@@ -132,7 +132,7 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 		case 2:
 			keep = 1
 		}
-		compacted, possible := conv.compact(ctx, opts.Model, budget, keep)
+		compacted, possible := conv.compact(ctx, opts, budget, keep)
 		if !possible {
 			continue
 		}
@@ -153,7 +153,7 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 
 // compact summarizes the messages before the last keep user turns. possible
 // is false when there is nothing old enough to summarize.
-func (conv *Conversation) compact(ctx context.Context, model Model, budget, keep int) (compacted, possible bool) {
+func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget, keep int) (compacted, possible bool) {
 	cutoff := cutoffForTurns(conv.Messages, conv.SummaryCutoff, keep)
 	if cutoff <= conv.SummaryCutoff {
 		return false, false
@@ -162,22 +162,44 @@ func (conv *Conversation) compact(ctx context.Context, model Model, budget, keep
 	if strings.TrimSpace(transcript) == "" {
 		return false, false
 	}
-	ch, err := model.Stream(ctx, []Message{
+	modelStep := NewStep(StepCompaction, 0, opts.Request)
+	emitStep(opts, modelStep)
+	messages := []Message{
 		{Role: RoleSystem, Text: compactionPrompt},
 		{Role: RoleUser, Text: transcript},
-	}, nil)
+	}
+	ch, err := opts.Model.Stream(ctx, messages, nil)
 	if err != nil {
+		modelStep.Fail(err)
+		emitStep(opts, modelStep)
 		return false, true
 	}
 	var summary strings.Builder
 	for chunk := range ch {
-		if chunk.Err != nil || ctx.Err() != nil {
-			return false, true
+		if chunk.Response != nil {
+			modelStep.MergeResponse(chunk.Response)
 		}
 		if chunk.Text != "" {
+			modelStep.NoteFirstToken()
 			summary.WriteString(chunk.Text)
 		}
+		if chunk.Err != nil {
+			if ctx.Err() != nil {
+				modelStep.Cancel(ctx.Err())
+			} else {
+				modelStep.Fail(chunk.Err)
+			}
+			emitStep(opts, modelStep)
+			return false, true
+		}
+		if ctx.Err() != nil {
+			modelStep.Cancel(ctx.Err())
+			emitStep(opts, modelStep)
+			return false, true
+		}
 	}
+	modelStep.Complete()
+	emitStep(opts, modelStep)
 	text := strings.TrimSpace(summary.String())
 	if text == "" {
 		return false, true
