@@ -327,7 +327,7 @@ func TestToolGroupDenied(t *testing.T) {
 		ID: 1, Role: agent.RoleAssistant, Done: true,
 		Parts: []agent.Part{
 			{Type: "tool", Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
-			{Type: "tool", Status: agent.PartError, Tool: "shell", Input: `{"command":"rm x"}`, Error: permission.ErrDenied.Error()},
+			{Type: "tool", Status: agent.PartError, Tool: "shell", Input: `{"command":"rm x"}`, Error: permission.ErrDenied.Error(), ErrorKind: agent.ErrorDenied},
 		},
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)

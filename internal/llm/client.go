@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,59 +27,52 @@ type Client struct {
 	Headers map[string]string
 	// HTTP is the client requests go through; nil uses http.DefaultClient.
 	HTTP *http.Client
-
-	text ErrorText
 }
 
-// ErrorText says the errors Stream reports, in the app's language. A nil
-// field says its error in English.
-type ErrorText struct {
-	// Status says a reply with an HTTP status other than 2xx.
-	Status func(status, body string) string
-	// Parse says a server event that is not JSON.
-	Parse func(err error) string
-	// Server says an error event from the service.
-	Server func(message string) string
-	// Read says a failure reading the stream.
-	Read func(err error) string
+// ErrorKind is where a model request failed.
+type ErrorKind uint8
+
+const (
+	// ErrStatus is a reply with an HTTP status other than 2xx.
+	ErrStatus ErrorKind = iota
+	// ErrParse is a server event that is not JSON.
+	ErrParse
+	// ErrServer is an error event from the service.
+	ErrServer
+	// ErrRead is a failure reading the stream.
+	ErrRead
+)
+
+// Error is a failed model request, with what the interface needs to say it
+// in its own language. Its Error method is the English form.
+type Error struct {
+	Kind ErrorKind
+	// Status is the HTTP status, as "401 Unauthorized".
+	Status string
+	// Body is what the service sent with a failed status.
+	Body string
+	// Message is what a service's error event said.
+	Message string
+	// Err is the underlying failure, for parse and read errors.
+	Err error
 }
 
-func (t ErrorText) status(status, body string) string {
-	if t.Status != nil {
-		return t.Status(status, body)
+func (e *Error) Error() string {
+	switch e.Kind {
+	case ErrStatus:
+		return fmt.Sprintf("model service returned %s: %s", e.Status, e.Body)
+	case ErrParse:
+		return fmt.Sprintf("could not parse the model reply: %v", e.Err)
+	case ErrServer:
+		return fmt.Sprintf("model service error: %s", e.Message)
+	default:
+		return fmt.Sprintf("could not read the model reply: %v", e.Err)
 	}
-	return fmt.Sprintf("model service returned %s: %s", status, body)
 }
 
-func (t ErrorText) parse(err error) string {
-	if t.Parse != nil {
-		return t.Parse(err)
-	}
-	return fmt.Sprintf("could not parse the model reply: %v", err)
-}
-
-func (t ErrorText) server(message string) string {
-	if t.Server != nil {
-		return t.Server(message)
-	}
-	return fmt.Sprintf("model service error: %s", message)
-}
-
-func (t ErrorText) read(err error) string {
-	if t.Read != nil {
-		return t.Read(err)
-	}
-	return fmt.Sprintf("could not read the model reply: %v", err)
-}
-
-// New makes a client for the provider at cfg, saying its errors through text,
-// if given.
-func New(cfg provider.Config, model, key string, text ...ErrorText) *Client {
-	c := &Client{BaseURL: cfg.BaseURL, ChatPath: cfg.ChatPath, Model: model, APIKey: key}
-	if len(text) > 0 {
-		c.text = text[0]
-	}
-	return c
+// New makes a client for the provider at cfg.
+func New(cfg provider.Config, model, key string) *Client {
+	return &Client{BaseURL: cfg.BaseURL, ChatPath: cfg.ChatPath, Model: model, APIKey: key}
 }
 
 type chatRequest struct {
@@ -184,7 +176,7 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		defer resp.Body.Close()
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, errors.New(c.text.status(resp.Status, strings.TrimSpace(string(msg))))
+		return nil, &Error{Kind: ErrStatus, Status: resp.Status, Body: strings.TrimSpace(string(msg))}
 	}
 	ch := make(chan agent.Chunk)
 	go func() {
@@ -228,11 +220,11 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 				} `json:"error"`
 			}
 			if err := json.Unmarshal([]byte(payload), &event); err != nil {
-				send(ctx, ch, agent.Chunk{Err: errors.New(c.text.parse(err))})
+				send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrParse, Err: err}})
 				return
 			}
 			if event.Error != nil {
-				send(ctx, ch, agent.Chunk{Err: errors.New(c.text.server(event.Error.Message))})
+				send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrServer, Message: event.Error.Message}})
 				return
 			}
 			for _, choice := range event.Choices {
@@ -260,7 +252,7 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 			}
 		}
 		if err := scanner.Err(); err != nil && ctx.Err() == nil {
-			send(ctx, ch, agent.Chunk{Err: errors.New(c.text.read(err))})
+			send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrRead, Err: err}})
 		}
 	}()
 	return ch, nil

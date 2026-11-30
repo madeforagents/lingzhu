@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"lingzhu/internal/agent"
+	toolpkg "lingzhu/internal/tool"
 )
 
 // partRef is one visible part of a conversation, with the message that
@@ -106,22 +107,23 @@ func toolGroupCounts(tools []partRef) (edits, reads, searches, shells, others in
 		if part.Type != agent.PartTool {
 			continue
 		}
-		switch part.Tool {
-		case "read":
-			if path := toolInputValue(part.Input, "path"); path != "" {
+		desc := toolpkg.Describe(part.Tool)
+		switch desc.Kind {
+		case toolpkg.KindRead:
+			if path := toolInputValue(part.Input, "path"); path != "" && desc.Path {
 				read[filepath.Clean(path)] = true
 			} else {
 				reads++
 			}
-		case "edit", "write":
-			if path := toolInputValue(part.Input, "path"); path != "" {
+		case toolpkg.KindEdit:
+			if path := toolInputValue(part.Input, "path"); path != "" && desc.Path {
 				edited[filepath.Clean(path)] = true
 			} else {
 				edits++
 			}
-		case "glob", "grep":
+		case toolpkg.KindSearch:
 			searches++
-		case "shell":
+		case toolpkg.KindShell:
 			shells++
 		default:
 			others++

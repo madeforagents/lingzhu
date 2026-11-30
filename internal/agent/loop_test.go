@@ -87,6 +87,76 @@ func TestToolLoop(t *testing.T) {
 	}
 }
 
+// Parts are the record: Text and ToolCalls follow them, and a message that
+// only has text gains a text part for it.
+func TestSyncParts(t *testing.T) {
+	only := &Message{Text: "hello"}
+	only.SyncParts()
+	if len(only.Parts) != 1 || only.Parts[0].Text != "hello" || only.Parts[0].Status != PartDone {
+		t.Fatalf("parts %+v", only.Parts)
+	}
+	if len(only.ToolCalls) != 0 {
+		t.Errorf("tool calls %+v", only.ToolCalls)
+	}
+
+	both := &Message{
+		Text: "stale summary",
+		Parts: []Part{
+			{Type: PartTool, ToolCallID: "call_1", Tool: "read", Input: `{"path":"a.go"}`, Status: PartDone},
+			{Type: PartText, Text: "new text", Status: PartDone},
+		},
+	}
+	both.SyncParts()
+	if len(both.Parts) != 2 || both.Parts[0].Type != PartTool {
+		t.Errorf("parts %+v", both.Parts)
+	}
+	if both.Text != "new text" {
+		t.Errorf("text %q", both.Text)
+	}
+	if len(both.ToolCalls) != 1 || both.ToolCalls[0].ID != "call_1" {
+		t.Errorf("tool calls %+v", both.ToolCalls)
+	}
+}
+
+// A row from before parts existed keeps the text it stored beside them.
+func TestSyncPartsKeepsOldText(t *testing.T) {
+	old := &Message{
+		Text:  "older text",
+		Parts: []Part{{Type: PartTool, ToolCallID: "call_1", Tool: "read", Status: PartDone}},
+	}
+	old.SyncParts()
+	if len(old.Parts) != 2 || old.Parts[0].Type != PartText || old.Parts[0].Text != "older text" {
+		t.Fatalf("parts %+v", old.Parts)
+	}
+	if old.Text != "older text" {
+		t.Errorf("text %q", old.Text)
+	}
+}
+
+// A loaded conversation comes back whole, and one that never got anything
+// goes.
+func TestNormalize(t *testing.T) {
+	conv := &Conversation{Messages: []*Message{
+		{ID: 1, Role: RoleUser, Text: "hi", Done: true},
+		{ID: 2, Role: RoleAssistant, Done: false, Parts: []Part{
+			{Type: PartText, Text: "part", Status: PartStreaming},
+			{Type: PartTool, Status: PartRunning, Tool: "read"},
+		}},
+		{ID: 3, Role: RoleAssistant},
+	}}
+	conv.Normalize()
+	if len(conv.Messages) != 2 {
+		t.Fatalf("%d messages", len(conv.Messages))
+	}
+	reply := conv.Messages[1]
+	if !reply.Done || reply.Parts[0].Status != PartDone || reply.Parts[1].Status != PartDone {
+		t.Errorf("reply %+v", reply)
+	}
+	if conv.Messages[0].Text != "hi" || len(conv.Messages[0].Parts) != 1 {
+		t.Errorf("user message %+v", conv.Messages[0])
+	}
+}
+
 // A step's reasoning is kept apart from the text it sends back.
 func TestReasoningPart(t *testing.T) {
 	conv := NewConversation(1)

@@ -5,6 +5,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"sync"
 
@@ -191,7 +192,7 @@ func (a *App) modelFor(conv *agent.Conversation) agent.Model {
 	if !ok {
 		return nil
 	}
-	client := llm.New(cfg, ref.Model, a.keys[ref.Provider], a.errorText())
+	client := llm.New(cfg, ref.Model, a.keys[ref.Provider])
 	if conv != nil {
 		client.Headers = cfg.Headers(conv.SessionID)
 	}
@@ -244,19 +245,28 @@ func (a *App) modelName(ref provider.Ref) string {
 	return ref.Model
 }
 
-// errorText says the model client's errors in the interface's language.
-func (a *App) errorText() llm.ErrorText {
+// modelError says a model request's failure in the interface's language.
+func (a *App) modelError(err error) string {
 	text := a.text
-	return llm.ErrorText{
-		Status: text.ModelStatus,
-		Parse:  func(err error) string { return text.ModelParse(err.Error()) },
-		Server: text.ModelServer,
-		Read:   func(err error) string { return text.ModelRead(err.Error()) },
+	var model *llm.Error
+	if !errors.As(err, &model) {
+		return err.Error()
+	}
+	switch model.Kind {
+	case llm.ErrStatus:
+		return text.ModelStatus(model.Status, model.Body)
+	case llm.ErrParse:
+		return text.ModelParse(model.Err.Error())
+	case llm.ErrServer:
+		return text.ModelServer(model.Message)
+	default:
+		return text.ModelRead(model.Err.Error())
 	}
 }
 
 // postFor returns how a conversation's replies reach the view, saving them
-// once one is whole.
+// once one is whole. Nothing reaches a closed app, so a reply that lands
+// after the window went away cannot reopen the database.
 func (a *App) postFor(conv *agent.Conversation) func(func()) {
 	update := a.post()
 	if update == nil {
@@ -264,6 +274,9 @@ func (a *App) postFor(conv *agent.Conversation) func(func()) {
 	}
 	return func(f func()) {
 		update(func() {
+			if a.closed {
+				return
+			}
 			f()
 			if !conv.Streaming() {
 				a.saveChats()

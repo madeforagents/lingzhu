@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -10,8 +9,7 @@ import (
 	"time"
 
 	"lingzhu/internal/agent"
-	"lingzhu/internal/permission"
-	"lingzhu/internal/tool"
+	toolpkg "lingzhu/internal/tool"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -146,10 +144,10 @@ func (a *App) toolGroupStatus(c *ui.Context, conv *agent.Conversation, tools []p
 		case agent.PartRunning, agent.PartStreaming:
 			running = true
 		case agent.PartError:
-			switch part.Error {
-			case context.Canceled.Error():
+			switch part.ErrorKind {
+			case agent.ErrorCanceled:
 				canceled = true
-			case permission.ErrDenied.Error():
+			case agent.ErrorDenied:
 				denied = true
 			default:
 				failed = true
@@ -283,21 +281,21 @@ func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 	case agent.PartError:
 		label := a.text.ToolFailed()
 		color := t.Danger
-		switch part.Error {
-		case context.Canceled.Error():
+		switch part.ErrorKind {
+		case agent.ErrorCanceled:
 			label, color = a.text.ToolCanceled(), t.TextMuted
-		case permission.ErrDenied.Error():
+		case agent.ErrorDenied:
 			label, color = a.text.ToolDenied(), t.TextMuted
 		}
 		ui.Text(c, label).FontSize(11).TextColor(color).Shrink(0)
 		return
 	}
 	if part.Tool == "shell" && part.Status == agent.PartDone {
-		if tool.ShellTimedOut(part.Output) {
+		if toolpkg.ShellTimedOut(part.Output) {
 			ui.Text(c, a.text.ToolTimeout()).FontSize(10).TextColor(t.Danger).Shrink(0)
 			return
 		}
-		if code, ok := tool.ShellExit(part.Output); ok && code != 0 {
+		if code, ok := toolpkg.ShellExit(part.Output); ok && code != 0 {
 			ui.Text(c, a.text.ToolExit(code)).FontSize(10).TextColor(t.Danger).Shrink(0)
 			return
 		}
@@ -305,7 +303,7 @@ func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 	if part.Diff == "" || open {
 		return
 	}
-	_, additions, deletions := tool.DiffStats(part.Diff)
+	_, additions, deletions := toolpkg.DiffStats(part.Diff)
 	if additions > 0 {
 		ui.Text(c, "+"+strconv.Itoa(additions)).FontSize(10).TextColor(t.Success).Shrink(0)
 	}
@@ -341,7 +339,7 @@ func (a *App) toolDetails(c *ui.Context, part *agent.Part, summary string) {
 // toolDiff shows a file's change: its path and line counts, then the diff.
 func (a *App) toolDiff(c *ui.Context, part *agent.Part, summary string) {
 	t := c.Theme()
-	path, additions, deletions := tool.DiffStats(part.Diff)
+	path, additions, deletions := toolpkg.DiffStats(part.Diff)
 	if path == "" {
 		path = summary
 	}
@@ -366,7 +364,7 @@ func (a *App) toolDiff(c *ui.Context, part *agent.Part, summary string) {
 		})
 		ui.Scroll(c).MaxHeight(320).Children(func() {
 			ui.Column(c).Gap(1).Children(func() {
-				for _, line := range tool.DiffLines(part.Diff) {
+				for _, line := range toolpkg.DiffLines(part.Diff) {
 					color := t.TextMuted
 					switch {
 					case strings.HasPrefix(line, "@@"):
@@ -402,10 +400,10 @@ func (a *App) toolOutput(c *ui.Context, part *agent.Part) {
 func (a *App) toolError(c *ui.Context, part *agent.Part) {
 	t := c.Theme()
 	color := t.Danger
-	switch part.Error {
-	case context.Canceled.Error():
+	switch part.ErrorKind {
+	case agent.ErrorCanceled:
 		color = t.TextMuted
-	case permission.ErrDenied.Error():
+	case agent.ErrorDenied:
 		color = t.TextMuted
 	}
 	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
@@ -427,19 +425,8 @@ func toolInputValue(input, key string) string {
 }
 
 // toolSummary is the short argument a tool row shows beside its name.
-func toolSummary(tool, input string) string {
-	keys := []string{"command", "path", "pattern", "query", "url"}
-	switch tool {
-	case "shell":
-		keys = []string{"command"}
-	case "read", "edit", "write":
-		keys = []string{"path"}
-	case "glob":
-		keys = []string{"pattern", "path"}
-	case "grep":
-		keys = []string{"pattern", "query", "path"}
-	}
-	for _, key := range keys {
+func toolSummary(name, input string) string {
+	for _, key := range toolpkg.Describe(name).Summary {
 		if value := toolInputValue(input, key); value != "" {
 			value = strings.ReplaceAll(value, "\r\n", " ")
 			value = strings.ReplaceAll(value, "\n", " ")

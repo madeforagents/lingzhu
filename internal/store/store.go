@@ -427,23 +427,16 @@ func (s *Store) LoadChats() (Chats, error) {
 			continue
 		}
 		message := &agent.Message{
-			ID:   id,
-			Role: agent.Role(role),
-			Text: textOrParts(text, parts),
-			Done: done != 0,
-			Err:  errMsg,
+			ID:    id,
+			Role:  agent.Role(role),
+			Text:  text,
+			Done:  done != 0,
+			Err:   errMsg,
+			Parts: textParts(parts),
 		}
-		if stored := textParts(parts); len(stored) > 0 {
-			message.Parts = stored
-			message.ToolCalls = agent.ToolCallsFromParts(stored)
-			if message.Text == "" {
-				message.Text = textPartsText(stored)
-			} else if !hasTextPart(stored) {
-				message.Parts = append([]agent.Part{{Type: "text", Text: message.Text}}, stored...)
-			}
-		} else if message.Text != "" {
-			message.Parts = []agent.Part{{Type: "text", Text: message.Text}}
-		}
+		// Parts are the record; SyncParts fills Text and ToolCalls from them
+		// and keeps the text an older row stored beside them.
+		message.SyncParts()
 		conv.Messages = append(conv.Messages, message)
 	}
 	if err := messages.Err(); err != nil {
@@ -462,18 +455,9 @@ func (s *Store) LoadChats() (Chats, error) {
 		out.Selected, _ = strconv.ParseUint(selected, 10, 64)
 	}
 	for _, conv := range out.Conversations {
-		normalize(conv)
+		conv.Normalize()
 	}
 	return out, nil
-}
-
-// textOrParts returns the message text, falling back to its text parts when
-// an older row has no summary text.
-func textOrParts(text, parts string) string {
-	if text != "" {
-		return text
-	}
-	return textPartsText(textParts(parts))
 }
 
 // textParts reads a message's parts, keeping old rows readable.
@@ -486,27 +470,6 @@ func textParts(parts string) []agent.Part {
 		return nil
 	}
 	return stored
-}
-
-// textPartsText joins the text parts of a message.
-func textPartsText(parts []agent.Part) string {
-	var b strings.Builder
-	for _, part := range parts {
-		if part.Type == "text" {
-			b.WriteString(part.Text)
-		}
-	}
-	return b.String()
-}
-
-// hasTextPart reports whether a message already has a text part.
-func hasTextPart(parts []agent.Part) bool {
-	for _, part := range parts {
-		if part.Type == "text" {
-			return true
-		}
-	}
-	return false
 }
 
 // SaveChats writes the conversations and the chosen one, replacing what was
@@ -864,7 +827,7 @@ func (old legacyChats) chats() Chats {
 				Err:  m.Err,
 			})
 		}
-		normalize(conv)
+		conv.Normalize()
 		out.Conversations = append(out.Conversations, conv)
 	}
 	return out
@@ -877,24 +840,6 @@ func (s *Store) empty(table string) (bool, error) {
 		return false, err
 	}
 	return count == 0, nil
-}
-
-// normalize makes a loaded reply whole and drops one that never got text.
-func normalize(conv *agent.Conversation) {
-	for _, m := range conv.Messages {
-		m.Done = true
-		for i := range m.Parts {
-			if m.Parts[i].Status == agent.PartRunning || m.Parts[i].Status == agent.PartStreaming {
-				m.Parts[i].Status = agent.PartDone
-			}
-		}
-	}
-	if n := len(conv.Messages); n > 0 {
-		last := conv.Messages[n-1]
-		if last.Role == agent.RoleAssistant && last.Text == "" && last.Err == "" && len(last.Parts) == 0 {
-			conv.Messages = conv.Messages[:n-1]
-		}
-	}
 }
 
 // userVersion reads the schema version.

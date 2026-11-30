@@ -213,9 +213,10 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 		tools = a.toolRuntime(conv)
 	}
 	if !conv.Send(text, agent.SendOptions{
-		Post:  a.postFor(conv),
-		Model: model,
-		Tools: tools,
+		Post:        a.postFor(conv),
+		Model:       model,
+		Tools:       tools,
+		FormatError: a.modelError,
 	}) {
 		return false
 	}

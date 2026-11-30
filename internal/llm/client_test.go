@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -208,24 +209,24 @@ func TestStreamError(t *testing.T) {
 	}
 }
 
-// ErrorText says the client's errors in the app's language.
-func TestStreamErrorText(t *testing.T) {
+// A failed request is a structured error, so a caller can say it in its own
+// language.
+func TestStreamErrorKind(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		io.WriteString(w, "bad key")
 	}))
 	defer srv.Close()
 
-	c := New(provider.Config{BaseURL: srv.URL}, "test-model", "bad", ErrorText{
-		Status: func(status, body string) string {
-			return "本地化：" + status + " " + body
-		},
-	})
-	_, err := c.Stream(context.Background(), nil, nil)
-	if err == nil {
-		t.Fatal("no error for a 401")
+	_, err := New(provider.Config{BaseURL: srv.URL}, "test-model", "bad").Stream(context.Background(), nil, nil)
+	var failure *Error
+	if !errors.As(err, &failure) {
+		t.Fatalf("error %v", err)
 	}
-	if !strings.Contains(err.Error(), "本地化：401 Unauthorized bad key") {
-		t.Errorf("error %q", err)
+	if failure.Kind != ErrStatus || failure.Status != "401 Unauthorized" || failure.Body != "bad key" {
+		t.Errorf("failure %+v", failure)
+	}
+	if !strings.Contains(failure.Error(), "401 Unauthorized") {
+		t.Errorf("english error %q", failure.Error())
 	}
 }

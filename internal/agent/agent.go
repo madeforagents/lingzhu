@@ -7,8 +7,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
+
+	"lingzhu/internal/permission"
 )
 
 // Role is who wrote a message.
@@ -68,7 +71,10 @@ type Part struct {
 	Input      string `json:"input,omitempty"`
 	Output     string `json:"output,omitempty"`
 	Error      string `json:"error,omitempty"`
-	Diff       string `json:"diff,omitempty"`
+	// ErrorKind says why a failed part failed, so the view can say it
+	// without reading the error text.
+	ErrorKind string `json:"error_kind,omitempty"`
+	Diff      string `json:"diff,omitempty"`
 }
 
 // Part types.
@@ -84,6 +90,16 @@ const (
 	PartRunning   = "running"
 	PartDone      = "done"
 	PartError     = "error"
+)
+
+// Error kinds of a failed part.
+const (
+	// ErrorCanceled says the user stopped the reply.
+	ErrorCanceled = "canceled"
+	// ErrorDenied says a permission rule or the user refused the call.
+	ErrorDenied = "denied"
+	// ErrorNoTools says the model called a tool without any being offered.
+	ErrorNoTools = "no_tools"
 )
 
 // ErrToolLimit says a reply stopped after too many tool calls.
@@ -124,6 +140,9 @@ type SendOptions struct {
 	Post  func(func())
 	Model Model
 	Tools ToolExecutor
+	// FormatError says a model failure in the interface's language. A nil
+	// FormatError uses the error's own text.
+	FormatError func(error) string
 }
 
 // Conversation is one chat: its title, its draft, its messages, the model
@@ -201,7 +220,7 @@ func (conv *Conversation) Send(text string, opts SendOptions) bool {
 				reply.Text = demoReply
 			}
 			reply.Done = true
-			reply.Parts = []Part{{Type: "text", Text: reply.Text, Status: PartDone}}
+			reply.Parts = []Part{{Type: PartText, Text: reply.Text, Status: PartDone}}
 			return true
 		}
 	}
@@ -247,7 +266,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		ch, err := model.Stream(ctx, messages, defs)
 		if err != nil {
 			if ctx.Err() == nil {
-				reply.Err, reply.Done = err.Error(), true
+				reply.Err, reply.Done = sayError(opts, err), true
 				reply.PartsDone()
 				post(func() {})
 			}
@@ -259,7 +278,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		for chunk := range ch {
 			if chunk.Err != nil {
 				if ctx.Err() == nil {
-					reply.Err, reply.Done = chunk.Err.Error(), true
+					reply.Err, reply.Done = sayError(opts, chunk.Err), true
 					reply.PartsDone()
 					post(func() {})
 				}
@@ -308,11 +327,10 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			post(func() {})
 			return
 		}
-		reply.ToolCalls = calls
 		first := len(reply.Parts)
 		for _, call := range calls {
 			reply.Parts = append(reply.Parts, Part{
-				Type:       "tool",
+				Type:       PartTool,
 				Status:     PartRunning,
 				ToolCallID: call.ID,
 				Tool:       call.Name,
@@ -325,6 +343,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			if opts.Tools == nil {
 				part.Status = PartError
 				part.Error = "no tools are available"
+				part.ErrorKind = ErrorNoTools
 				post(func() {})
 				continue
 			}
@@ -332,6 +351,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			if ctx.Err() != nil {
 				part.Status = PartError
 				part.Error = ctx.Err().Error()
+				part.ErrorKind = ErrorCanceled
 				post(func() {})
 				reply.Done = true
 				return
@@ -339,6 +359,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			if err != nil {
 				part.Status = PartError
 				part.Error = err.Error()
+				part.ErrorKind = errorKind(err)
 			} else {
 				part.Status = PartDone
 				part.Output = result.Output
@@ -346,6 +367,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			}
 			post(func() {})
 		}
+		reply.SyncParts()
 		reply.Done = true
 		post(func() {})
 		if step == maxToolSteps-1 {
@@ -357,12 +379,33 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	}
 }
 
+// sayError says a model failure in the interface's language, through the
+// formatter the app gave, or in the error's own words.
+func sayError(opts SendOptions, err error) string {
+	if opts.FormatError != nil {
+		return opts.FormatError(err)
+	}
+	return err.Error()
+}
+
+// errorKind says why a tool call failed, in the terms the view uses.
+func errorKind(err error) string {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return ErrorCanceled
+	case errors.Is(err, permission.ErrDenied):
+		return ErrorDenied
+	}
+	return ""
+}
+
 // StopTools marks the tool parts a stop cut short as canceled.
 func (m *Message) StopTools() {
 	for i := range m.Parts {
-		if m.Parts[i].Type == "tool" && m.Parts[i].Status == PartRunning {
+		if m.Parts[i].Type == PartTool && m.Parts[i].Status == PartRunning {
 			m.Parts[i].Status = PartError
 			m.Parts[i].Error = context.Canceled.Error()
+			m.Parts[i].ErrorKind = ErrorCanceled
 		}
 	}
 }
@@ -451,15 +494,18 @@ func (conv *Conversation) history(prompt string) []Message {
 		if m.Role == RoleAssistant && !m.Done {
 			continue
 		}
-		out = append(out, *m)
-		if m.Role != RoleAssistant || len(m.ToolCalls) == 0 {
+		// Parts are the record of a message; Text and ToolCalls follow them.
+		copied := *m
+		copied.SyncParts()
+		out = append(out, copied)
+		if copied.Role != RoleAssistant || len(copied.ToolCalls) == 0 {
 			continue
 		}
-		for _, call := range m.ToolCalls {
+		for _, call := range copied.ToolCalls {
 			out = append(out, Message{
 				Role:       RoleTool,
 				ToolCallID: call.ID,
-				Text:       m.toolOutput(call.ID),
+				Text:       copied.toolOutput(call.ID),
 			})
 		}
 	}
@@ -469,7 +515,7 @@ func (conv *Conversation) history(prompt string) []Message {
 // toolOutput is what a tool call returned, as the model reads it.
 func (m *Message) toolOutput(callID string) string {
 	for _, part := range m.Parts {
-		if part.Type != "tool" || part.ToolCallID != callID {
+		if part.Type != PartTool || part.ToolCallID != callID {
 			continue
 		}
 		if part.Error != "" {
@@ -505,7 +551,7 @@ func titleFrom(text string) string {
 func ToolCallsFromParts(parts []Part) []ToolCall {
 	var calls []ToolCall
 	for _, part := range parts {
-		if part.Type != "tool" || part.ToolCallID == "" {
+		if part.Type != PartTool || part.ToolCallID == "" {
 			continue
 		}
 		calls = append(calls, ToolCall{
@@ -515,4 +561,60 @@ func ToolCallsFromParts(parts []Part) []ToolCall {
 		})
 	}
 	return calls
+}
+
+// SyncParts makes Text and ToolCalls agree with Parts, which is the one
+// record of what a message holds. A message that only has text keeps a text
+// part for it, so older rows and the demo reply read the same way.
+func (m *Message) SyncParts() {
+	if len(m.Parts) == 0 {
+		if m.Text != "" {
+			m.Parts = []Part{{Type: PartText, Text: m.Text, Status: PartDone}}
+		}
+		m.ToolCalls = nil
+		return
+	}
+	if m.Text != "" && !hasTextPart(m.Parts) {
+		// An older row stored its text beside the parts.
+		m.Parts = append([]Part{{Type: PartText, Text: m.Text, Status: PartDone}}, m.Parts...)
+	}
+	var text strings.Builder
+	for i := range m.Parts {
+		if m.Parts[i].Type == PartText {
+			text.WriteString(m.Parts[i].Text)
+		}
+	}
+	m.Text = text.String()
+	m.ToolCalls = ToolCallsFromParts(m.Parts)
+}
+
+// hasTextPart reports whether a message already has a text part.
+func hasTextPart(parts []Part) bool {
+	for _, part := range parts {
+		if part.Type == PartText {
+			return true
+		}
+	}
+	return false
+}
+
+// Normalize makes a loaded conversation whole: a reply that was streaming
+// when the app quit comes back finished, and one that never got anything
+// goes.
+func (conv *Conversation) Normalize() {
+	for _, m := range conv.Messages {
+		m.Done = true
+		for i := range m.Parts {
+			if m.Parts[i].Status == PartRunning || m.Parts[i].Status == PartStreaming {
+				m.Parts[i].Status = PartDone
+			}
+		}
+		m.SyncParts()
+	}
+	if n := len(conv.Messages); n > 0 {
+		last := conv.Messages[n-1]
+		if last.Role == RoleAssistant && last.Text == "" && last.Err == "" && len(last.Parts) == 0 {
+			conv.Messages = conv.Messages[:n-1]
+		}
+	}
 }
