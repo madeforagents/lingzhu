@@ -75,8 +75,8 @@ func TestFinalThoughtFoldsIntoActivity(t *testing.T) {
 	}
 }
 
-// A thought that starts after a run of calls joins the run, and the group
-// says it is thinking until the answer begins.
+// A thought that starts after a run of calls joins the run, and the header
+// says the reply is working until the answer begins.
 func TestStreamingFinalThoughtJoinsGroup(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -93,8 +93,8 @@ func TestStreamingFinalThoughtJoinsGroup(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText("读取 2 个文件") || !tt.HasText(a.text.ReasoningThinking()) {
-		t.Fatalf("no thinking group in %q", tt.Texts())
+	if !tt.HasText("读取 2 个文件") || !tt.HasText(a.text.Working()) {
+		t.Fatalf("no working group in %q", tt.Texts())
 	}
 	if tt.HasText("思考过程") {
 		t.Fatalf("the last thought stands outside the group: %q", tt.Texts())
@@ -111,8 +111,8 @@ func TestStreamingFinalThoughtJoinsGroup(t *testing.T) {
 	if !tt.HasText("answer") {
 		t.Fatalf("no answer in %q", tt.Texts())
 	}
-	if tt.HasText(a.text.ReasoningThinking()) {
-		t.Errorf("the group still says it is thinking in %q", tt.Texts())
+	if tt.HasText(a.text.Working()) {
+		t.Errorf("the reply still says it is working in %q", tt.Texts())
 	}
 	if !activityHolds(a, conv, "the last plan") {
 		t.Error("the settled thought left the run")

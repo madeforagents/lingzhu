@@ -173,8 +173,8 @@ func TestToolDiffWhileRunning(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText(a.text.ToolRunning()) {
-		t.Fatalf("no running status in %q", tt.Texts())
+	if !tt.HasText(a.text.Working()) {
+		t.Fatalf("no working status in %q", tt.Texts())
 	}
 	if err := tt.Click("编辑 1 个文件"); err != nil {
 		t.Fatal(err)
@@ -448,7 +448,7 @@ func TestToolGroupDenied(t *testing.T) {
 	}
 }
 
-// A group with a call still running says it is working.
+// A group with a call still running leaves the working status to the header.
 func TestToolGroupRunning(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -461,8 +461,8 @@ func TestToolGroupRunning(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText(a.text.ToolRunning()) {
-		t.Errorf("no running status in %q", tt.Texts())
+	if !tt.HasText(a.text.Working()) {
+		t.Errorf("no working status in %q", tt.Texts())
 	}
 }
 
@@ -619,42 +619,24 @@ func TestToolRowDuration(t *testing.T) {
 	}
 }
 
-// A closed group says how long its running calls have been going.
-func TestToolGroupRunningDuration(t *testing.T) {
-	a := New()
-	conv := a.current()
-	tt := ui.NewTester(a.View, 1000, 700)
-	conv.Messages = []*agent.Message{{
-		ID: 1, Role: agent.RoleAssistant,
-		Parts: []agent.Part{{
-			Type: agent.PartTool, Status: agent.PartRunning, Tool: "read",
-			Input:     `{"path":"a.go"}`,
-			StartedAt: tt.Now().Add(-2500 * time.Millisecond).UnixMilli(),
-		}},
-	}}
-	tt.Frame()
-	if !tt.HasText(a.text.ToolRunning()) || !tt.HasText(a.text.ElapsedSeconds(2)) {
-		t.Errorf("no running time in %q", tt.Texts())
-	}
-}
-
-// A streaming message with nothing yet says it is waiting and how long.
-func TestWaitingForModel(t *testing.T) {
+// A busy conversation shows one working status at the timeline's end.
+func TestWorkingIndicator(t *testing.T) {
 	a := New()
 	conv := a.current()
 	conv.Messages = []*agent.Message{{ID: 1, Role: agent.RoleAssistant}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText(a.text.WaitingModel()) {
-		t.Fatalf("no waiting row in %q", tt.Texts())
+	if !tt.HasText(a.text.Working()) {
+		t.Fatalf("no working status in %q", tt.Texts())
 	}
-	tt.Advance(2500 * time.Millisecond)
-	if !tt.HasText(a.text.ElapsedSeconds(2)) {
-		t.Errorf("no waited time in %q", tt.Texts())
+	conv.Messages[0].Done = true
+	tt.Frame()
+	if tt.HasText(a.text.Working()) {
+		t.Errorf("the working status stayed after the reply: %q", tt.Texts())
 	}
 }
 
-// A thought streams as a row, collapsed to its state until opened.
+// A thought streams as a row, collapsed to its text until opened.
 func TestReasoningRow(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -664,17 +646,13 @@ func TestReasoningRow(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText(a.text.ReasoningThinking()) {
-		t.Fatalf("no thinking row in %q", tt.Texts())
+	if !tt.HasText(a.text.ReasoningDone()) {
+		t.Fatalf("no thought row in %q", tt.Texts())
 	}
 	if tt.HasText("checking the file") {
 		t.Fatalf("thought shows while closed: %q", tt.Texts())
 	}
-	tt.Advance(1500 * time.Millisecond)
-	if !tt.HasText(a.text.ElapsedSeconds(1)) {
-		t.Errorf("no thought time in %q", tt.Texts())
-	}
-	if err := tt.Click(a.text.ReasoningThinking()); err != nil {
+	if err := tt.Click(a.text.ReasoningDone()); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("checking the file") {
@@ -683,7 +661,7 @@ func TestReasoningRow(t *testing.T) {
 	conv.Messages[0].Parts[0].Status = agent.PartDone
 	tt.Frame()
 	if !tt.HasText(a.text.ReasoningDone()) {
-		t.Errorf("no finished thought in %q", tt.Texts())
+		t.Errorf("the finished thought left the timeline in %q", tt.Texts())
 	}
 }
 
@@ -726,7 +704,8 @@ func TestToolGroupAcrossMessagesWithReasoning(t *testing.T) {
 	}
 }
 
-// A closed group says it is thinking, and for how long.
+// A closed group whose thought still streams leaves the working status to
+// the header.
 func TestToolGroupThinking(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -742,12 +721,8 @@ func TestToolGroupThinking(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText("读取 2 个文件") || !tt.HasText(a.text.ReasoningThinking()) {
-		t.Fatalf("no thinking group in %q", tt.Texts())
-	}
-	tt.Advance(1500 * time.Millisecond)
-	if !tt.HasText(a.text.ElapsedSeconds(1)) {
-		t.Errorf("no group thinking time in %q", tt.Texts())
+	if !tt.HasText("读取 2 个文件") || !tt.HasText(a.text.Working()) {
+		t.Fatalf("no working group in %q", tt.Texts())
 	}
 }
 

@@ -86,7 +86,7 @@
   "defaultWorkspaceName": "默认工作区",
   "errLoadWorkspaces": "无法读取最近的工作区：",
   "errSaveWorkspaces": "无法保存最近的工作区：",
-  "toolRunning": "运行中…",
+  "working": "工作中",
   "toolFailed": "失败",
   "toolCanceled": "已停止",
   "toolDenied": "已拒绝",
@@ -116,7 +116,6 @@
       "path": { "type": "String", "example": "C:/Users/me/AppData/Local/Lingzhu/tool-output/tool-1.txt" }
     }
   },
-  "waitingModel": "等待模型…",
   "jumpToLatest": "回到最新",
   "queueTitle": "待发送（{n}）",
   "@queueTitle": {
@@ -144,7 +143,6 @@
   "questionNext": "下一步",
   "questionSubmit": "提交",
   "questionSkip": "跳过",
-  "compactingContext": "正在压缩上下文…",
   "compactionDone": "上下文已压缩",
   "contextTokens": "约 {n} tokens",
   "@contextTokens": {
@@ -153,7 +151,6 @@
       "n": { "type": "int", "example": "12400" }
     }
   },
-  "reasoningThinking": "思考中…",
   "reasoningDone": "思考过程",
   "elapsedSeconds": "{n} 秒",
   "@elapsedSeconds": {

@@ -632,14 +632,14 @@ func (msgs Messages) ErrSaveWorkspaces() string {
 	return Catalog.Format(msgs.locale, "errSaveWorkspaces", nil)
 }
 
-// ToolRunning says "运行中…"
+// Working says "工作中"
 // in the language the app shows.
-func ToolRunning() string { return In(i18n.Locale()).ToolRunning() }
+func Working() string { return In(i18n.Locale()).Working() }
 
-// ToolRunning says "运行中…"
+// Working says "工作中"
 // in the language of msgs.
-func (msgs Messages) ToolRunning() string {
-	return Catalog.Format(msgs.locale, "toolRunning", nil)
+func (msgs Messages) Working() string {
+	return Catalog.Format(msgs.locale, "working", nil)
 }
 
 // ToolFailed says "失败"
@@ -820,16 +820,6 @@ func (msgs Messages) ToolOutputSaved(path string) string {
 	return Catalog.Format(msgs.locale, "toolOutputSaved", map[string]any{"path": path})
 }
 
-// WaitingModel says "等待模型…"
-// in the language the app shows.
-func WaitingModel() string { return In(i18n.Locale()).WaitingModel() }
-
-// WaitingModel says "等待模型…"
-// in the language of msgs.
-func (msgs Messages) WaitingModel() string {
-	return Catalog.Format(msgs.locale, "waitingModel", nil)
-}
-
 // JumpToLatest says "回到最新"
 // in the language the app shows.
 func JumpToLatest() string { return In(i18n.Locale()).JumpToLatest() }
@@ -980,16 +970,6 @@ func (msgs Messages) QuestionSkip() string {
 	return Catalog.Format(msgs.locale, "questionSkip", nil)
 }
 
-// CompactingContext says "正在压缩上下文…"
-// in the language the app shows.
-func CompactingContext() string { return In(i18n.Locale()).CompactingContext() }
-
-// CompactingContext says "正在压缩上下文…"
-// in the language of msgs.
-func (msgs Messages) CompactingContext() string {
-	return Catalog.Format(msgs.locale, "compactingContext", nil)
-}
-
 // CompactionDone says "上下文已压缩"
 // in the language the app shows.
 func CompactionDone() string { return In(i18n.Locale()).CompactionDone() }
@@ -1012,16 +992,6 @@ func ContextTokens(n int) string { return In(i18n.Locale()).ContextTokens(n) }
 // The estimated size of the context sent to the model.
 func (msgs Messages) ContextTokens(n int) string {
 	return Catalog.Format(msgs.locale, "contextTokens", map[string]any{"n": n})
-}
-
-// ReasoningThinking says "思考中…"
-// in the language the app shows.
-func ReasoningThinking() string { return In(i18n.Locale()).ReasoningThinking() }
-
-// ReasoningThinking says "思考中…"
-// in the language of msgs.
-func (msgs Messages) ReasoningThinking() string {
-	return Catalog.Format(msgs.locale, "reasoningThinking", nil)
 }
 
 // ReasoningDone says "思考过程"

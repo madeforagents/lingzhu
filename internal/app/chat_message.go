@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"lingzhu/internal/agent"
 
@@ -40,9 +39,6 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 		if m.Role == agent.RoleAssistant && messagePartsVisible(m) {
 			a.messageParts(c, conv, m)
 		} else {
-			if m.Text == "" && !m.Done {
-				a.waitingRow(c, conv, m)
-			}
 			if m.Done {
 				markdown.View(c, m.Text, &a.view.md)
 			} else {
@@ -124,32 +120,6 @@ func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 	}
 }
 
-// waitingRow says the next model step has not produced anything yet, and
-// how long it has waited.
-func (a *App) waitingRow(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
-	t := c.Theme()
-	seconds := a.waitedSeconds(c, conv, m)
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, a.text.WaitingModel()).FontSize(12).TextColor(t.TextMuted)
-		if seconds > 0 {
-			ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(t.TextMuted)
-		}
-	})
-	c.After(time.Second)
-}
-
-// waitedSeconds returns how long a streaming message has waited, starting
-// its clock the first time it shows.
-func (a *App) waitedSeconds(c *ui.Context, conv *agent.Conversation, m *agent.Message) int {
-	key := fmt.Sprintf("%d:%d", conv.ID, m.ID)
-	start := a.view.waitStart(key, c.Now())
-	seconds := int(c.Now().Sub(start).Seconds())
-	if seconds < 0 {
-		return 0
-	}
-	return seconds
-}
-
 // reasoningRow draws a step's thinking as a row, open to its text.
 func (a *App) reasoningRow(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int) {
 	if !reasoningVisible(*part) {
@@ -158,11 +128,7 @@ func (a *App) reasoningRow(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 	t := c.Theme()
 	key := fmt.Sprintf("%d:%d:r%d", conv.ID, m.ID, index)
 	open := a.view.openPart(key)
-	thinking := part.Status == agent.PartRunning || part.Status == agent.PartStreaming
 	label := a.text.ReasoningDone()
-	if thinking {
-		label = a.text.ReasoningThinking()
-	}
 
 	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
 		disclosure := ui.CollapsibleBase(c, open)
@@ -180,12 +146,6 @@ func (a *App) reasoningRow(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 		row.Label(label)
 		row.Children(func() {
 			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.TextMuted).MaxLines(1).Grow(1)
-			if thinking {
-				if seconds := a.waitedSeconds(c, conv, m); seconds > 0 {
-					ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-				}
-				c.After(time.Second)
-			}
 			toolArrow(c, *open)
 		})
 		disclosure.Panel(func() { a.reasoningDetails(c, part) }).FillWidth()
@@ -221,20 +181,7 @@ func (a *App) reasoningGroup(c *ui.Context, conv *agent.Conversation, parts []pa
 	first := parts[0]
 	key := fmt.Sprintf("%d:t%d:%d", conv.ID, first.message.ID, first.index)
 	open := a.view.openPart(key)
-	thinking := false
-	var waiting *agent.Message
-	for _, part := range parts {
-		if part.part.Status == agent.PartRunning || part.part.Status == agent.PartStreaming {
-			thinking = true
-			if waiting == nil {
-				waiting = part.message
-			}
-		}
-	}
 	label := a.text.ReasoningDone()
-	if thinking {
-		label = a.text.ReasoningThinking()
-	}
 
 	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
 		disclosure := ui.CollapsibleBase(c, open)
@@ -252,14 +199,6 @@ func (a *App) reasoningGroup(c *ui.Context, conv *agent.Conversation, parts []pa
 		row.Label(label)
 		row.Children(func() {
 			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.TextMuted).MaxLines(1).Grow(1)
-			if thinking {
-				if waiting != nil {
-					if seconds := a.waitedSeconds(c, conv, waiting); seconds > 0 {
-						ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-					}
-				}
-				c.After(time.Second)
-			}
 			toolArrow(c, *open)
 		})
 		disclosure.Panel(func() { a.reasoningGroupDetails(c, parts) }).FillWidth()

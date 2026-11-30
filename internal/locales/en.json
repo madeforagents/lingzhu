@@ -71,7 +71,7 @@
   "defaultWorkspaceName": "Default Workspace",
   "errLoadWorkspaces": "Could not read recent workspaces: ",
   "errSaveWorkspaces": "Could not save recent workspaces: ",
-  "toolRunning": "Running…",
+  "working": "Working",
   "toolFailed": "Failed",
   "toolCanceled": "Stopped",
   "toolDenied": "Denied",
@@ -101,7 +101,6 @@
       "path": { "type": "String", "example": "C:/Users/me/AppData/Local/Lingzhu/tool-output/tool-1.txt" }
     }
   },
-  "waitingModel": "Waiting for the model…",
   "jumpToLatest": "Jump to latest",
   "queueTitle": "Queued ({n})",
   "@queueTitle": {
@@ -129,7 +128,6 @@
   "questionNext": "Next",
   "questionSubmit": "Submit",
   "questionSkip": "Skip",
-  "compactingContext": "Compacting context…",
   "compactionDone": "Context compacted",
   "contextTokens": "~{n} tokens",
   "@contextTokens": {
@@ -138,7 +136,6 @@
       "n": { "type": "int", "example": "12400" }
     }
   },
-  "reasoningThinking": "Thinking…",
   "reasoningDone": "Thought process",
   "elapsedSeconds": "{n}s",
   "@elapsedSeconds": {

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"lingzhu/internal/agent"
 	toolpkg "lingzhu/internal/tool"
@@ -131,7 +130,7 @@ func (a *App) activityGroup(c *ui.Context, conv *agent.Conversation, tools []par
 		row.Label(label)
 		row.Children(func() {
 			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.Text).MaxLines(1).Grow(1)
-			a.toolGroupStatus(c, conv, tools, *open)
+			a.toolGroupStatus(c, tools)
 			toolArrow(c, *open)
 		})
 		disclosure.Panel(func() { a.toolGroupDetails(c, conv, tools) }).FillWidth()
@@ -213,47 +212,23 @@ func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []
 	})
 }
 
-// toolGroupStatus says whether a group is still working, failed, or was
-// stopped or denied, or is waiting on a thought.
-func (a *App) toolGroupStatus(c *ui.Context, conv *agent.Conversation, tools []partRef, open bool) {
+// toolGroupStatus says whether a group failed, or was stopped or denied.
+func (a *App) toolGroupStatus(c *ui.Context, tools []partRef) {
 	t := c.Theme()
-	running, failed, canceled, denied, thinking := false, false, false, false, false
-	var thought *agent.Message
+	failed, canceled, denied := false, false, false
 	for _, tool := range tools {
 		part := tool.part
-		if part.Type == agent.PartReasoning {
-			if part.Status == agent.PartRunning || part.Status == agent.PartStreaming {
-				thinking = true
-				if thought == nil {
-					thought = tool.message
-				}
-			}
+		if part.Type != agent.PartTool || part.Status != agent.PartError {
 			continue
 		}
-		switch part.Status {
-		case agent.PartRunning, agent.PartStreaming:
-			running = true
-		case agent.PartError:
-			switch part.ErrorKind {
-			case agent.ErrorCanceled, agent.ErrorDismissed:
-				canceled = true
-			case agent.ErrorDenied:
-				denied = true
-			default:
-				failed = true
-			}
+		switch part.ErrorKind {
+		case agent.ErrorCanceled, agent.ErrorDismissed:
+			canceled = true
+		case agent.ErrorDenied:
+			denied = true
+		default:
+			failed = true
 		}
-	}
-	if running {
-		ui.Text(c, a.text.ToolRunning()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-		if earliest := earliestToolStart(tools); earliest > 0 {
-			seconds := int((c.Now().UnixMilli() - earliest) / 1000)
-			if seconds > 0 {
-				ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-			}
-			c.After(time.Second)
-		}
-		return
 	}
 	if failed {
 		ui.Text(c, a.text.ToolFailed()).FontSize(11).TextColor(t.Danger).Shrink(0)
@@ -265,33 +240,7 @@ func (a *App) toolGroupStatus(c *ui.Context, conv *agent.Conversation, tools []p
 	}
 	if denied {
 		ui.Text(c, a.text.ToolDenied()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-		return
 	}
-	if thinking && !open {
-		ui.Text(c, a.text.ReasoningThinking()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-		if thought != nil {
-			if seconds := a.waitedSeconds(c, conv, thought); seconds > 0 {
-				ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-			}
-		}
-		c.After(time.Second)
-	}
-}
-
-// earliestToolStart is when a group's first call began, or zero when its
-// parts carry no time.
-func earliestToolStart(tools []partRef) int64 {
-	var earliest int64
-	for _, tool := range tools {
-		start := tool.part.StartedAt
-		if start == 0 {
-			continue
-		}
-		if earliest == 0 || start < earliest {
-			earliest = start
-		}
-	}
-	return earliest
 }
 
 // toolGroupLabel names a group by what it did: "Ran 2 commands · Read 3
@@ -373,28 +322,19 @@ func (a *App) toolRowText(c *ui.Context, part *agent.Part, label, summary string
 	}
 }
 
-// toolDuration says how long a call took, or how long it has run so far. A
-// running call schedules a frame per second, so its count keeps up.
+// toolDuration says how long a finished call took.
 func (a *App) toolDuration(c *ui.Context, part *agent.Part) {
-	if part.StartedAt == 0 || part.Type != agent.PartTool {
+	if part.StartedAt == 0 || part.Type != agent.PartTool || part.Status != agent.PartDone {
 		return
 	}
-	t := c.Theme()
-	var seconds int
-	switch part.Status {
-	case agent.PartRunning, agent.PartStreaming:
-		seconds = int((c.Now().UnixMilli() - part.StartedAt) / 1000)
-		c.After(time.Second)
-	default:
-		if part.CompletedAt <= part.StartedAt {
-			return
-		}
-		seconds = int((part.CompletedAt - part.StartedAt) / 1000)
+	if part.CompletedAt <= part.StartedAt {
+		return
 	}
+	seconds := int((part.CompletedAt - part.StartedAt) / 1000)
 	if seconds <= 0 {
 		return
 	}
-	ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+	ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(10).TextColor(c.Theme().TextMuted).Shrink(0)
 }
 
 // toolArrow draws the chevron that opens a tool row.
@@ -416,9 +356,6 @@ func toolArrow(c *ui.Context, open bool) {
 func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 	t := c.Theme()
 	switch part.Status {
-	case agent.PartRunning, agent.PartStreaming:
-		ui.Text(c, a.text.ToolRunning()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-		return
 	case agent.PartError:
 		label := a.text.ToolFailed()
 		color := t.Danger
@@ -474,8 +411,6 @@ func (a *App) toolDetails(c *ui.Context, part *agent.Part, summary, key string) 
 					a.toolDiff(c, part, summary)
 				case part.Output != "":
 					a.toolOutput(c, part, key)
-				case part.Status == agent.PartRunning || part.Status == agent.PartStreaming:
-					ui.Text(c, a.text.ToolRunning()).FontSize(11).TextColor(t.TextMuted)
 				}
 			})
 	})

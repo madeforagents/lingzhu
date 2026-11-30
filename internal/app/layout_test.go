@@ -77,7 +77,7 @@ func TestEmptyReasoningHidden(t *testing.T) {
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	if tt.HasText(a.text.ReasoningDone()) || tt.HasText(a.text.ReasoningThinking()) {
+	if tt.HasText(a.text.ReasoningDone()) {
 		t.Errorf("empty thought shows in %q", tt.Texts())
 	}
 }

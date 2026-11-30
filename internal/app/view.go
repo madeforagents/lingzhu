@@ -28,10 +28,6 @@ type viewState struct {
 	// follows its end while the user can still scroll back through it.
 	scrolls map[string]*ui.ScrollState
 
-	// waitStarts holds when a streaming message first showed, by
-	// conversation and message, for how long it has waited.
-	waitStarts map[string]time.Time
-
 	// draftSaves holds the pending save of each conversation's draft, so
 	// typing writes the database once the user pauses rather than on every
 	// key.
@@ -41,6 +37,10 @@ type viewState struct {
 	// the shape it was made for, so a long conversation is not projected
 	// again on every frame.
 	rows map[uint64]*rowsCache
+
+	// chatScroll holds where the message list and its last row showed last
+	// frame, to tell how far the end is below the view.
+	chatScroll chatScroll
 
 	// searchOpen shows the conversation search dialog. searchQuery is what
 	// the field edits, searchSeen the query the results were last built for,
@@ -135,11 +135,6 @@ func (v *viewState) forget(id uint64) {
 			delete(v.scrolls, key)
 		}
 	}
-	for key := range v.waitStarts {
-		if strings.HasPrefix(key, prefix) {
-			delete(v.waitStarts, key)
-		}
-	}
 	delete(v.draftSaves, id)
 	delete(v.rows, id)
 }
@@ -176,17 +171,6 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 		parsed, err := strconv.ParseUint(id, 10, 64)
 		if err != nil || !live[parsed] {
 			delete(v.scrolls, key)
-		}
-	}
-	for key := range v.waitStarts {
-		id, _, ok := strings.Cut(key, ":")
-		if !ok {
-			delete(v.waitStarts, key)
-			continue
-		}
-		parsed, err := strconv.ParseUint(id, 10, 64)
-		if err != nil || !live[parsed] {
-			delete(v.waitStarts, key)
 		}
 	}
 	for id := range v.draftSaves {
@@ -241,19 +225,6 @@ func (v *viewState) scrollFor(key string) *ui.ScrollState {
 		v.scrolls[key] = scroll
 	}
 	return scroll
-}
-
-// waitStart returns when a streaming message first showed in the view.
-func (v *viewState) waitStart(key string, now time.Time) time.Time {
-	if v.waitStarts == nil {
-		v.waitStarts = map[string]time.Time{}
-	}
-	start, ok := v.waitStarts[key]
-	if !ok {
-		start = now
-		v.waitStarts[key] = start
-	}
-	return start
 }
 
 // View builds the window: its title bar, the conversations beside the chat.

@@ -1,8 +1,6 @@
 package app
 
 import (
-	"time"
-
 	"lingzhu/internal/agent"
 
 	"github.com/egoist/mygo/ui"
@@ -96,22 +94,4 @@ func (a *App) queuedPrompts(c *ui.Context, conv *agent.Conversation) {
 				})
 			})
 		})
-}
-
-// compactingRow says that the old history is being summarized.
-func (a *App) compactingRow(c *ui.Context, conv *agent.Conversation) {
-	if !conv.Compacting {
-		return
-	}
-	t := c.Theme()
-	ui.Row(c).
-		FillWidth().
-		MaxWidth(760).
-		AlignSelf(ui.Center).
-		Padding(0, 20, 0, 20).
-		Gap(6).
-		Children(func() {
-			ui.Text(c, a.text.CompactingContext()).FontSize(11).TextColor(t.TextMuted)
-		})
-	c.After(500 * time.Millisecond)
 }
