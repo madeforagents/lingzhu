@@ -145,7 +145,7 @@ func (a *App) toolGroupStatus(c *ui.Context, conv *agent.Conversation, tools []p
 			running = true
 		case agent.PartError:
 			switch part.ErrorKind {
-			case agent.ErrorCanceled:
+			case agent.ErrorCanceled, agent.ErrorDismissed:
 				canceled = true
 			case agent.ErrorDenied:
 				denied = true
@@ -289,6 +289,8 @@ func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 			label, color = a.text.ToolCanceled(), t.TextMuted
 		case agent.ErrorDenied:
 			label, color = a.text.ToolDenied(), t.TextMuted
+		case agent.ErrorDismissed:
+			label, color = a.text.ToolDismissed(), t.TextMuted
 		}
 		ui.Text(c, label).FontSize(11).TextColor(color).Shrink(0)
 		return
@@ -411,9 +413,7 @@ func (a *App) toolError(c *ui.Context, part *agent.Part) {
 	t := c.Theme()
 	color := t.Danger
 	switch part.ErrorKind {
-	case agent.ErrorCanceled:
-		color = t.TextMuted
-	case agent.ErrorDenied:
+	case agent.ErrorCanceled, agent.ErrorDismissed, agent.ErrorDenied:
 		color = t.TextMuted
 	}
 	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
@@ -442,6 +442,16 @@ func toolInputValue(input, key string) string {
 
 // toolSummary is the short argument a tool row shows beside its name.
 func toolSummary(name, input string) string {
+	switch name {
+	case "question":
+		var asked struct {
+			Questions []toolpkg.QuestionPrompt `json:"questions"`
+		}
+		if err := json.Unmarshal([]byte(input), &asked); err == nil && len(asked.Questions) > 0 {
+			return asked.Questions[0].Question
+		}
+		return ""
+	}
 	for _, key := range toolpkg.Describe(name).Summary {
 		if value := toolInputValue(input, key); value != "" {
 			value = strings.ReplaceAll(value, "\r\n", " ")
@@ -467,6 +477,10 @@ func (a *App) toolLabel(name string) string {
 		return a.text.ToolWrite()
 	case "shell":
 		return a.text.ToolShell()
+	case "webfetch":
+		return a.text.ToolWebFetch()
+	case "question":
+		return a.text.ToolQuestion()
 	case "":
 		return a.text.ToolOther()
 	}

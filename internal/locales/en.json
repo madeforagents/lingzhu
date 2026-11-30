@@ -64,12 +64,15 @@
   "toolFailed": "Failed",
   "toolCanceled": "Stopped",
   "toolDenied": "Denied",
+  "toolDismissed": "Dismissed",
   "toolRead": "Read",
   "toolGlob": "Glob",
   "toolGrep": "Grep",
   "toolEdit": "Edit",
   "toolWrite": "Write",
   "toolShell": "Shell",
+  "toolWebFetch": "Fetch",
+  "toolQuestion": "Ask",
   "toolOther": "Tool",
   "toolExit": "exit {code}",
   "@toolExit": {
@@ -102,6 +105,19 @@
   "queueRemove": "Remove",
   "queuePlaceholder": "Reply in progress; press Enter to queue…",
   "queueLabel": "Queue message",
+  "questionTitle": "Your choice is needed",
+  "questionProgress": "Question {current} of {total}",
+  "@questionProgress": {
+    "description": "Which question of a set the dialog shows.",
+    "placeholders": {
+      "current": { "type": "int", "example": "1" },
+      "total": { "type": "int", "example": "2" }
+    }
+  },
+  "questionOther": "Another answer…",
+  "questionNext": "Next",
+  "questionSubmit": "Submit",
+  "questionSkip": "Skip",
   "compactingContext": "Compacting context…",
   "compactionDone": "Context compacted",
   "contextTokens": "~{n} tokens",
@@ -188,6 +204,7 @@
   "permissionGrep": "Search contents",
   "permissionEdit": "Change a file",
   "permissionShell": "Run a command",
+  "permissionWebFetch": "Fetch a web page",
   "permissionExternal": "Access a path outside the workspace",
   "permissionOther": "Run a tool",
   "permissionDeny": "Deny",

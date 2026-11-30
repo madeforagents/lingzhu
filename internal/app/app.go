@@ -16,6 +16,7 @@ import (
 	"lingzhu/internal/provider"
 	"lingzhu/internal/settings"
 	"lingzhu/internal/store"
+	"lingzhu/internal/tool"
 
 	"github.com/egoist/mygo"
 )
@@ -54,12 +55,15 @@ type App struct {
 	lastModel provider.Ref
 	// permissionAnswer answers requests without a window, as tests do.
 	permissionAnswer func(permission.Request) permission.Decision
-	text             locales.Messages
-	lister           modelLister
-	loadErr          string
-	chatErr          string
-	settingsErr      string
-	closed           bool
+	// questionAnswer answers the question tool without a window, as tests
+	// do.
+	questionAnswer func([]tool.QuestionPrompt) ([][]string, error)
+	text           locales.Messages
+	lister         modelLister
+	loadErr        string
+	chatErr        string
+	settingsErr    string
+	closed         bool
 
 	// view is what only the frames keep: scroll positions, markdown state
 	// and the dialogs' fields.

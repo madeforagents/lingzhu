@@ -38,6 +38,9 @@ func (a *App) toolRuntime(conv *agent.Conversation) agent.ToolExecutor {
 	if a.dataDir != "" {
 		runtime.SetOutputDir(filepath.Join(a.dataDir, "tool-output"))
 	}
+	runtime.SetQuestionHandler(func(ctx context.Context, questions []tool.QuestionPrompt) ([][]string, error) {
+		return a.askQuestions(ctx, questions)
+	})
 	return runtime
 }
 

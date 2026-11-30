@@ -56,6 +56,7 @@ func Defaults() []Rule {
 		{Action: "grep", Resource: "*", Effect: Allow},
 		{Action: "edit", Resource: "*", Effect: Allow},
 		{Action: "shell", Resource: "*", Effect: Allow},
+		{Action: "webfetch", Resource: "*", Effect: Allow},
 		{Action: "external_directory", Resource: "*", Effect: Ask},
 	}
 }

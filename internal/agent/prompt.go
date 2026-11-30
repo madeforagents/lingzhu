@@ -30,6 +30,9 @@ func systemPrompt(workspace string, tools []ToolDef) string {
 	if names["edit"] {
 		b.WriteString("- Use the edit tool for targeted changes to existing text files. It replaces the exact text in `oldString` with `newString`, and the values must differ. By default, `oldString` must occur exactly once. If it occurs multiple times, include more surrounding context to make it unique or set `replaceAll` to true to replace every occurrence.\n")
 	}
+	if names["question"] {
+		b.WriteString("- Use the question tool when a choice would change the work and the answer cannot be inferred from the code or the user's request. Do not use it for trivial confirmations.\n")
+	}
 	b.WriteString("\n# Communication\n")
 	b.WriteString("- Use clear file paths when referring to files.\n")
 	b.WriteString("- Keep responses clear and concise, and avoid unnecessary technical jargon.\n\n")

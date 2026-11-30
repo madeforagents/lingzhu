@@ -622,6 +622,16 @@ func (msgs Messages) ToolDenied() string {
 	return Catalog.Format(msgs.locale, "toolDenied", nil)
 }
 
+// ToolDismissed says "已忽略"
+// in the language the app shows.
+func ToolDismissed() string { return In(i18n.Locale()).ToolDismissed() }
+
+// ToolDismissed says "已忽略"
+// in the language of msgs.
+func (msgs Messages) ToolDismissed() string {
+	return Catalog.Format(msgs.locale, "toolDismissed", nil)
+}
+
 // ToolRead says "读取"
 // in the language the app shows.
 func ToolRead() string { return In(i18n.Locale()).ToolRead() }
@@ -680,6 +690,26 @@ func ToolShell() string { return In(i18n.Locale()).ToolShell() }
 // in the language of msgs.
 func (msgs Messages) ToolShell() string {
 	return Catalog.Format(msgs.locale, "toolShell", nil)
+}
+
+// ToolWebFetch says "获取网页"
+// in the language the app shows.
+func ToolWebFetch() string { return In(i18n.Locale()).ToolWebFetch() }
+
+// ToolWebFetch says "获取网页"
+// in the language of msgs.
+func (msgs Messages) ToolWebFetch() string {
+	return Catalog.Format(msgs.locale, "toolWebFetch", nil)
+}
+
+// ToolQuestion says "提问"
+// in the language the app shows.
+func ToolQuestion() string { return In(i18n.Locale()).ToolQuestion() }
+
+// ToolQuestion says "提问"
+// in the language of msgs.
+func (msgs Messages) ToolQuestion() string {
+	return Catalog.Format(msgs.locale, "toolQuestion", nil)
 }
 
 // ToolOther says "工具"
@@ -832,6 +862,72 @@ func QueueLabel() string { return In(i18n.Locale()).QueueLabel() }
 // in the language of msgs.
 func (msgs Messages) QueueLabel() string {
 	return Catalog.Format(msgs.locale, "queueLabel", nil)
+}
+
+// QuestionTitle says "需要你的选择"
+// in the language the app shows.
+func QuestionTitle() string { return In(i18n.Locale()).QuestionTitle() }
+
+// QuestionTitle says "需要你的选择"
+// in the language of msgs.
+func (msgs Messages) QuestionTitle() string {
+	return Catalog.Format(msgs.locale, "questionTitle", nil)
+}
+
+// QuestionProgress says "问题 {current}/{total}"
+// in the language the app shows.
+//
+// Which question of a set the dialog shows.
+func QuestionProgress(current int, total int) string {
+	return In(i18n.Locale()).QuestionProgress(current, total)
+}
+
+// QuestionProgress says "问题 {current}/{total}"
+// in the language of msgs.
+//
+// Which question of a set the dialog shows.
+func (msgs Messages) QuestionProgress(current int, total int) string {
+	return Catalog.Format(msgs.locale, "questionProgress", map[string]any{"current": current, "total": total})
+}
+
+// QuestionOther says "其他答案…"
+// in the language the app shows.
+func QuestionOther() string { return In(i18n.Locale()).QuestionOther() }
+
+// QuestionOther says "其他答案…"
+// in the language of msgs.
+func (msgs Messages) QuestionOther() string {
+	return Catalog.Format(msgs.locale, "questionOther", nil)
+}
+
+// QuestionNext says "下一步"
+// in the language the app shows.
+func QuestionNext() string { return In(i18n.Locale()).QuestionNext() }
+
+// QuestionNext says "下一步"
+// in the language of msgs.
+func (msgs Messages) QuestionNext() string {
+	return Catalog.Format(msgs.locale, "questionNext", nil)
+}
+
+// QuestionSubmit says "提交"
+// in the language the app shows.
+func QuestionSubmit() string { return In(i18n.Locale()).QuestionSubmit() }
+
+// QuestionSubmit says "提交"
+// in the language of msgs.
+func (msgs Messages) QuestionSubmit() string {
+	return Catalog.Format(msgs.locale, "questionSubmit", nil)
+}
+
+// QuestionSkip says "跳过"
+// in the language the app shows.
+func QuestionSkip() string { return In(i18n.Locale()).QuestionSkip() }
+
+// QuestionSkip says "跳过"
+// in the language of msgs.
+func (msgs Messages) QuestionSkip() string {
+	return Catalog.Format(msgs.locale, "questionSkip", nil)
 }
 
 // CompactingContext says "正在压缩上下文…"
@@ -1132,6 +1228,16 @@ func PermissionShell() string { return In(i18n.Locale()).PermissionShell() }
 // in the language of msgs.
 func (msgs Messages) PermissionShell() string {
 	return Catalog.Format(msgs.locale, "permissionShell", nil)
+}
+
+// PermissionWebFetch says "访问网页"
+// in the language the app shows.
+func PermissionWebFetch() string { return In(i18n.Locale()).PermissionWebFetch() }
+
+// PermissionWebFetch says "访问网页"
+// in the language of msgs.
+func (msgs Messages) PermissionWebFetch() string {
+	return Catalog.Format(msgs.locale, "permissionWebFetch", nil)
 }
 
 // PermissionExternal says "访问工作区外的路径"

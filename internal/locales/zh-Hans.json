@@ -85,12 +85,15 @@
   "toolFailed": "失败",
   "toolCanceled": "已停止",
   "toolDenied": "已拒绝",
+  "toolDismissed": "已忽略",
   "toolRead": "读取",
   "toolGlob": "查找",
   "toolGrep": "搜索",
   "toolEdit": "编辑",
   "toolWrite": "写入",
   "toolShell": "运行",
+  "toolWebFetch": "获取网页",
+  "toolQuestion": "提问",
   "toolOther": "工具",
   "toolExit": "退出码 {code}",
   "@toolExit": {
@@ -123,6 +126,19 @@
   "queueRemove": "移除",
   "queuePlaceholder": "回复中，回车加入队列…",
   "queueLabel": "加入队列",
+  "questionTitle": "需要你的选择",
+  "questionProgress": "问题 {current}/{total}",
+  "@questionProgress": {
+    "description": "Which question of a set the dialog shows.",
+    "placeholders": {
+      "current": { "type": "int", "example": "1" },
+      "total": { "type": "int", "example": "2" }
+    }
+  },
+  "questionOther": "其他答案…",
+  "questionNext": "下一步",
+  "questionSubmit": "提交",
+  "questionSkip": "跳过",
   "compactingContext": "正在压缩上下文…",
   "compactionDone": "上下文已压缩",
   "contextTokens": "约 {n} tokens",
@@ -209,6 +225,7 @@
   "permissionGrep": "搜索内容",
   "permissionEdit": "修改文件",
   "permissionShell": "执行命令",
+  "permissionWebFetch": "访问网页",
   "permissionExternal": "访问工作区外的路径",
   "permissionOther": "执行工具",
   "permissionDeny": "拒绝",

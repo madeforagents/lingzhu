@@ -71,6 +71,8 @@ func (a *App) permissionAction(action string) string {
 		return a.text.PermissionEdit()
 	case "shell":
 		return a.text.PermissionShell()
+	case "webfetch":
+		return a.text.PermissionWebFetch()
 	case "external_directory":
 		return a.text.PermissionExternal()
 	default:

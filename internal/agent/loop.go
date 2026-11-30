@@ -184,6 +184,8 @@ func errorKind(err error) string {
 		return ErrorCanceled
 	case errors.Is(err, permission.ErrDenied):
 		return ErrorDenied
+	case errors.Is(err, ErrDismissed):
+		return ErrorDismissed
 	}
 	return ""
 }

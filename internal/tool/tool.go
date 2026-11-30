@@ -21,6 +21,9 @@ import (
 type Env struct {
 	Workspace string
 	SessionID string
+	// Ask asks the user the question tool's prompts and returns one answer
+	// list per prompt.
+	Ask func(context.Context, []QuestionPrompt) ([][]string, error)
 }
 
 // Tool is one function a model may call.
@@ -56,9 +59,15 @@ func NewRuntime(workspace, sessionID string, authorize func(context.Context, per
 		env: Env{Workspace: workspace, SessionID: sessionID},
 		tools: []Tool{
 			Read{}, Glob{}, Grep{}, Edit{}, Write{}, Shell{},
+			WebFetch{}, Ask{},
 		},
 		authorize: authorize,
 	}
+}
+
+// SetQuestionHandler lets the question tool ask the user.
+func (r *Runtime) SetQuestionHandler(fn func(context.Context, []QuestionPrompt) ([][]string, error)) {
+	r.env.Ask = fn
 }
 
 // Tools returns the definitions sent to the model.

@@ -62,6 +62,10 @@ type viewState struct {
 	permission      *permissionPrompt
 	permissionQueue []*permissionPrompt
 
+	questionOpen  bool
+	question      *questionPrompt
+	questionQueue []*questionPrompt
+
 	appearanceOpen  bool
 	preferencesOpen bool
 	language        string
@@ -239,6 +243,7 @@ func (a *App) View(c *ui.Context) {
 		a.settingsDialog(c)
 		a.modelPickerDialog(c)
 		a.permissionDialog(c)
+		a.questionDialog(c)
 		a.appearanceDialog(c)
 		a.preferencesDialog(c)
 	})

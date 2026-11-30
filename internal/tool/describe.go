@@ -25,12 +25,14 @@ type Descriptor struct {
 
 // descriptors is what the app knows about each tool it ships.
 var descriptors = map[string]Descriptor{
-	"read":  {Kind: KindRead, Summary: []string{"path"}, Path: true},
-	"edit":  {Kind: KindEdit, Summary: []string{"path"}, Path: true},
-	"write": {Kind: KindEdit, Summary: []string{"path"}, Path: true},
-	"glob":  {Kind: KindSearch, Summary: []string{"pattern", "path"}},
-	"grep":  {Kind: KindSearch, Summary: []string{"pattern", "query", "path"}},
-	"shell": {Kind: KindShell, Summary: []string{"command"}},
+	"read":     {Kind: KindRead, Summary: []string{"path"}, Path: true},
+	"edit":     {Kind: KindEdit, Summary: []string{"path"}, Path: true},
+	"write":    {Kind: KindEdit, Summary: []string{"path"}, Path: true},
+	"glob":     {Kind: KindSearch, Summary: []string{"pattern", "path"}},
+	"grep":     {Kind: KindSearch, Summary: []string{"pattern", "query", "path"}},
+	"shell":    {Kind: KindShell, Summary: []string{"command"}},
+	"question": {Kind: KindOther},
+	"webfetch": {Kind: KindOther, Summary: []string{"url"}},
 }
 
 // Describe returns how a tool reads in the interface. A tool the app does

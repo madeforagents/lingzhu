@@ -5,6 +5,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 )
 
 // Role is who wrote a message.
@@ -97,9 +98,15 @@ const (
 	ErrorCanceled = "canceled"
 	// ErrorDenied says a permission rule or the user refused the call.
 	ErrorDenied = "denied"
+	// ErrorDismissed says the user closed a prompt a tool opened.
+	ErrorDismissed = "dismissed"
 	// ErrorNoTools says the model called a tool without any being offered.
 	ErrorNoTools = "no_tools"
 )
+
+// ErrDismissed says the user closed a prompt a tool opened, which is not a
+// failure of the call.
+var ErrDismissed = errors.New("the user dismissed the prompt")
 
 // ErrToolLimit says a reply stopped after too many tool calls.
 const ErrToolLimit = "tool call limit reached"

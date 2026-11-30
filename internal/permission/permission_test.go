@@ -16,6 +16,7 @@ func TestDefaults(t *testing.T) {
 		{"grep", "func main", Allow},
 		{"edit", "main.go", Allow},
 		{"shell", "go test ./...", Allow},
+		{"webfetch", "https://example.com/docs", Allow},
 		{"external_directory", "C:/elsewhere/file", Ask},
 	}
 	for _, test := range tests {
