@@ -80,6 +80,7 @@
   },
   "toolTimeout": "timed out",
   "waitingModel": "Waiting for the model…",
+  "jumpToLatest": "Jump to latest",
   "reasoningThinking": "Thinking…",
   "reasoningDone": "Thought process",
   "elapsedSeconds": "{n}s",

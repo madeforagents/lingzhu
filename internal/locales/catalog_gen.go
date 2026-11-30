@@ -726,6 +726,16 @@ func (msgs Messages) WaitingModel() string {
 	return Catalog.Format(msgs.locale, "waitingModel", nil)
 }
 
+// JumpToLatest says "回到最新"
+// in the language the app shows.
+func JumpToLatest() string { return In(i18n.Locale()).JumpToLatest() }
+
+// JumpToLatest says "回到最新"
+// in the language of msgs.
+func (msgs Messages) JumpToLatest() string {
+	return Catalog.Format(msgs.locale, "jumpToLatest", nil)
+}
+
 // ReasoningThinking says "思考中…"
 // in the language the app shows.
 func ReasoningThinking() string { return In(i18n.Locale()).ReasoningThinking() }

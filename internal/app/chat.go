@@ -52,7 +52,7 @@ func (a *App) chat(c *ui.Context) {
 			return
 		}
 		list := a.view.listFor(conv.ID)
-		rows := chatRows(conv)
+		rows := a.view.rowsFor(conv)
 		list.Key = func(i int) any { return rows[i].key }
 		list.FollowEnd = true
 		list.FollowAnimation = &ui.Smooth
@@ -73,8 +73,36 @@ func (a *App) chat(c *ui.Context) {
 				Padding(18, 24).
 				Gap(26).
 				Justify(ui.End)
+			// Reading older messages stops the list following the reply, so
+			// a reply that arrives meanwhile would go unseen.
+			if !list.AtEnd() {
+				a.jumpToLatest(c, list)
+			}
 		}
 		a.composer(c, conv)
+	})
+}
+
+// jumpToLatest offers to scroll back to the newest message, for when the
+// user is reading older ones as a reply arrives.
+func (a *App) jumpToLatest(c *ui.Context, list *ui.ListState) {
+	t := c.Theme()
+	ui.Row(c).Justify(ui.Center).Children(func() {
+		button := ui.ButtonBase(c).
+			Height(26).
+			Padding(0, 12).
+			Radius(13).
+			Label(a.text.JumpToLatest())
+		button.Background(t.Surface).Border(1, t.Border)
+		if button.Hovered() {
+			button.Background(t.SurfaceHover)
+		}
+		button.Children(func() {
+			ui.Text(c, a.text.JumpToLatest()).FontSize(12).TextColor(t.Text)
+		})
+		if button.Clicked() {
+			list.ScrollToEnd()
+		}
 	})
 }
 

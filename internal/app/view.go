@@ -33,6 +33,11 @@ type viewState struct {
 	// key.
 	draftSaves map[uint64]*draftSave
 
+	// rows keeps the last projection of each conversation's messages, with
+	// the shape it was made for, so a long conversation is not projected
+	// again on every frame.
+	rows map[uint64]*rowsCache
+
 	// searchOpen shows the conversation search dialog. searchQuery is what
 	// the field edits, searchSeen the query the results were last built for,
 	// and searchIndex the result Enter opens.
@@ -87,6 +92,13 @@ type draftSave struct {
 	generation uint64
 }
 
+// rowsCache is a conversation's last row projection and the shape it was
+// made for.
+type rowsCache struct {
+	signature uint64
+	rows      []chatRow
+}
+
 // draftDelay is how long typing has to pause before the draft is written.
 const draftDelay = 400 * time.Millisecond
 
@@ -95,6 +107,7 @@ func newViewState() viewState {
 	return viewState{
 		lists:      map[uint64]*ui.ListState{},
 		draftSaves: map[uint64]*draftSave{},
+		rows:       map[uint64]*rowsCache{},
 	}
 }
 
@@ -114,6 +127,7 @@ func (v *viewState) forget(id uint64) {
 		}
 	}
 	delete(v.draftSaves, id)
+	delete(v.rows, id)
 }
 
 // sync drops what no conversation holds anymore, as the list of a deleted
@@ -153,6 +167,11 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 	for id := range v.draftSaves {
 		if !live[id] {
 			delete(v.draftSaves, id)
+		}
+	}
+	for id := range v.rows {
+		if !live[id] {
+			delete(v.rows, id)
 		}
 	}
 }

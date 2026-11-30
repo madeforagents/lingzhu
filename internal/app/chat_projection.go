@@ -24,7 +24,67 @@ type chatRow struct {
 	parts   []partRef
 }
 
-// chatRows projects messages into the rows the list draws. Opencode creates
+// chatRowSignature hashes the shape of a conversation's messages: what a row
+// projection depends on. Text and part contents grow in place, so only a new
+// message, a new part, or a part that gains text changes it.
+func chatRowSignature(conv *agent.Conversation) uint64 {
+	const (
+		offset64 = 14695981039346656037
+		prime64  = 1099511628211
+	)
+	h := uint64(offset64)
+	mix := func(value uint64) {
+		h ^= value
+		h *= prime64
+	}
+	for _, m := range conv.Messages {
+		mix(m.ID)
+		mix(uint64(m.Role))
+		mix(uint64(len(m.Parts)))
+		if m.Text != "" {
+			mix(1)
+		}
+		if m.Err != "" {
+			mix(2)
+		}
+		for i := range m.Parts {
+			mix(uint64(partKind(m.Parts[i].Type)))
+			// A text part that gains text can stop a message folding into
+			// an activity group, so its emptiness is part of the shape.
+			if m.Parts[i].Text != "" {
+				mix(3)
+			}
+		}
+	}
+	return h
+}
+
+// partKind numbers a part type, so the signature mixes a stable value.
+func partKind(kind string) uint8 {
+	switch kind {
+	case agent.PartText:
+		return 1
+	case agent.PartTool:
+		return 2
+	case agent.PartReasoning:
+		return 3
+	}
+	return 4
+}
+
+// rowsFor projects conv's messages into list rows, reusing the last
+// projection while their shape has not changed, so a long conversation is
+// not projected again on every frame.
+func (v *viewState) rowsFor(conv *agent.Conversation) []chatRow {
+	signature := chatRowSignature(conv)
+	if cached, ok := v.rows[conv.ID]; ok && cached.signature == signature {
+		return cached.rows
+	}
+	rows := chatRows(conv)
+	v.rows[conv.ID] = &rowsCache{signature: signature, rows: rows}
+	return rows
+}
+
 // one assistant message per model step, so a turn often holds several
 // messages with one tool call each; they read as one activity until text,
 // an error or a new turn breaks the run.

@@ -101,6 +101,7 @@
   },
   "toolTimeout": "已超时",
   "waitingModel": "等待模型…",
+  "jumpToLatest": "回到最新",
   "reasoningThinking": "思考中…",
   "reasoningDone": "思考过程",
   "elapsedSeconds": "{n} 秒",
