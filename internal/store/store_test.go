@@ -24,9 +24,11 @@ func TestChatsRoundTrip(t *testing.T) {
 	conv.Title = "标题"
 	conv.Draft = "草稿"
 	conv.UpdatedAt = time.Unix(0, 1700000000123456789)
+	conv.InstructionDigests = map[string]string{"AGENTS.md": "abc"}
 	conv.Messages = []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "你好", Done: true},
 		{ID: 2, Role: agent.RoleAssistant, Text: "你好！", Done: true},
+		{ID: 3, Role: agent.RoleNotice, Text: "instructions changed", Done: true},
 	}
 	if err := s.SaveChats(Chats{Selected: 7, Conversations: []*agent.Conversation{conv}}); err != nil {
 		t.Fatal(err)
@@ -48,11 +50,17 @@ func TestChatsRoundTrip(t *testing.T) {
 		t.Fatalf("state %+v", got)
 	}
 	back := got.Conversations[0]
-	if back.ID != 7 || back.Title != "标题" || back.Draft != "草稿" || len(back.Messages) != 2 {
+	if back.ID != 7 || back.Title != "标题" || back.Draft != "草稿" || len(back.Messages) != 3 {
 		t.Errorf("conversation %+v", back)
 	}
 	if back.Messages[1].Text != "你好！" || !back.Messages[1].Done {
 		t.Errorf("message %+v", back.Messages[1])
+	}
+	if back.Messages[2].Role != agent.RoleNotice || back.Messages[2].Text != "instructions changed" {
+		t.Errorf("notice %+v", back.Messages[2])
+	}
+	if back.InstructionDigests["AGENTS.md"] != "abc" {
+		t.Errorf("instruction digests %v", back.InstructionDigests)
 	}
 	if !back.UpdatedAt.Equal(conv.UpdatedAt) {
 		t.Errorf("updated at %v, saved %v", back.UpdatedAt, conv.UpdatedAt)

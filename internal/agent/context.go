@@ -261,7 +261,7 @@ func renderForSummary(m *Message) string {
 	switch m.Role {
 	case RoleUser:
 		role = "user"
-	case RoleSystem:
+	case RoleSystem, RoleNotice:
 		role = "system"
 	case RoleTool:
 		role = "tool"

@@ -19,7 +19,8 @@ var schema = []string{
 		temporary INTEGER NOT NULL DEFAULT 0,
 		queued_json TEXT NOT NULL DEFAULT '[]',
 		summary TEXT NOT NULL DEFAULT '',
-		summary_cutoff INTEGER NOT NULL DEFAULT 0
+		summary_cutoff INTEGER NOT NULL DEFAULT 0,
+		instructions_json TEXT NOT NULL DEFAULT ''
 	)`,
 	`CREATE TABLE IF NOT EXISTS messages (
 		conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,

@@ -157,7 +157,7 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 		switch m.Role {
 		case agent.RoleAssistant:
 			role = "assistant"
-		case agent.RoleSystem:
+		case agent.RoleSystem, agent.RoleNotice:
 			role = "system"
 		case agent.RoleTool:
 			role = "tool"

@@ -67,6 +67,13 @@
   "advanced": "高级",
   "noWorkspace": "未选择工作区",
   "chooseWorkspace": "选择工作区",
+  "instructionsUpdated": "项目指令已更新：{files}",
+  "@instructionsUpdated": {
+    "description": "A timeline notice naming the instruction files that changed.",
+    "placeholders": {
+      "files": { "type": "String", "example": "AGENTS.md" }
+    }
+  },
   "workspaceFrom": "从",
   "workspaceStart": "开始",
   "addWorkspace": "添加工作区…",

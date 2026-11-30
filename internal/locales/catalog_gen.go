@@ -498,6 +498,20 @@ func (msgs Messages) ChooseWorkspace() string {
 	return Catalog.Format(msgs.locale, "chooseWorkspace", nil)
 }
 
+// InstructionsUpdated says "项目指令已更新：{files}"
+// in the language the app shows.
+//
+// A timeline notice naming the instruction files that changed.
+func InstructionsUpdated(files string) string { return In(i18n.Locale()).InstructionsUpdated(files) }
+
+// InstructionsUpdated says "项目指令已更新：{files}"
+// in the language of msgs.
+//
+// A timeline notice naming the instruction files that changed.
+func (msgs Messages) InstructionsUpdated(files string) string {
+	return Catalog.Format(msgs.locale, "instructionsUpdated", map[string]any{"files": files})
+}
+
 // WorkspaceFrom says "从"
 // in the language the app shows.
 func WorkspaceFrom() string { return In(i18n.Locale()).WorkspaceFrom() }

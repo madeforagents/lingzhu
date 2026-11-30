@@ -16,6 +16,9 @@ const (
 	RoleAssistant
 	RoleSystem
 	RoleTool
+	// RoleNotice is a quiet event in the timeline, as instructions changing.
+	// The model reads it as a system message; the view draws it as a line.
+	RoleNotice
 )
 
 // ToolCall is one function call a model asked for.
@@ -140,12 +143,39 @@ type Model interface {
 	Stream(ctx context.Context, messages []Message, tools []ToolDef) (<-chan Chunk, error)
 }
 
+// InstructionSnapshot is the instructions a step runs under and the digest
+// of each file they came from.
+type InstructionSnapshot struct {
+	Text    string
+	Digests map[string]string
+}
+
+// InstructionChange names the instruction files that appeared, changed or
+// went away since a conversation last saw them.
+type InstructionChange struct {
+	Added   []string
+	Changed []string
+	Removed []string
+}
+
+// Empty reports whether the instruction set is the same.
+func (c InstructionChange) Empty() bool {
+	return len(c.Added) == 0 && len(c.Changed) == 0 && len(c.Removed) == 0
+}
+
 // SendOptions says what answers a message and how its progress reaches the
 // view. A nil Post completes synchronously, as tests do.
 type SendOptions struct {
 	Post  func(func())
 	Model Model
 	Tools ToolExecutor
+	// Instructions returns the current instructions without reading them
+	// again; the loop calls it before every step, so a change mid-turn
+	// reaches the next step.
+	Instructions func() InstructionSnapshot
+	// InstructionsNotice says a change in the interface's language. The
+	// loop adds it to the timeline after the first step that sees it.
+	InstructionsNotice func(InstructionChange) string
 	// ContextWindow and MaxOutput size the request budget; zero leaves the
 	// model's window unknown and skips compaction.
 	ContextWindow int

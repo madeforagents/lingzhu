@@ -1,17 +1,14 @@
 package agent
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 )
 
-// maxInstructions bounds the AGENTS.md text a system prompt carries.
-const maxInstructions = 256 * 1024
-
 // systemPrompt is what the model reads before a conversation: how to work,
-// which tools it has, and the workspace's own instructions.
-func systemPrompt(workspace string, tools []ToolDef) string {
+// which tools it has, and the workspace's instructions, which the app reads
+// through its cache.
+func systemPrompt(workspace string, tools []ToolDef, instructions string) string {
 	names := make(map[string]bool, len(tools))
 	for _, tool := range tools {
 		names[tool.Name] = true
@@ -45,26 +42,9 @@ func systemPrompt(workspace string, tools []ToolDef) string {
 		b.WriteString(filepath.ToSlash(workspace))
 		b.WriteString("`. Relative paths in tool calls resolve there.\n")
 	}
-	if instructions := readInstructions(workspace); instructions != "" {
+	if instructions != "" {
 		b.WriteString("\n# Project instructions\n")
 		b.WriteString(instructions)
 	}
 	return b.String()
-}
-
-// readInstructions reads the workspace's AGENTS.md, if it has one.
-func readInstructions(workspace string) string {
-	if workspace == "" {
-		return ""
-	}
-	path := filepath.Join(workspace, "AGENTS.md")
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxInstructions {
-		return ""
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return "Instructions from: " + filepath.ToSlash(path) + "\n" + string(data)
 }

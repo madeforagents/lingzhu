@@ -52,6 +52,13 @@
   "advanced": "Advanced",
   "noWorkspace": "No workspace",
   "chooseWorkspace": "Choose workspace",
+  "instructionsUpdated": "Project instructions updated: {files}",
+  "@instructionsUpdated": {
+    "description": "A timeline notice naming the instruction files that changed.",
+    "placeholders": {
+      "files": { "type": "String", "example": "AGENTS.md" }
+    }
+  },
   "workspaceFrom": "Start in",
   "workspaceStart": "",
   "addWorkspace": "Add workspace…",

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/instructions"
 	"lingzhu/internal/llm"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/permission"
@@ -31,11 +32,13 @@ type App struct {
 
 	// Application state: the conversations, the chosen one, the providers
 	// and the API keys.
-	chats      []*agent.Conversation
-	selected   string
-	nextID     uint64
-	dataDir    string
-	store      *store.Store
+	chats    []*agent.Conversation
+	selected string
+	nextID   uint64
+	dataDir  string
+	store    *store.Store
+	// instr caches each workspace's AGENTS.md files and watches them.
+	instr      *instructions.Cache
 	providers  []provider.Config
 	keys       map[string]string
 	rulesMu    sync.Mutex
@@ -114,6 +117,9 @@ func (a *App) Load() {
 			a.loadErr = a.text.ErrOpenStore() + err.Error()
 		}
 	}
+	if a.instr == nil {
+		a.instr = instructions.NewCache(a.dataDir)
+	}
 	if a.store != nil {
 		a.loadProviderState()
 		a.loadRecentWorkspaces()
@@ -122,6 +128,7 @@ func (a *App) Load() {
 	a.cleanToolOutput()
 	a.loadChats()
 	a.initDefaultWorkspace()
+	a.preloadInstructions()
 }
 
 // loadProviderState reads the configured providers and the API keys.
@@ -179,6 +186,9 @@ func (a *App) Close() {
 	a.stopModelRefresh()
 	a.stopCatalogRefresh()
 	a.flushDrafts()
+	if a.instr != nil {
+		a.instr.Close()
+	}
 	a.closed = true
 	if a.store != nil {
 		_ = a.store.Close()

@@ -30,10 +30,35 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	if opts.Tools != nil {
 		defs = opts.Tools.Tools()
 	}
-	prompt := systemPrompt(conv.Workspace, defs)
+	addNotice := func(change InstructionChange) {
+		if opts.InstructionsNotice == nil {
+			return
+		}
+		if text := opts.InstructionsNotice(change); text != "" {
+			conv.add(RoleNotice, text, true)
+			post(func() {})
+		}
+	}
+	var instructions InstructionSnapshot
+	if opts.Instructions != nil {
+		instructions = opts.Instructions()
+	}
+	if change, changed := conv.observeInstructions(instructions); changed {
+		addNotice(change)
+	}
+	prompt := systemPrompt(conv.Workspace, defs, instructions.Text)
 	for step := 0; step < maxToolSteps; step++ {
 		if ctx.Err() != nil {
 			return
+		}
+		// Check the cached instructions before every step, so a file saved
+		// while a tool runs reaches the model at the next step.
+		if step > 0 && opts.Instructions != nil {
+			next := opts.Instructions()
+			if change, changed := conv.observeInstructions(next); changed {
+				addNotice(change)
+				prompt = systemPrompt(conv.Workspace, defs, next.Text)
+			}
 		}
 		messages := conv.history(prompt)
 		conv.ContextTokens = estimateMessagesTokens(messages, defs)

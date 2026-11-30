@@ -14,6 +14,12 @@ import (
 // assistant's as Markdown, streaming while it comes.
 func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
 	t := c.Theme()
+	if m.Role == agent.RoleNotice {
+		ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
+			ui.Text(c, m.Text).FontSize(12).TextColor(t.TextMuted).Selectable()
+		})
+		return
+	}
 	if m.Role == agent.RoleUser {
 		ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
 			ui.Row(c).FillWidth().Children(func() {

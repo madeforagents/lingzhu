@@ -22,7 +22,7 @@ const (
 	chatsFile    = "conversations.json"
 	settingsFile = "settings.json"
 
-	schemaVersion = 7
+	schemaVersion = 8
 )
 
 // Store is the app's SQLite database.
@@ -121,6 +121,11 @@ func (s *Store) init(version int) error {
 	}
 	if version < 7 {
 		if err := s.addColumn("conversations", "reasoning_effort TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	if version < 8 {
+		if err := s.addColumn("conversations", "instructions_json TEXT NOT NULL DEFAULT ''"); err != nil {
 			return err
 		}
 	}

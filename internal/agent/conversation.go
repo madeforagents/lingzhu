@@ -49,6 +49,9 @@ type Conversation struct {
 	// history so long conversations do not exceed the model's window.
 	Summary       string
 	SummaryCutoff uint64
+	// InstructionDigests is the digest of each instruction file the
+	// conversation last ran under, so a change can be named once.
+	InstructionDigests map[string]string
 	// Compacting reports that the old history is being summarized.
 	Compacting bool
 	// ContextTokens is the estimated size of the last request.
@@ -149,6 +152,11 @@ func (conv *Conversation) history(prompt string) []Message {
 		// Parts are the record of a message; Text and ToolCalls follow them.
 		copied := *m
 		copied.SyncParts()
+		if copied.Role == RoleNotice {
+			copied.Role = RoleSystem
+			copied.Parts = nil
+			copied.ToolCalls = nil
+		}
 		out = append(out, copied)
 		if copied.Role != RoleAssistant || len(copied.ToolCalls) == 0 {
 			continue

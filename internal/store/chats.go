@@ -15,7 +15,7 @@ import (
 func (s *Store) LoadChats() (Chats, error) {
 	rows, err := s.db.Query(`SELECT id, title, draft, updated_at,
 		model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary,
-		queued_json, summary, summary_cutoff
+		queued_json, summary, summary_cutoff, instructions_json
 		FROM conversations ORDER BY position`)
 	if err != nil {
 		return Chats{}, err
@@ -24,22 +24,23 @@ func (s *Store) LoadChats() (Chats, error) {
 	byID := map[uint64]*agent.Conversation{}
 	for rows.Next() {
 		var (
-			id        uint64
-			title     string
-			draft     string
-			updated   int64
-			provider  string
-			model     string
-			effort    string
-			sessionID string
-			workspace string
-			closed    int
-			temporary int
-			queued    string
-			summary   string
-			cutoff    uint64
+			id           uint64
+			title        string
+			draft        string
+			updated      int64
+			provider     string
+			model        string
+			effort       string
+			sessionID    string
+			workspace    string
+			closed       int
+			temporary    int
+			queued       string
+			summary      string
+			cutoff       uint64
+			instructions string
 		)
-		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff); err != nil {
+		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff, &instructions); err != nil {
 			rows.Close()
 			return Chats{}, err
 		}
@@ -47,20 +48,21 @@ func (s *Store) LoadChats() (Chats, error) {
 			sessionID = agent.NewSessionID()
 		}
 		conv := &agent.Conversation{
-			ID:              id,
-			Title:           title,
-			Draft:           draft,
-			UpdatedAt:       timeFromUnix(updated),
-			ModelProvider:   provider,
-			ModelID:         model,
-			ReasoningEffort: effort,
-			SessionID:       sessionID,
-			Workspace:       workspace,
-			Closed:          closed != 0,
-			Temporary:       temporary != 0,
-			Queued:          stringList(queued),
-			Summary:         summary,
-			SummaryCutoff:   cutoff,
+			ID:                 id,
+			Title:              title,
+			Draft:              draft,
+			UpdatedAt:          timeFromUnix(updated),
+			ModelProvider:      provider,
+			ModelID:            model,
+			ReasoningEffort:    effort,
+			SessionID:          sessionID,
+			Workspace:          workspace,
+			Closed:             closed != 0,
+			Temporary:          temporary != 0,
+			Queued:             stringList(queued),
+			Summary:            summary,
+			SummaryCutoff:      cutoff,
+			InstructionDigests: digestMap(instructions),
 		}
 		out.Conversations = append(out.Conversations, conv)
 		byID[id] = conv
@@ -140,6 +142,18 @@ func stringList(value string) []string {
 	return out
 }
 
+// digestMap reads the instruction digests a conversation last saw.
+func digestMap(value string) map[string]string {
+	if value == "" || value == "null" {
+		return nil
+	}
+	var out map[string]string
+	if err := json.Unmarshal([]byte(value), &out); err != nil {
+		return nil
+	}
+	return out
+}
+
 // textParts reads a message's parts, keeping old rows readable.
 func textParts(parts string) []agent.Part {
 	if parts == "" || parts == "[]" {
@@ -178,10 +192,14 @@ func (s *Store) SaveChats(state Chats) error {
 		if err != nil {
 			return err
 		}
+		instructions, err := json.Marshal(conv.InstructionDigests)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(
 			`INSERT INTO conversations
-			(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff, instructions_json)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET
 				position = excluded.position,
 				title = excluded.title,
@@ -196,10 +214,11 @@ func (s *Store) SaveChats(state Chats) error {
 				temporary = excluded.temporary,
 				queued_json = excluded.queued_json,
 				summary = excluded.summary,
-				summary_cutoff = excluded.summary_cutoff`,
+				summary_cutoff = excluded.summary_cutoff,
+				instructions_json = excluded.instructions_json`,
 			conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
 			conv.ModelProvider, conv.ModelID, conv.ReasoningEffort, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
-			string(queued), conv.Summary, conv.SummaryCutoff,
+			string(queued), conv.Summary, conv.SummaryCutoff, string(instructions),
 		); err != nil {
 			return err
 		}

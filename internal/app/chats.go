@@ -270,13 +270,15 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 	post := a.postFor(conv)
 	contextWindow, maxOutput := a.modelLimits(conv)
 	if !conv.Send(text, agent.SendOptions{
-		Post:          post,
-		Model:         model,
-		Tools:         tools,
-		ContextWindow: contextWindow,
-		MaxOutput:     maxOutput,
-		FormatError:   a.modelError,
-		OnFinish:      func() { a.finishTurn(conv, post != nil) },
+		Post:               post,
+		Model:              model,
+		Tools:              tools,
+		ContextWindow:      contextWindow,
+		MaxOutput:          maxOutput,
+		FormatError:        a.modelError,
+		Instructions:       func() agent.InstructionSnapshot { return a.instructionSnapshot(conv) },
+		InstructionsNotice: func(change agent.InstructionChange) string { return a.instructionNotice(conv.Workspace, change) },
+		OnFinish:           func() { a.finishTurn(conv, post != nil) },
 	}) {
 		return false
 	}
