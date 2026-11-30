@@ -21,18 +21,23 @@ const (
 
 // chatScroll remembers where the message list and its last row were in the
 // previous frame, so the offer to return to the end can wait until the reader
-// is more than a screen away. shown is whether the offer was built, and
-// lastRowH the last row's height while the list still built it.
+// is more than a screen away. shown is whether the offer was built, shownEnd
+// whether it was shown while the list could measure the end, and screenRows
+// the rows a screen held at the end.
 type chatScroll struct {
 	viewport     ui.Rect
 	viewportConv uint64
 	lastRow      ui.Rect
 	lastRowConv  uint64
-	lastRowH     float32
-	lastRowHConv uint64
+	screenRows   int
+	screenConv   uint64
 	shown        bool
-	shownConv    uint64
+	shownEnd     bool
 }
+
+// jumpHysteresis is how far past the threshold the list must come back
+// before the offer changes, so the last pixels of a scroll cannot flicker it.
+const jumpHysteresis float32 = 24
 
 // endDistance is how far the conversation's end is below the list's visible
 // content, in DIPs: at most zero at the end, positive when it is out of view.
@@ -44,6 +49,16 @@ func (s chatScroll) endDistance() (float32, bool) {
 	return s.lastRow.Y + s.lastRow.H - bottom, true
 }
 
+// beyond reports whether distance DIPs below the end is far enough to offer a
+// way back, keeping a margin around the threshold for the state it is in.
+func (s chatScroll) beyond(distance float32) bool {
+	limit := max(400, s.viewport.H)
+	if s.shown {
+		return distance > limit-jumpHysteresis
+	}
+	return distance > limit+jumpHysteresis
+}
+
 // farFromEnd reports whether the end of the conversation is more than a
 // screen below the list, as opencode's timeline asks before it offers its
 // jump button: max(400 DIPs, the list's height). It reads the previous
@@ -52,19 +67,33 @@ func (s chatScroll) farFromEnd(convID uint64, rows int, list *ui.ListState) bool
 	if s.viewportConv != convID || s.viewport.H <= 0 {
 		return false
 	}
-	limit := max(400, s.viewport.H)
 	if distance, ok := s.endDistance(); ok {
-		return distance > limit
+		return s.beyond(distance)
 	}
-	// The last row is beyond the rows the list built, so the end is below the
-	// view. A row it measured taller than the limit is far on its own; else
-	// count a screen of rows gone by as far enough.
-	if s.lastRowHConv == convID && s.lastRowH > limit {
+	// The last row is outside the rows the list built, so the end cannot be
+	// measured. An offer shown while it could be measured stays until the
+	// list can measure the end again: the row leaving the built range must
+	// not take it away and bring it back later. One shown by the row count
+	// below can hide by it again.
+	if s.shown && s.shownEnd {
 		return true
 	}
+	// A screen of rows gone by is far enough.
 	first, last := list.Visible()
-	visible := last - first + 1
-	return visible > 0 && rows-1-last >= visible
+	if last < first {
+		return false
+	}
+	screen := last - first + 1
+	if s.screenConv == convID && s.screenRows > 0 {
+		// The rows in view change height with what comes through, but a
+		// screen is the one the list showed at its end: a steady count, so a
+		// row entering or leaving the view cannot flicker the offer.
+		screen = s.screenRows
+	}
+	if s.shown {
+		return rows-1-last >= screen-1
+	}
+	return rows-1-last >= screen+1
 }
 
 // chat draws the chosen conversation: its title, its messages, and the
@@ -114,11 +143,19 @@ func (a *App) chat(c *ui.Context) {
 		// The offer reads where the list was in the last frame; this frame's
 		// paint records it again.
 		scroll := a.view.chatScroll
-		// Keep the last row's height after it leaves the built rows: it is a
-		// lower bound of how far the end is below. Its box, though, must not
-		// be used once the list stops building it.
-		a.view.chatScroll = chatScroll{lastRowH: scroll.lastRowH, lastRowHConv: scroll.lastRowHConv}
+		// Keep the rows a screen showed at the end after the list builds
+		// other rows: its boxes must not be used once stale.
+		a.view.chatScroll = chatScroll{
+			screenRows: scroll.screenRows,
+			screenConv: scroll.screenConv,
+		}
 		atEnd := list.AtEnd()
+		if atEnd {
+			if first, last := list.Visible(); last >= first {
+				a.view.chatScroll.screenRows = last - first + 1
+				a.view.chatScroll.screenConv = conv.ID
+			}
+		}
 		if len(rows) == 0 {
 			ui.Column(c).Grow(1).Center().Children(func() {
 				a.welcome(c)
@@ -165,8 +202,9 @@ func (a *App) chat(c *ui.Context) {
 					if show {
 						a.jumpToLatest(c, list)
 					}
+					_, measured := scroll.endDistance()
 					a.view.chatScroll.shown = show
-					a.view.chatScroll.shownConv = conv.ID
+					a.view.chatScroll.shownEnd = show && measured
 				})
 		}
 		a.workingRow(c, conv)
@@ -222,15 +260,14 @@ func (a *App) jumpToLatest(c *ui.Context, list *ui.ListState) {
 func (a *App) measureLastRow(conv *agent.Conversation, r ui.Rect, atEnd bool) {
 	s := &a.view.chatScroll
 	s.lastRow, s.lastRowConv = r, conv.ID
-	s.lastRowH, s.lastRowHConv = r.H, conv.ID
-	if s.viewportConv != conv.ID || s.shownConv != conv.ID {
+	if s.viewportConv != conv.ID {
 		return
 	}
 	distance, ok := s.endDistance()
 	if !ok {
 		return
 	}
-	should := !atEnd && distance > max(400, s.viewport.H)
+	should := !atEnd && s.beyond(distance)
 	if should != s.shown && a.Win != nil && !a.closed {
 		a.Win.Invalidate()
 	}

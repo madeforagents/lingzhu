@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -123,21 +124,41 @@ func TestChatScrollDistance(t *testing.T) {
 	}
 }
 
-// A last row the list no longer builds still bounds the distance with the
-// height it had: a long reply scrolled above keeps the offer shown.
-func TestChatScrollLastRowHeight(t *testing.T) {
+// The threshold keeps a margin on the side the offer is on, so the last
+// pixels of a scroll cannot flicker it.
+func TestChatScrollHysteresis(t *testing.T) {
+	hidden := chatScroll{viewport: ui.Rect{H: 505}}
+	if hidden.beyond(520) {
+		t.Error("the offer shows within the margin")
+	}
+	if !hidden.beyond(530) {
+		t.Error("the offer does not show beyond the margin")
+	}
+	shown := chatScroll{viewport: ui.Rect{H: 505}, shown: true}
+	if !shown.beyond(490) {
+		t.Error("the offer hides within the margin")
+	}
+	if shown.beyond(480) {
+		t.Error("the offer stays beyond the margin")
+	}
+}
+
+// An offer shown while the list could measure the end stays until it can do
+// so again, even after the last row leaves the built rows. One shown by the
+// row count hides by it again.
+func TestChatScrollKeepsMeasuredOffer(t *testing.T) {
 	scroll := chatScroll{
 		viewport:     ui.Rect{Y: 88, H: 505},
 		viewportConv: 7,
-		lastRowH:     1200,
-		lastRowHConv: 7,
+		shown:        true,
+		shownEnd:     true,
 	}
 	if !scroll.farFromEnd(7, 30, &ui.ListState{}) {
-		t.Error("a 1200 DIP last row is not far from the end")
+		t.Error("the offer hid while the end was out of the built rows")
 	}
-	scroll.lastRowH = 100
+	scroll.shownEnd = false
 	if scroll.farFromEnd(7, 30, &ui.ListState{}) {
-		t.Error("a short last row is far from the end")
+		t.Error("the offer stayed without a measured end")
 	}
 }
 
@@ -180,6 +201,100 @@ func TestJumpToLatestNeedsDistance(t *testing.T) {
 	if tt.HasText(a.text.JumpToLatest()) {
 		t.Fatalf("the offer stays 400 DIPs from the end: %q", tt.Texts())
 	}
+}
+
+// scrollAwayAndBack scrolls up and back down in steps, and checks the offer
+// shows once on the way up and hides once on the way back, without blinking
+// as rows enter or leave the range the list builds.
+func scrollAwayAndBack(t *testing.T, a *App, tt *ui.Tester, steps int) {
+	t.Helper()
+	shown := false
+	for i := 0; i < steps; i++ {
+		tt.Scroll(500, 300, 0, -20)
+		tt.Frame()
+		now := tt.HasText(a.text.JumpToLatest())
+		if shown && !now {
+			t.Fatalf("scroll step %d hid the offer again", i)
+		}
+		shown = now
+	}
+	if !shown {
+		t.Fatal("the offer never showed")
+	}
+
+	hidden := false
+	for i := 0; i < steps; i++ {
+		tt.Scroll(500, 300, 0, 20)
+		tt.Frame()
+		now := tt.HasText(a.text.JumpToLatest())
+		if hidden && now {
+			t.Fatalf("scroll back step %d showed the offer again", i)
+		}
+		hidden = !now
+	}
+	if !hidden {
+		t.Fatal("the offer never hid")
+	}
+}
+
+// A steady scroll shows the offer once, without blinking as rows enter or
+// leave the range the list builds, and hides it once on the way back.
+func TestJumpToLatestStaysOnWhileScrolling(t *testing.T) {
+	a := New()
+	conv := a.current()
+	for i := 0; i < 40; i++ {
+		conv.Messages = append(conv.Messages, &agent.Message{
+			ID:   uint64(i + 1),
+			Role: agent.RoleAssistant,
+			Text: "message",
+			Done: true,
+		})
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	scrollAwayAndBack(t, a, tt, 60)
+}
+
+// Rows of different heights must not flicker the offer either: the screen's
+// row count comes from the end, not from the rows in view as they change.
+func TestJumpToLatestMixedHeights(t *testing.T) {
+	a := New()
+	conv := a.current()
+	for i := 0; i < 40; i++ {
+		conv.Messages = append(conv.Messages, &agent.Message{
+			ID:   uint64(i + 1),
+			Role: agent.RoleAssistant,
+			Text: fmt.Sprintf("message %d %s", i, strings.Repeat("word ", (i*7)%23)),
+			Done: true,
+		})
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	scrollAwayAndBack(t, a, tt, 80)
+}
+
+// A long reply that was measured while the list built it keeps the offer
+// when it leaves the built range: the end cannot be measured there, and the
+// offer must not blink out and back.
+func TestJumpToLatestLongReply(t *testing.T) {
+	a := New()
+	conv := a.current()
+	for i := 0; i < 30; i++ {
+		conv.Messages = append(conv.Messages, &agent.Message{
+			ID:   uint64(i + 1),
+			Role: agent.RoleAssistant,
+			Text: "message",
+			Done: true,
+		})
+	}
+	conv.Messages = append(conv.Messages, &agent.Message{
+		ID:   31,
+		Role: agent.RoleNotice,
+		Text: strings.Repeat("line\n", 35),
+	})
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	scrollAwayAndBack(t, a, tt, 80)
 }
 
 // While the view follows a growing reply it pins the end at once, as
