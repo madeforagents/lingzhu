@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"lingzhu/internal/agent"
 	toolpkg "lingzhu/internal/tool"
@@ -110,6 +111,10 @@ func chatRows(conv *agent.Conversation) []chatRow {
 			insertCompaction()
 		}
 		message := messages[i]
+		if !messageVisible(message) {
+			i++
+			continue
+		}
 		if !messageActivityOnly(message) {
 			rows = append(rows, chatRow{key: message.ID, message: message})
 			i++
@@ -129,11 +134,13 @@ func chatRows(conv *agent.Conversation) []chatRow {
 						part:    &messages[j].Parts[k],
 					})
 				case agent.PartReasoning:
-					parts = append(parts, partRef{
-						message: messages[j],
-						index:   k,
-						part:    &messages[j].Parts[k],
-					})
+					if reasoningVisible(messages[j].Parts[k]) {
+						parts = append(parts, partRef{
+							message: messages[j],
+							index:   k,
+							part:    &messages[j].Parts[k],
+						})
+					}
 				}
 			}
 			j++
@@ -143,6 +150,9 @@ func chatRows(conv *agent.Conversation) []chatRow {
 			rows = append(rows, chatRow{key: fmt.Sprintf("parts:%d", message.ID), parts: parts})
 		} else {
 			for k := i; k < j; k++ {
+				if !messageVisible(messages[k]) {
+					continue
+				}
 				rows = append(rows, chatRow{key: fmt.Sprintf("parts:%d", messages[k].ID), message: messages[k]})
 			}
 		}
@@ -156,16 +166,20 @@ func chatRows(conv *agent.Conversation) []chatRow {
 // tool calls, with no text or session error, so it can fold into an
 // activity group.
 func messageActivityOnly(m *agent.Message) bool {
-	if m == nil || m.Role != agent.RoleAssistant || m.Err != "" || m.Text != "" {
+	if m == nil || m.Role != agent.RoleAssistant || m.Err != "" || strings.TrimSpace(m.Text) != "" {
 		return false
 	}
 	parts := 0
 	for _, part := range m.Parts {
 		switch part.Type {
-		case agent.PartTool, agent.PartReasoning:
+		case agent.PartTool:
 			parts++
+		case agent.PartReasoning:
+			if reasoningVisible(part) {
+				parts++
+			}
 		case agent.PartText:
-			if part.Text != "" {
+			if strings.TrimSpace(part.Text) != "" {
 				return false
 			}
 		default:
@@ -173,6 +187,74 @@ func messageActivityOnly(m *agent.Message) bool {
 		}
 	}
 	return parts > 0
+}
+
+// reasoningVisible reports whether a reasoning part has something to show:
+// text, or a thought still coming. A finished part with no text leaves no
+// empty row.
+func reasoningVisible(part agent.Part) bool {
+	if part.Type != agent.PartReasoning {
+		return false
+	}
+	return strings.TrimSpace(part.Text) != "" ||
+		part.Status == agent.PartRunning ||
+		part.Status == agent.PartStreaming
+}
+
+// messagePartsVisible reports whether a message has a part worth drawing.
+func messagePartsVisible(m *agent.Message) bool {
+	for _, part := range m.Parts {
+		switch part.Type {
+		case agent.PartTool:
+			return true
+		case agent.PartText:
+			if strings.TrimSpace(part.Text) != "" {
+				return true
+			}
+		case agent.PartReasoning:
+			if reasoningVisible(part) {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// messageVisible reports whether a message draws anything. A streaming
+// message draws its waiting row; a finished empty one would only leave a
+// gap.
+func messageVisible(m *agent.Message) bool {
+	if m == nil {
+		return false
+	}
+	if m.Err != "" || strings.TrimSpace(m.Text) != "" {
+		return true
+	}
+	if m.Role == agent.RoleAssistant && !m.Done {
+		return true
+	}
+	if len(m.ToolCalls) > 0 {
+		return true
+	}
+	for _, part := range m.Parts {
+		switch part.Type {
+		case agent.PartTool:
+			return true
+		case agent.PartText:
+			if strings.TrimSpace(part.Text) != "" {
+				return true
+			}
+		case agent.PartReasoning:
+			if reasoningVisible(part) {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 // toolGroupCounts counts a group's calls, counting a file read or changed

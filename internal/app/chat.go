@@ -7,6 +7,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// chatRowGap is the vertical space between timeline rows, whether they hold
+// a message or a run of tool calls.
+const chatRowGap float32 = 18
+
 // chat draws the chosen conversation: its title, its messages, and the
 // composer that sends the next one. With no conversation open, as after
 // deleting the last draft, it offers a new one.
@@ -75,7 +79,7 @@ func (a *App) chat(c *ui.Context) {
 			}).
 				Grow(1).
 				Padding(24, 24, 18, 24).
-				Gap(26)
+				Gap(chatRowGap)
 			// Reading older messages stops the list following the reply, so
 			// a reply that arrives meanwhile would go unseen.
 			if !list.AtEnd() {

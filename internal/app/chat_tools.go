@@ -394,7 +394,7 @@ func (a *App) toolOutput(c *ui.Context, part *agent.Part) {
 			ui.Box(c).FillWidth().Height(1).Background(t.Border)
 		}
 		ui.Scroll(c).MaxHeight(240).Children(func() {
-			ui.Text(c, part.Output).Font("monospace").FontSize(11).TextColor(t.TextMuted).Selectable()
+			ui.Text(c, trimToolText(part.Output)).Font("monospace").FontSize(11).TextColor(t.TextMuted).Selectable()
 		})
 		if part.OutputPath != "" {
 			ui.Text(c, a.text.ToolOutputSaved(part.OutputPath)).
@@ -418,9 +418,15 @@ func (a *App) toolError(c *ui.Context, part *agent.Part) {
 	}
 	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
 		ui.Scroll(c).MaxHeight(200).Children(func() {
-			ui.Text(c, part.Error).Font("monospace").FontSize(11).TextColor(color).Selectable()
+			ui.Text(c, trimToolText(part.Error)).Font("monospace").FontSize(11).TextColor(color).Selectable()
 		})
 	})
+}
+
+// trimToolText drops the trailing line breaks a tool leaves after its last
+// line, which would otherwise draw an empty line under the content.
+func trimToolText(text string) string {
+	return strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 }
 
 // toolInputValue reads a string argument of a tool call, without the line

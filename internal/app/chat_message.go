@@ -29,8 +29,8 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 		})
 		return
 	}
-	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Gap(6).Children(func() {
-		if m.Role == agent.RoleAssistant && len(m.Parts) > 0 {
+	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Gap(chatRowGap).Children(func() {
+		if m.Role == agent.RoleAssistant && messagePartsVisible(m) {
 			a.messageParts(c, conv, m)
 		} else {
 			if m.Text == "" && !m.Done {
@@ -72,7 +72,9 @@ func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 			}
 			i++
 		case agent.PartReasoning:
-			a.reasoningRow(c, conv, m, part, i)
+			if reasoningVisible(*part) {
+				a.reasoningRow(c, conv, m, part, i)
+			}
 			i++
 		case agent.PartTool:
 			// A run of calls between text reads as one activity, as
@@ -133,6 +135,9 @@ func (a *App) waitedSeconds(c *ui.Context, conv *agent.Conversation, m *agent.Me
 
 // reasoningRow draws a step's thinking as a row, open to its text.
 func (a *App) reasoningRow(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int) {
+	if !reasoningVisible(*part) {
+		return
+	}
 	t := c.Theme()
 	key := fmt.Sprintf("%d:%d:r%d", conv.ID, m.ID, index)
 	open := a.view.openPart(key)
