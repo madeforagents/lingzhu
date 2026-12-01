@@ -14,6 +14,10 @@ import (
 func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
 	t := c.Theme()
 	if m.Role == agent.RoleNotice {
+		if part := m.NoticePart(); part != nil {
+			a.noticeLine(c, conv, m, part)
+			return
+		}
 		ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
 			ui.Text(c, m.Text).FontSize(12).TextColor(t.TextMuted).Selectable()
 		})

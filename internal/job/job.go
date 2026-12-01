@@ -2,6 +2,7 @@
 package job
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -34,16 +35,18 @@ const (
 type Record struct {
 	ID             string
 	ConversationID uint64
-	Command        string
-	Workdir        string
-	OutputPath     string
-	PID            int
-	Status         Status
-	ExitCode       int
-	Error          string
-	StartedAt      int64
-	CompletedAt    int64
-	Notified       bool
+	// CallID is the model call that started the command, so its notice can reveal that call.
+	CallID      string
+	Command     string
+	Workdir     string
+	OutputPath  string
+	PID         int
+	Status      Status
+	ExitCode    int
+	Error       string
+	StartedAt   int64
+	CompletedAt int64
+	Notified    bool
 	// Stopping says a running command was asked to stop and has not ended yet.
 	Stopping bool
 	// Preview is the tail of the output read when the command ends; it is not stored.
@@ -60,10 +63,12 @@ type Store interface {
 // Spec describes one command to run.
 type Spec struct {
 	ConversationID uint64
-	Command        string
-	Workdir        string
-	OutputDir      string
-	Env            []string
+	// CallID is the model call that started the command.
+	CallID    string
+	Command   string
+	Workdir   string
+	OutputDir string
+	Env       []string
 }
 
 // Run is a prepared command and the file its output streams to.
@@ -163,6 +168,7 @@ func (m *Manager) Adopt(spec Spec, run *Run, done <-chan error, timeout time.Dur
 	record := Record{
 		ID:             run.ID,
 		ConversationID: spec.ConversationID,
+		CallID:         spec.CallID,
 		Command:        spec.Command,
 		Workdir:        spec.Workdir,
 		OutputPath:     run.Path,
@@ -421,7 +427,12 @@ func Kill(cmd *exec.Cmd) {
 	kill(cmd)
 }
 
-// preview reads the end of a command's output.
+// Preview reads the end of a command's output file, without terminal escape codes.
+func Preview(path string) string {
+	return preview(path)
+}
+
+// preview reads the end of a command's output, without terminal escape codes.
 func preview(path string) string {
 	file, err := os.Open(path)
 	if err != nil {
@@ -434,11 +445,14 @@ func preview(path string) string {
 	}
 	if info.Size() <= previewBytes {
 		data, _ := io.ReadAll(file)
-		return string(data)
+		return sanitizeOutput(string(data))
 	}
 	if _, err := file.Seek(info.Size()-previewBytes, io.SeekStart); err != nil {
 		return ""
 	}
 	data, _ := io.ReadAll(file)
-	return "(output truncated)\n" + string(data)
+	if cut := bytes.IndexByte(data, '\n'); cut >= 0 && cut+1 < len(data) {
+		data = data[cut+1:]
+	}
+	return "(output truncated)\n" + sanitizeOutput(string(data))
 }

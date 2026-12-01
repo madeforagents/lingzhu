@@ -21,6 +21,8 @@ import (
 type Env struct {
 	Workspace string
 	SessionID string
+	// CallID is the model's ID for the call being run, so a background job can point back at it.
+	CallID string
 	// OutputDir is where a background command writes its output.
 	OutputDir string
 	// ConversationID names the chat a background command reports to.
@@ -99,7 +101,9 @@ func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolR
 	if len(input) == 0 {
 		input = json.RawMessage("{}")
 	}
-	requests, err := item.Requests(input, r.env)
+	env := r.env
+	env.CallID = call.ID
+	requests, err := item.Requests(input, env)
 	if err != nil {
 		return agent.ToolResult{}, err
 	}
@@ -111,7 +115,7 @@ func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolR
 			return agent.ToolResult{}, err
 		}
 	}
-	result, err := item.Run(ctx, input, r.env)
+	result, err := item.Run(ctx, input, env)
 	if err != nil {
 		return result, err
 	}

@@ -137,6 +137,18 @@
       "reason": { "type": "String", "example": "command timed out after 2m0s" }
     }
   },
+  "backgroundFinished": "已完成",
+  "@backgroundFinished": {
+    "description": "A background command finished, as its timeline row says."
+  },
+  "backgroundFailedLine": "失败",
+  "@backgroundFailedLine": {
+    "description": "A background command failed, as its timeline row says."
+  },
+  "backgroundStoppedLine": "已停止",
+  "@backgroundStoppedLine": {
+    "description": "A background command was stopped or timed out, as its timeline row says."
+  },
   "backgroundTasks": "后台任务（{n}）",
   "@backgroundTasks": {
     "description": "How many background commands the conversation is running.",

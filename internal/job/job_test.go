@@ -125,7 +125,7 @@ func TestRunningAndStop(t *testing.T) {
 	done := make(chan Record, 1)
 	manager := NewManager(nil, func(record Record) { done <- record })
 	defer manager.Close()
-	spec := Spec{ConversationID: 7, Command: sleepCommand(), OutputDir: t.TempDir()}
+	spec := Spec{ConversationID: 7, CallID: "call_1", Command: sleepCommand(), OutputDir: t.TempDir()}
 	run, err := NewRun(spec)
 	if err != nil {
 		t.Fatal(err)
@@ -143,6 +143,9 @@ func TestRunningAndStop(t *testing.T) {
 	jobs := manager.Running(7)
 	if len(jobs) != 1 || jobs[0].ID != record.ID {
 		t.Fatalf("running %+v", jobs)
+	}
+	if jobs[0].CallID != "call_1" {
+		t.Errorf("call ID %q", jobs[0].CallID)
 	}
 	if len(manager.Running(8)) != 0 {
 		t.Error("another conversation lists the command")

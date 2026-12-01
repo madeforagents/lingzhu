@@ -45,7 +45,7 @@ type App struct {
 	// jobs runs shell commands in the background and reports each one to its conversation.
 	jobs *job.Manager
 	// pendingNotices holds background results waiting for a busy conversation to end.
-	pendingNotices map[uint64][]string
+	pendingNotices map[uint64][]pendingNotice
 	// defaultWorkspace is where conversations without a choice start.
 	defaultWorkspace string
 	// recentWorkspaces are the folders the workspace menu lists, newest first.
@@ -79,6 +79,12 @@ type App struct {
 	view viewState
 }
 
+// pendingNotice is a background result waiting for a busy conversation to end.
+type pendingNotice struct {
+	text string
+	card *agent.NoticeCard
+}
+
 // New starts with one empty conversation, in the source language until Load follows the system's.
 func New() *App {
 	a := &App{
@@ -88,7 +94,7 @@ func New() *App {
 		catalogFetch:   fetchCatalog,
 		pausedQueues:   map[uint64]bool{},
 		steerQueues:    map[uint64]string{},
-		pendingNotices: map[uint64][]string{},
+		pendingNotices: map[uint64][]pendingNotice{},
 		timelineStyle:  timelineGrouped,
 	}
 	a.jobs = job.NewManager(nil, a.backgroundDone)

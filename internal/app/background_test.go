@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -48,6 +49,123 @@ func TestBackgroundCanceledIsQuiet(t *testing.T) {
 	}
 	if !strings.Contains(conv.Messages[0].Text, "sleep 1") {
 		t.Errorf("notice %q", conv.Messages[0].Text)
+	}
+	if conv.Messages[0].NoticePart() == nil {
+		t.Error("the notice has no card")
+	}
+}
+
+// A background result is one line with its command, which opens the call that started it.
+func TestBackgroundNoticeLine(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "hi", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{{
+			Type:       agent.PartTool,
+			Tool:       "shell",
+			ToolCallID: "call_1",
+			Input:      `{"command":"npm run dev"}`,
+			Output:     "VITE v6.4.6 ready in 381 ms",
+			Status:     agent.PartDone,
+		}}},
+	}
+	conv.NoticeCard("stopped", &agent.NoticeCard{
+		Kind:    agent.NoticeBackground,
+		Title:   "已停止",
+		Command: "npm run dev",
+		Path:    "shell.log",
+		CallID:  "call_1",
+		Outcome: agent.NoticeStopped,
+	})
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText("已停止") || !tt.HasText("npm run dev") {
+		t.Fatalf("no notice line in %q", tt.Texts())
+	}
+	if tt.HasText("VITE v6.4.6 ready") {
+		t.Errorf("the output shows before the line opens in %q", tt.Texts())
+	}
+	if err := tt.Click("已停止"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("VITE v6.4.6 ready") {
+		t.Errorf("the output does not show after opening the call in %q", tt.Texts())
+	}
+	groupKey := fmt.Sprintf("%d:g%d:%d", conv.ID, 2, 0)
+	partKey := fmt.Sprintf("%d:%d:%d", conv.ID, 2, 0)
+	if !*a.view.openPart(groupKey) || !*a.view.openPart(partKey) {
+		t.Errorf("the call stays closed: group %v, part %v", *a.view.openPart(groupKey), *a.view.openPart(partKey))
+	}
+}
+
+// A notice whose call is gone opens its own output instead.
+func TestBackgroundNoticeWithoutCall(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	conv.Messages = []*agent.Message{{ID: 1, Role: agent.RoleUser, Text: "hi", Done: true}}
+	conv.NoticeCard("stopped", &agent.NoticeCard{
+		Kind:    agent.NoticeBackground,
+		Title:   "已停止",
+		Command: "npm run dev",
+		Output:  "VITE v6.4.6 ready in 381 ms",
+		Path:    "shell.log",
+		Outcome: agent.NoticeStopped,
+	})
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if tt.HasText("VITE v6.4.6 ready") {
+		t.Errorf("the output shows before the line opens in %q", tt.Texts())
+	}
+	if err := tt.Click("已停止"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("VITE v6.4.6 ready") || !tt.HasText("shell.log") {
+		t.Errorf("the output does not show after opening the line in %q", tt.Texts())
+	}
+}
+
+// A finished background command puts its output under the call that started it.
+func TestBackgroundDoneFillsCall(t *testing.T) {
+	a := newTestApp(t)
+	conv := a.newChat()
+	conv.Messages = append(conv.Messages,
+		&agent.Message{ID: 1, Role: agent.RoleUser, Text: "hi", Done: true},
+		&agent.Message{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{{
+			Type:       agent.PartTool,
+			Tool:       "shell",
+			ToolCallID: "call_1",
+			Input:      `{"command":"npm run dev"}`,
+			Output:     "Command is running in the background.",
+			Status:     agent.PartDone,
+		}}},
+	)
+	a.backgroundDone(job.Record{
+		ConversationID: conv.ID,
+		CallID:         "call_1",
+		Command:        "npm run dev",
+		Status:         job.Done,
+		Preview:        "VITE v6.4.6 ready in 381 ms",
+		OutputPath:     "shell.log",
+	})
+	if got := conv.Messages[1].Parts[0].Output; got != "VITE v6.4.6 ready in 381 ms" {
+		t.Errorf("call output %q", got)
+	}
+	var notice *agent.Message
+	for _, m := range conv.Messages {
+		if m.Role == agent.RoleNotice {
+			notice = m
+		}
+	}
+	if notice == nil {
+		t.Fatal("no notice")
+	}
+	if part := notice.NoticePart(); part == nil || part.ToolCallID != "call_1" {
+		t.Errorf("notice part %+v", part)
 	}
 }
 

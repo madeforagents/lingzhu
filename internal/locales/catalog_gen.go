@@ -862,6 +862,48 @@ func (msgs Messages) BackgroundStopped(reason string) string {
 	return Catalog.Format(msgs.locale, "backgroundStopped", map[string]any{"reason": reason})
 }
 
+// BackgroundFinished says "已完成"
+// in the language the app shows.
+//
+// A background command finished, as its timeline row says.
+func BackgroundFinished() string { return In(i18n.Locale()).BackgroundFinished() }
+
+// BackgroundFinished says "已完成"
+// in the language of msgs.
+//
+// A background command finished, as its timeline row says.
+func (msgs Messages) BackgroundFinished() string {
+	return Catalog.Format(msgs.locale, "backgroundFinished", nil)
+}
+
+// BackgroundFailedLine says "失败"
+// in the language the app shows.
+//
+// A background command failed, as its timeline row says.
+func BackgroundFailedLine() string { return In(i18n.Locale()).BackgroundFailedLine() }
+
+// BackgroundFailedLine says "失败"
+// in the language of msgs.
+//
+// A background command failed, as its timeline row says.
+func (msgs Messages) BackgroundFailedLine() string {
+	return Catalog.Format(msgs.locale, "backgroundFailedLine", nil)
+}
+
+// BackgroundStoppedLine says "已停止"
+// in the language the app shows.
+//
+// A background command was stopped or timed out, as its timeline row says.
+func BackgroundStoppedLine() string { return In(i18n.Locale()).BackgroundStoppedLine() }
+
+// BackgroundStoppedLine says "已停止"
+// in the language of msgs.
+//
+// A background command was stopped or timed out, as its timeline row says.
+func (msgs Messages) BackgroundStoppedLine() string {
+	return Catalog.Format(msgs.locale, "backgroundStoppedLine", nil)
+}
+
 // BackgroundTasks says "后台任务（{n}）"
 // in the language the app shows.
 //

@@ -136,6 +136,7 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 	}
 	spec := job.Spec{
 		ConversationID: env.ConversationID,
+		CallID:         env.CallID,
 		Command:        command,
 		Workdir:        dir,
 		OutputDir:      env.OutputDir,

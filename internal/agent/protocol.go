@@ -70,7 +70,10 @@ type Part struct {
 	Diff      string `json:"diff,omitempty"`
 	// OutputPath names the saved full output when Output was cut short.
 	OutputPath string `json:"output_path,omitempty"`
-	Truncated  bool   `json:"truncated,omitempty"`
+	// Truncated says Output was cut short.
+	Truncated bool `json:"truncated,omitempty"`
+	// Outcome says how a notice part ended: NoticeDone, NoticeFailed or NoticeStopped.
+	Outcome string `json:"outcome,omitempty"`
 	// StartedAt and CompletedAt say when a tool call began and settled, in Unix milliseconds, so the view can say how long it took.
 	StartedAt   int64 `json:"started_at,omitempty"`
 	CompletedAt int64 `json:"completed_at,omitempty"`
@@ -81,6 +84,21 @@ const (
 	PartText      = "text"
 	PartTool      = "tool"
 	PartReasoning = "reasoning"
+	// PartNotice is the card a quiet notice row draws, as a background command's result.
+	PartNotice = "notice"
+)
+
+// Notice kinds.
+const (
+	// NoticeBackground is a background command that ended.
+	NoticeBackground = "background"
+)
+
+// Notice outcomes.
+const (
+	NoticeDone    = "done"
+	NoticeFailed  = "failed"
+	NoticeStopped = "stopped"
 )
 
 // Part statuses.
@@ -168,6 +186,29 @@ type Message struct {
 	Meta       *MessageMeta
 }
 
+// NoticeCard is what a quiet notice row draws: a status line, the command it ran, and the call it came from.
+type NoticeCard struct {
+	Kind    string
+	Title   string
+	Command string
+	Output  string
+	Path    string
+	// CallID is the tool call that started the work, which the row reveals when clicked.
+	CallID string
+	// Outcome is NoticeDone, NoticeFailed or NoticeStopped.
+	Outcome string
+}
+
+// NoticePart returns the card a notice row draws, or nil.
+func (m *Message) NoticePart() *Part {
+	for i := range m.Parts {
+		if m.Parts[i].Type == PartNotice {
+			return &m.Parts[i]
+		}
+	}
+	return nil
+}
+
 // ResponseMeta is what a provider reported while one reply streamed.
 type ResponseMeta struct {
 	ID        string
@@ -234,6 +275,8 @@ type SendOptions struct {
 	Instructions func() InstructionSnapshot
 	// InstructionsNotice says a change in the interface's language. The loop adds it to the timeline after the first step that sees it.
 	InstructionsNotice func(InstructionChange) string
+	// Notice, when set, draws the wake's quiet row as a card.
+	Notice *NoticeCard
 	// ContextWindow and MaxOutput size the request budget; zero leaves the model's window unknown and skips compaction.
 	ContextWindow int
 	MaxOutput     int

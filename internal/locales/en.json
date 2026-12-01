@@ -122,6 +122,18 @@
       "reason": { "type": "String", "example": "command timed out after 2m0s" }
     }
   },
+  "backgroundFinished": "Completed",
+  "@backgroundFinished": {
+    "description": "A background command finished, as its timeline row says."
+  },
+  "backgroundFailedLine": "Failed",
+  "@backgroundFailedLine": {
+    "description": "A background command failed, as its timeline row says."
+  },
+  "backgroundStoppedLine": "Stopped",
+  "@backgroundStoppedLine": {
+    "description": "A background command was stopped or timed out, as its timeline row says."
+  },
   "backgroundTasks": "Background tasks ({n})",
   "@backgroundTasks": {
     "description": "How many background commands the conversation is running.",

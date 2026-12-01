@@ -291,6 +291,50 @@ func TestPartsAndPermissions(t *testing.T) {
 	}
 }
 
+// A notice card comes back from a reopened database.
+func TestNoticeCardRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv := agent.NewConversation(1)
+	conv.NoticeCard("stopped", &agent.NoticeCard{
+		Kind:    agent.NoticeBackground,
+		Title:   "stopped",
+		Command: "npm run dev",
+		Output:  "ready",
+		Path:    "shell.log",
+		Outcome: agent.NoticeFailed,
+	})
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	chats, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	part := chats.Conversations[0].Messages[0].NoticePart()
+	if part == nil {
+		t.Fatal("no notice card")
+	}
+	if got := chats.Conversations[0].Messages[0].Text; got != "stopped" {
+		t.Errorf("text %q", got)
+	}
+	if part.Tool != agent.NoticeBackground || part.Text != "stopped" || part.Input != "npm run dev" ||
+		part.Output != "ready" || part.OutputPath != "shell.log" || part.Status != agent.PartError {
+		t.Errorf("part %+v", part)
+	}
+}
+
 // A message's model call metadata comes back from a reopened database.
 func TestMessageMetaRoundTrip(t *testing.T) {
 	dir := t.TempDir()

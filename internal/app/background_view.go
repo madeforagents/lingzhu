@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+
 	"lingzhu/internal/agent"
 	"lingzhu/internal/job"
 
@@ -128,4 +130,118 @@ func (a *App) stopBackground(id string) {
 	if a.Win != nil {
 		a.Win.Invalidate()
 	}
+}
+
+// noticeLine draws a background result as one quiet line, which reveals the call that started it.
+func (a *App) noticeLine(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part) {
+	t := c.Theme()
+	key := fmt.Sprintf("%d:notice:%d", conv.ID, m.ID)
+	open := a.view.openPart(key)
+	color := t.Text
+	switch part.Outcome {
+	case agent.NoticeFailed:
+		color = t.Danger
+	case agent.NoticeStopped:
+		color = t.Warning
+	}
+	clickable := part.ToolCallID != "" || part.Output != ""
+	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
+		row := ui.Row(c).
+			FillWidth().
+			MinHeight(28).
+			Padding(0, 6).
+			AlignItems(ui.Center).
+			Gap(8).
+			Radius(6)
+		if clickable {
+			row.Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(part.Text + " " + part.Input)
+			if row.Hovered() {
+				row.Background(t.SurfaceHover)
+			}
+			row.OnClick(func() {
+				if a.revealCall(conv, part.ToolCallID) {
+					return
+				}
+				*open = !*open
+				if a.Win != nil {
+					a.Win.Invalidate()
+				}
+			})
+		}
+		row.Children(func() {
+			ui.Box(c).Size(6, 6).Radius(3).Background(color).Shrink(0)
+			ui.Text(c, part.Text).FontSize(12).FontWeight(530).TextColor(color).Shrink(0)
+			ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, part.Input).
+				Font("monospace").
+				FontSize(11).
+				TextColor(t.TextMuted).
+				MaxLines(1).
+				Grow(1)
+		})
+		if *open && part.ToolCallID == "" {
+			a.noticeOutput(c, part)
+		}
+	})
+}
+
+// noticeOutput shows a notice's output when its call is no longer in the timeline.
+func (a *App) noticeOutput(c *ui.Context, part *agent.Part) {
+	t := c.Theme()
+	output := part.Output
+	if output == "" && part.OutputPath != "" {
+		output = job.Preview(part.OutputPath)
+	}
+	ui.Column(c).FillWidth().Padding(0, 6).Children(func() {
+		ui.Column(c).
+			FillWidth().
+			Padding(6, 8).
+			Gap(4).
+			Radius(6).
+			Background(t.Surface).
+			Children(func() {
+				if output != "" {
+					ui.Text(c, output).
+						Font("monospace").
+						FontSize(11).
+						TextColor(t.TextMuted).
+						MaxLines(10).
+						Selectable()
+				}
+				if part.OutputPath != "" {
+					ui.Text(c, a.text.ToolOutputSaved(part.OutputPath)).
+						FontSize(10).
+						TextColor(t.TextMuted).
+						MaxLines(2).
+						Selectable()
+				}
+			})
+	})
+}
+
+// revealCall opens the call that started background work and scrolls to it.
+func (a *App) revealCall(conv *agent.Conversation, callID string) bool {
+	if callID == "" {
+		return false
+	}
+	for i, row := range a.rowsFor(conv) {
+		if row.kind != chatRowActivity {
+			continue
+		}
+		for _, ref := range row.parts {
+			if ref.part.Type != agent.PartTool || ref.part.ToolCallID != callID {
+				continue
+			}
+			*a.view.openPart(fmt.Sprintf("%d:g%d:%d", conv.ID, row.parts[0].message.ID, row.parts[0].index)) = true
+			*a.view.openPart(fmt.Sprintf("%d:%d:%d", conv.ID, ref.message.ID, ref.index)) = true
+			if list := a.view.lists[conv.ID]; list != nil {
+				list.ScrollTo(i, ui.Start)
+			}
+			if a.Win != nil {
+				a.Win.Invalidate()
+			}
+			return true
+		}
+	}
+	return false
 }

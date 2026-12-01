@@ -302,14 +302,16 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 }
 
 // wake adds a background notice and streams the model's reply to it without a user message.
-func (a *App) wake(conv *agent.Conversation, text string) bool {
+func (a *App) wake(conv *agent.Conversation, text string, card *agent.NoticeCard) bool {
 	if conv.ModelProvider == "" || conv.ModelID == "" {
 		ref := a.modelRef(conv)
 		conv.ModelProvider = ref.Provider
 		conv.ModelID = ref.Model
 	}
 	post := a.postFor(conv)
-	if !conv.Wake(text, a.sendOptions(conv, post)) {
+	options := a.sendOptions(conv, post)
+	options.Notice = card
+	if !conv.Wake(text, options) {
 		return false
 	}
 	delete(a.pausedQueues, conv.ID)

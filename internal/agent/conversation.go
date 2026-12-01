@@ -108,12 +108,42 @@ func (conv *Conversation) Send(text string, opts SendOptions) bool {
 
 // Notice adds a quiet event to the timeline without asking the model to reply.
 func (conv *Conversation) Notice(text string) bool {
+	return conv.notice(text, nil)
+}
+
+// NoticeCard adds a quiet event whose row draws card instead of a plain line.
+func (conv *Conversation) NoticeCard(text string, card *NoticeCard) bool {
+	return conv.notice(text, card)
+}
+
+// notice adds a quiet event, drawing card when one is given.
+func (conv *Conversation) notice(text string, card *NoticeCard) bool {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return false
 	}
 	conv.UpdatedAt = time.Now()
-	conv.add(RoleNotice, text, true)
+	m := conv.add(RoleNotice, text, true)
+	if card != nil {
+		status := PartDone
+		if card.Outcome == NoticeFailed {
+			status = PartError
+		}
+		m.Parts = []Part{
+			{Type: PartText, Text: text, Status: PartDone},
+			{
+				Type:       PartNotice,
+				Status:     status,
+				Tool:       card.Kind,
+				Text:       card.Title,
+				Input:      card.Command,
+				Output:     card.Output,
+				OutputPath: card.Path,
+				ToolCallID: card.CallID,
+				Outcome:    card.Outcome,
+			},
+		}
+	}
 	return true
 }
 
@@ -123,8 +153,9 @@ func (conv *Conversation) Wake(text string, opts SendOptions) bool {
 	if text == "" || conv.Busy() {
 		return false
 	}
-	conv.UpdatedAt = time.Now()
-	conv.add(RoleNotice, text, true)
+	if !conv.notice(text, opts.Notice) {
+		return false
+	}
 	if opts.OnStart != nil {
 		opts.OnStart()
 	}

@@ -123,14 +123,14 @@ func (a *App) afterTurn(conv *agent.Conversation) {
 		return
 	}
 	if notices := a.pendingNotices[conv.ID]; len(notices) > 0 {
-		text := notices[0]
+		notice := notices[0]
 		if len(notices) == 1 {
 			delete(a.pendingNotices, conv.ID)
 		} else {
 			a.pendingNotices[conv.ID] = notices[1:]
 		}
-		if !a.wake(conv, text) {
-			a.pendingNotices[conv.ID] = append([]string{text}, a.pendingNotices[conv.ID]...)
+		if !a.wake(conv, notice.text, notice.card) {
+			a.pendingNotices[conv.ID] = append([]pendingNotice{notice}, a.pendingNotices[conv.ID]...)
 		}
 		return
 	}
