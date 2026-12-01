@@ -29,7 +29,7 @@ func (a *App) sidebar(c *ui.Context) {
 			})
 			components.NavRow(c, components.NavRowProps{
 				Label:   a.text.NewChat(),
-				Icon:    components.NavIconPlus,
+				Icon:    components.NavIconNewChat,
 				Primary: true,
 				OnClick: func() { a.newChat() },
 			})

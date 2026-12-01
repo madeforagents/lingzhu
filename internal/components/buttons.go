@@ -7,8 +7,8 @@ type NavIcon uint8
 
 const (
 	NavIconNone NavIcon = iota
-	// NavIconPlus draws a plus, as a new chat row.
-	NavIconPlus
+	// NavIconNewChat draws a square with a pen, as a new chat row.
+	NavIconNewChat
 	// NavIconSliders draws three sliders, as a settings row.
 	NavIconSliders
 	// NavIconSearch draws a magnifier, as a search row.
@@ -93,8 +93,8 @@ func NavRow(c *ui.Context, p NavRowProps) ui.Element {
 			icon := ui.Box(c).Size(16, 16).AccessHidden(true)
 			icon.Draw(func(painter *ui.Painter, r ui.Rect) {
 				switch p.Icon {
-				case NavIconPlus:
-					drawPlusGlyph(painter, r, ink)
+				case NavIconNewChat:
+					drawNewChatGlyph(painter, r, ink)
 				case NavIconSliders:
 					drawSlidersGlyph(painter, r, ink)
 				case NavIconSearch:
@@ -114,11 +114,15 @@ func NavRow(c *ui.Context, p NavRowProps) ui.Element {
 	return row
 }
 
-// drawPlusGlyph draws a plus in the middle of r.
-func drawPlusGlyph(p *ui.Painter, r ui.Rect, ink ui.Color) {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.Line(cx-4, cy, cx+4, cy, 1.25, ink)
-	p.Line(cx, cy-4, cx, cy+4, 1.25, ink)
+// newChatGlyph is Lucide's square-pen outline on a 24-unit grid.
+var newChatGlyph = ui.MustParsePath("M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7 " +
+	"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z")
+
+// drawNewChatGlyph draws an outlined square with a pen at its top-right corner.
+func drawNewChatGlyph(p *ui.Painter, r ui.Rect, ink ui.Color) {
+	p.Transform(ui.Scaling(r.W/24, r.H/24).Then(ui.Translation(r.X, r.Y)), 0, 0, func() {
+		p.StrokePath(newChatGlyph, 2, ink)
+	})
 }
 
 // drawSlidersGlyph draws three sliders with their handles.

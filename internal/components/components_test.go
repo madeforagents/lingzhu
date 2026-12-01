@@ -12,7 +12,7 @@ func TestNavRow(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		NavRow(c, NavRowProps{
 			Label:   "New chat",
-			Icon:    NavIconPlus,
+			Icon:    NavIconNewChat,
 			Primary: true,
 			OnClick: func() { clicked = true },
 		})
