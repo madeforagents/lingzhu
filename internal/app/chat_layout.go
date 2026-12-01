@@ -24,6 +24,9 @@ const (
 // chatTail is the space the list keeps between its last row and the dock floating over it.
 const chatTail float32 = 16
 
+// chatFade is how far above the dock the timeline dims out, so content scrolling under it never shows a cut edge.
+const chatFade float32 = 36
+
 // activityRow is the clickable line of a timeline row: it keeps its padding, and borrows it back from the gaps unless it sits inside an open group.
 func activityRow(row ui.Element, nested bool) ui.Element {
 	row.MinHeight(28).Padding(chatRowPad, 0)

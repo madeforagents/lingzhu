@@ -164,6 +164,7 @@ func (a *App) chat(c *ui.Context) {
 						Grow(1).
 						Padding(chatListPadTop, chatGutter, pad, chatGutter).
 						Gap(0)
+					a.chatFade(c)
 					show := !atEnd && scroll.farFromEnd(conv.ID, count, list)
 					if show {
 						a.jumpToLatest(c, list)
@@ -186,6 +187,18 @@ func (a *App) dock(c *ui.Context, conv *agent.Conversation) {
 		a.queuedPrompts(c, conv)
 		a.composer(c, conv)
 	})
+}
+
+// chatFade dims the timeline's end into the background, so content scrolling under the dock fades instead of cutting at its edge.
+func (a *App) chatFade(c *ui.Context) {
+	t := c.Theme()
+	ui.Box(c).
+		Attach(ui.AnchorBottom, ui.AnchorBottom).
+		FillWidth().
+		Height(a.view.dockHeight+chatFade).
+		Gradient(t.Background.Alpha(0), t.Background, 180).
+		IgnoreInput(true).
+		AccessHidden(true)
 }
 
 // measureDock records the height the dock took, which the list reserves at its end and asks a frame to apply.

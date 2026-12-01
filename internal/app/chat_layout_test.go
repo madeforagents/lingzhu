@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"lingzhu/internal/agent"
@@ -63,6 +64,39 @@ func TestChatColumnAlignment(t *testing.T) {
 	}
 	if math.Abs(float64(user.X+user.W-column)) > 1 {
 		t.Errorf("the user's bubble ends at %.1f, the column at %.1f", user.X+user.W, column)
+	}
+}
+
+// The timeline fades into the background above the dock, so scrolled content never shows a cut edge under it.
+func TestChatEndFadesUnderDock(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "问题", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Text: strings.Repeat("这一行文字会排到右边去，并且一直排到窗口的底边。\n", 120), Done: true},
+	}
+	tt := ui.NewTester(a.View, 1100, 760)
+	for i := 0; i < 3; i++ {
+		tt.Frame()
+	}
+	a.view.listFor(conv.ID).ScrollTo(0, ui.Start)
+	tt.Frame()
+	tt.Frame()
+
+	img := tt.Image()
+	bounds := img.Bounds()
+	dark := 0
+	for y := bounds.Max.Y - 8; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			r, g, bl, _ := img.At(x, y).RGBA()
+			if int(r>>8)+int(g>>8)+int(bl>>8) < 500 {
+				dark++
+			}
+		}
+	}
+	if dark > 0 {
+		t.Errorf("%d pixels show under the dock, so the timeline does not fade into the background there", dark)
 	}
 }
 
