@@ -549,3 +549,35 @@ func TestStreamErrorKind(t *testing.T) {
 		t.Errorf("english error %q", failure.Error())
 	}
 }
+
+// A refusal for context length is reported as the overflow sentinel, so the agent can compact and retry.
+func TestStreamContextOverflow(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, `{"error":{"code":"context_length_exceeded","message":"This model's maximum context length is 8192 tokens."}}`)
+	}))
+	defer srv.Close()
+
+	_, err := New(provider.Config{BaseURL: srv.URL}, "test-model", "key").Stream(context.Background(), nil, nil)
+	if !errors.Is(err, agent.ErrContextOverflow) {
+		t.Fatalf("error %v", err)
+	}
+	var failure *Error
+	if !errors.As(err, &failure) || !failure.Overflow {
+		t.Errorf("failure %+v", failure)
+	}
+}
+
+// Other failed statuses are not context overflows.
+func TestStreamStatusIsNotOverflow(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, "bad key")
+	}))
+	defer srv.Close()
+
+	_, err := New(provider.Config{BaseURL: srv.URL}, "test-model", "bad").Stream(context.Background(), nil, nil)
+	if errors.Is(err, agent.ErrContextOverflow) {
+		t.Errorf("error %v counts as overflow", err)
+	}
+}

@@ -106,6 +106,9 @@ const (
 // ErrDismissed says the user closed a prompt a tool opened, which is not a failure of the call.
 var ErrDismissed = errors.New("the user dismissed the prompt")
 
+// ErrContextOverflow marks a request a provider refused because it is longer than the model's context window.
+var ErrContextOverflow = errors.New("context window exceeded")
+
 // ErrToolLimit says a reply stopped after too many tool calls.
 const ErrToolLimit = "tool call limit reached"
 

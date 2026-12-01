@@ -116,6 +116,38 @@
       "path": { "type": "String", "example": "C:/Users/me/AppData/Local/Lingzhu/tool-output/tool-1.txt" }
     }
   },
+  "backgroundDone": "后台命令已完成（退出码 {exit}）。",
+  "@backgroundDone": {
+    "description": "A background command finished.",
+    "placeholders": {
+      "exit": { "type": "int", "example": "0" }
+    }
+  },
+  "backgroundFailed": "后台命令失败：{message}。",
+  "@backgroundFailed": {
+    "description": "A background command failed before it could finish.",
+    "placeholders": {
+      "message": { "type": "String", "example": "the app stopped before the command finished" }
+    }
+  },
+  "backgroundStopped": "后台命令已停止：{reason}。",
+  "@backgroundStopped": {
+    "description": "A background command was stopped or timed out.",
+    "placeholders": {
+      "reason": { "type": "String", "example": "command timed out after 2m0s" }
+    }
+  },
+  "backgroundTasks": "后台任务（{n}）",
+  "@backgroundTasks": {
+    "description": "How many background commands the conversation is running.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "backgroundRunning": "运行中",
+  "backgroundStopping": "停止中",
+  "backgroundStop": "停止",
+  "backgroundUserStopped": "用户停止了命令",
   "jumpToLatest": "回到最新",
   "queueTitle": "待发送（{n}）",
   "@queueTitle": {

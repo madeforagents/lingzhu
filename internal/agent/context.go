@@ -9,8 +9,12 @@ import (
 )
 
 const (
-	// compactKeepTurns is how many recent user turns stay verbatim when the older history is summarized.
-	compactKeepTurns = 6
+	// compactKeepShare is the share of the request budget kept verbatim beside the summary.
+	compactKeepShare = 3
+	// compactKeepMax bounds the tokens kept verbatim beside the summary.
+	compactKeepMax = 15_000
+	// compactKeepMin is the least the summary keeps when the budget allows.
+	compactKeepMin = 1_000
 	// compactMaxSummaryChars bounds what a model may write back.
 	compactMaxSummaryChars = 24_000
 	// compactMaxTranscriptChars bounds the text sent to the summarizer.
@@ -19,10 +23,17 @@ const (
 	compactMessageChars = 4_000
 	// requestToolResultChars bounds one tool result sent to the model when compaction cannot free enough room.
 	requestToolResultChars = 4_000
+	// requestToolResultRetryChars bounds one tool result when an overflow retry has to make room.
+	requestToolResultRetryChars = 800
+	// summaryContinuation replaces a summarized last user message, so a request still starts with a user turn.
+	summaryContinuation = "The earlier conversation is summarized above. Continue from the latest step."
 )
 
+// overflowShrinkPercents is how far each retry aims below the request a provider refused as too long.
+var overflowShrinkPercents = []int{85, 70, 50, 35}
+
 // compactionPrompt tells the model what a summary must preserve.
-const compactionPrompt = `You compact a coding-agent conversation so it can continue in a smaller context window. Summarize the user's goals, decisions made, files read or changed, commands run and their important output, unresolved problems, and the next steps. Keep paths, identifiers, and exact values that matter. Reply with only the summary, in under 800 words.`
+const compactionPrompt = `You compact a coding-agent conversation so it can continue in a smaller context window. Summarize the user's goals and latest request, decisions made, files read or changed, commands run and their important output, unresolved problems, and the next steps. Keep paths, identifiers, and exact values that matter. Reply with only the summary, in under 800 words.`
 
 // estimateTokens approximates a text's token count: ASCII bytes count four to a token, and other characters count one each.
 func estimateTokens(text string) int {
@@ -79,30 +90,123 @@ func (conv *Conversation) contextBudget(opts SendOptions) int {
 	return budget - reserve
 }
 
-// historyTokens estimates what the next request will carry.
-func (conv *Conversation) historyTokens(prompt string, tools []ToolDef) int {
-	return estimateMessagesTokens(conv.history(prompt), tools)
+// requestTokens estimates what the next request carries: a measured prompt when the provider reported one, plus an estimate of what came after it.
+func (conv *Conversation) requestTokens(messages []Message, tools []ToolDef, opts SendOptions) int {
+	anchor := -1
+	for i := len(messages) - 1; i >= 0; i-- {
+		m := messages[i]
+		if m.Role != RoleAssistant || m.Meta == nil || m.Meta.Tokens == nil {
+			continue
+		}
+		if opts.Request.Provider != "" && m.Meta.Provider != "" && m.Meta.Provider != opts.Request.Provider {
+			continue
+		}
+		if opts.Request.Model != "" && m.Meta.Model != "" && m.Meta.Model != opts.Request.Model {
+			continue
+		}
+		anchor = i
+		break
+	}
+	if anchor < 0 {
+		return estimateMessagesTokens(messages, tools)
+	}
+	usage := messages[anchor].Meta.Tokens
+	measured := promptTokens(usage)
+	if measured <= 0 {
+		return estimateMessagesTokens(messages, tools)
+	}
+	// The next request replays the assistant reply, whose size the provider counted as output.
+	total := measured + usage.Output + usage.Reasoning
+	return total + estimateMessagesTokens(messages[anchor+1:], nil)
+}
+
+// promptTokens is the prompt size a provider reported, counting cache reads only when the input leaves them out.
+func promptTokens(usage *TokenUsage) int {
+	if usage == nil {
+		return 0
+	}
+	prompt := usage.Input
+	if usage.CacheRead > usage.Input {
+		prompt += usage.CacheRead + usage.CacheWrite
+	}
+	return prompt
+}
+
+// messageCost estimates one stored message's share of a request.
+func messageCost(m *Message) int {
+	total := 4 + estimateTokens(m.Text)
+	for _, call := range m.ToolCalls {
+		total += estimateTokens(call.Name) + estimateTokens(call.Arguments) + 4
+	}
+	return total
+}
+
+// compactKeepTokens is how much recent history stays verbatim beside the summary.
+func compactKeepTokens(budget int) int {
+	keep := budget / compactKeepShare
+	if keep > compactKeepMax {
+		keep = compactKeepMax
+	}
+	if keep < compactKeepMin {
+		keep = compactKeepMin
+	}
+	if keep > budget/2 {
+		keep = budget / 2
+	}
+	if keep < 1 {
+		keep = 1
+	}
+	return keep
+}
+
+// overflowTarget is the request size an overflow retry aims for, as a share of the refused request.
+func overflowTarget(current, attempt int) int {
+	if current <= 0 || attempt < 1 {
+		return 0
+	}
+	if attempt > len(overflowShrinkPercents) {
+		attempt = len(overflowShrinkPercents)
+	}
+	target := current * overflowShrinkPercents[attempt-1] / 100
+	if target < 256 {
+		target = 256
+	}
+	return target
 }
 
 // fitMessages caps tool results when a single turn is too large to compact. The stored conversation keeps the full text.
 func fitMessages(messages []Message, tools []ToolDef, budget int) []Message {
-	if budget <= 0 || estimateMessagesTokens(messages, tools) <= budget {
+	return fitMessagesWithin(messages, tools, budget, requestToolResultChars)
+}
+
+// fitMessagesWithin caps tool results at limit characters when a request over budget cannot be compacted further.
+func fitMessagesWithin(messages []Message, tools []ToolDef, budget, limit int) []Message {
+	if budget <= 0 {
 		return messages
+	}
+	if limit >= requestToolResultChars && estimateMessagesTokens(messages, tools) <= budget {
+		return messages
+	}
+	if limit <= 0 {
+		limit = requestToolResultChars
 	}
 	out := append([]Message(nil), messages...)
 	for i := range out {
-		if out[i].Role != RoleTool || utf8.RuneCountInString(out[i].Text) <= requestToolResultChars {
+		if out[i].Role != RoleTool || utf8.RuneCountInString(out[i].Text) <= limit {
 			continue
 		}
-		out[i].Text = clipRunes(out[i].Text, requestToolResultChars) + "\n(tool output shortened to fit the context)"
+		out[i].Text = clipRunes(out[i].Text, limit) + "\n(tool output shortened to fit the context)"
 	}
 	return out
 }
 
 // compactIfNeeded summarizes older turns when the request would exceed the model's budget. It reports whether it changed the conversation.
-func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions, prompt string, tools []ToolDef, post func(func())) bool {
+func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions, prompt string, tools []ToolDef, target int, post func(func())) bool {
 	budget := conv.contextBudget(opts)
-	if budget <= 0 || opts.Model == nil || conv.historyTokens(prompt, tools) <= budget {
+	if target > 0 && (budget <= 0 || target < budget) {
+		budget = target
+	}
+	if budget <= 0 || opts.Model == nil || conv.requestTokens(conv.history(prompt), tools, opts) <= budget {
 		return false
 	}
 	conv.Compacting = true
@@ -117,15 +221,13 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 	}()
 
 	changed := false
+	keep := compactKeepTokens(budget)
 	for attempt := 0; attempt < 3; attempt++ {
-		keep := compactKeepTurns
-		switch attempt {
-		case 1:
-			keep = 3
-		case 2:
-			keep = 1
+		use := keep >> attempt
+		if use < 500 {
+			use = 500
 		}
-		compacted, possible := conv.compact(ctx, opts, budget, keep)
+		compacted, possible := conv.compact(ctx, opts, budget, use)
 		if !possible {
 			continue
 		}
@@ -133,7 +235,7 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 			break
 		}
 		changed = true
-		conv.ContextTokens = conv.historyTokens(prompt, tools)
+		conv.ContextTokens = conv.requestTokens(conv.history(prompt), tools, opts)
 		if post != nil {
 			post(func() {})
 		}
@@ -144,9 +246,9 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 	return changed
 }
 
-// compact summarizes the messages before the last keep user turns. possible is false when there is nothing old enough to summarize.
+// compact summarizes the messages before the recent tail. possible is false when there is nothing old enough to summarize.
 func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget, keep int) (compacted, possible bool) {
-	cutoff := cutoffForTurns(conv.Messages, conv.SummaryCutoff, keep)
+	cutoff := cutoffForBudget(conv.Messages, conv.SummaryCutoff, keep)
 	if cutoff <= conv.SummaryCutoff {
 		return false, false
 	}
@@ -202,29 +304,70 @@ func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget,
 	return true, true
 }
 
-// cutoffForTurns returns the ID of the message before the last keep user turns after after. Zero means there is nothing old enough to summarize.
-func cutoffForTurns(messages []*Message, after uint64, keep int) uint64 {
-	if keep < 1 {
-		keep = 1
+// cutoffForBudget returns the ID of the last message summarized, keeping the newest tail within keep tokens.
+func cutoffForBudget(messages []*Message, after uint64, keep int) uint64 {
+	end := len(messages)
+	for end > 0 && messages[end-1].ID <= after {
+		end--
 	}
-	start := -1
-	for i := len(messages) - 1; i >= 0; i-- {
+	if end <= 0 {
+		return after
+	}
+	latestUser := -1
+	for i := end - 1; i >= 0; i-- {
 		if messages[i].ID <= after {
 			break
 		}
-		if messages[i].Role != RoleUser {
-			continue
-		}
-		keep--
-		if keep == 0 {
-			start = i
+		if messages[i].Role == RoleUser {
+			latestUser = i
 			break
 		}
 	}
-	if start <= 0 {
+	if latestUser < 0 {
 		return after
 	}
-	return messages[start-1].ID
+	total := 0
+	for i := latestUser; i < end; i++ {
+		total += messageCost(messages[i])
+	}
+	if latestUser > 0 {
+		start := latestUser
+		for i := latestUser - 1; i > 0; i-- {
+			m := messages[i]
+			if m.ID <= after {
+				break
+			}
+			cost := messageCost(m)
+			if total+cost > keep {
+				break
+			}
+			total += cost
+			if m.Role == RoleUser {
+				start = i
+			}
+		}
+		return messages[start-1].ID
+	}
+	if total <= keep {
+		return after
+	}
+	best := -1
+	sum := 0
+	for i := end - 1; i > 0; i-- {
+		m := messages[i]
+		cost := messageCost(m)
+		if best >= 0 && sum+cost > keep {
+			break
+		}
+		sum += cost
+		if m.Role == RoleAssistant {
+			best = i
+		}
+	}
+	if best <= 0 {
+		return after
+	}
+	return messages[best-1].ID
 }
 
 // compactionTranscript builds the previous summary and the old messages for the summarizer, bounded to what its own request can carry.

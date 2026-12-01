@@ -101,6 +101,38 @@
       "path": { "type": "String", "example": "C:/Users/me/AppData/Local/Lingzhu/tool-output/tool-1.txt" }
     }
   },
+  "backgroundDone": "Background command finished (exit {exit}).",
+  "@backgroundDone": {
+    "description": "A background command finished.",
+    "placeholders": {
+      "exit": { "type": "int", "example": "0" }
+    }
+  },
+  "backgroundFailed": "Background command failed: {message}.",
+  "@backgroundFailed": {
+    "description": "A background command failed before it could finish.",
+    "placeholders": {
+      "message": { "type": "String", "example": "the app stopped before the command finished" }
+    }
+  },
+  "backgroundStopped": "Background command stopped: {reason}.",
+  "@backgroundStopped": {
+    "description": "A background command was stopped or timed out.",
+    "placeholders": {
+      "reason": { "type": "String", "example": "command timed out after 2m0s" }
+    }
+  },
+  "backgroundTasks": "Background tasks ({n})",
+  "@backgroundTasks": {
+    "description": "How many background commands the conversation is running.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "backgroundRunning": "Running",
+  "backgroundStopping": "Stopping",
+  "backgroundStop": "Stop",
+  "backgroundUserStopped": "the user stopped the command",
   "jumpToLatest": "Jump to latest",
   "queueTitle": "Queued ({n})",
   "@queueTitle": {

@@ -167,6 +167,7 @@ func (a *App) chat(c *ui.Context) {
 				})
 		}
 		a.workingRow(c, conv)
+		a.backgroundTasks(c, conv)
 		a.queuedPrompts(c, conv)
 		a.composer(c, conv)
 	})

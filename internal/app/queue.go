@@ -122,6 +122,18 @@ func (a *App) afterTurn(conv *agent.Conversation) {
 	if a.closed || conv.Closed || conv.Busy() || a.conversation(conv.ID) != conv {
 		return
 	}
+	if notices := a.pendingNotices[conv.ID]; len(notices) > 0 {
+		text := notices[0]
+		if len(notices) == 1 {
+			delete(a.pendingNotices, conv.ID)
+		} else {
+			a.pendingNotices[conv.ID] = notices[1:]
+		}
+		if !a.wake(conv, text) {
+			a.pendingNotices[conv.ID] = append([]string{text}, a.pendingNotices[conv.ID]...)
+		}
+		return
+	}
 	if text, ok := a.steerQueues[conv.ID]; ok {
 		delete(a.steerQueues, conv.ID)
 		delete(a.pausedQueues, conv.ID)

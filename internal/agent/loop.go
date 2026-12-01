@@ -62,49 +62,62 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				prompt = systemPrompt(conv.Workspace, defs, next.Text)
 			}
 		}
-		messages := conv.history(prompt)
-		conv.ContextTokens = estimateMessagesTokens(messages, defs)
-		post(func() {})
-		if conv.compactIfNeeded(ctx, opts, prompt, defs, post) {
-			messages = conv.history(prompt)
-			conv.ContextTokens = estimateMessagesTokens(messages, defs)
-			post(func() {})
-		}
-		messages = fitMessages(messages, defs, conv.contextBudget(opts))
-		conv.ContextTokens = estimateMessagesTokens(messages, defs)
-		post(func() {})
-		reply, position := addReply(conv, opts)
-		modelStep := NewStep(StepChat, reply.ID, opts.Request)
-		if reply.Meta != nil {
-			reply.Meta.StepID = modelStep.ID
-		}
-		emitStep(opts, modelStep)
-		emitMessage(opts, position, reply)
-		ch, err := model.Stream(ctx, messages, defs)
-		if err != nil {
-			if ctx.Err() == nil {
-				reply.Err = sayError(opts, err)
-				finishWithError(reply, err)
-				modelStep.Fail(err)
-				reply.PartsDone()
-				emitStep(opts, modelStep)
-				emitMessage(opts, position, reply)
-				post(func() {})
-			} else {
-				modelStep.Cancel(ctx.Err())
-				emitStep(opts, modelStep)
-			}
-			return
-		}
 		textPart := -1
 		reasoningPart := -1
 		pending := map[int]*pendingCall{}
-		for chunk := range ch {
-			if chunk.Err != nil {
+		var (
+			reply       *Message
+			position    int
+			modelStep   *Step
+			overflow    int
+			retryStream bool
+		)
+		for {
+			messages := conv.history(prompt)
+			conv.ContextTokens = conv.requestTokens(messages, defs, opts)
+			post(func() {})
+			if conv.compactIfNeeded(ctx, opts, prompt, defs, 0, post) {
+				messages = conv.history(prompt)
+				conv.ContextTokens = conv.requestTokens(messages, defs, opts)
+				post(func() {})
+			}
+			budget := conv.contextBudget(opts)
+			if overflow > 0 {
+				budget = overflowTarget(conv.ContextTokens, overflow)
+				messages = fitMessagesWithin(messages, defs, budget, requestToolResultRetryChars)
+			} else {
+				messages = fitMessages(messages, defs, budget)
+			}
+			conv.ContextTokens = conv.requestTokens(messages, defs, opts)
+			post(func() {})
+			if reply == nil {
+				reply, position = addReply(conv, opts)
+			} else {
+				resetReply(reply, opts)
+			}
+			textPart = -1
+			reasoningPart = -1
+			pending = map[int]*pendingCall{}
+			modelStep = NewStep(StepChat, reply.ID, opts.Request)
+			if reply.Meta != nil {
+				reply.Meta.StepID = modelStep.ID
+			}
+			emitStep(opts, modelStep)
+			emitMessage(opts, position, reply)
+			ch, err := model.Stream(ctx, messages, defs)
+			if err != nil {
+				if ctx.Err() == nil && overflow < len(overflowShrinkPercents) && errors.Is(err, ErrContextOverflow) {
+					modelStep.Fail(err)
+					emitStep(opts, modelStep)
+					if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), post) {
+						overflow++
+						continue
+					}
+				}
 				if ctx.Err() == nil {
-					reply.Err = sayError(opts, chunk.Err)
-					finishWithError(reply, chunk.Err)
-					modelStep.Fail(chunk.Err)
+					reply.Err = sayError(opts, err)
+					finishWithError(reply, err)
+					modelStep.Fail(err)
 					reply.PartsDone()
 					emitStep(opts, modelStep)
 					emitMessage(opts, position, reply)
@@ -115,48 +128,79 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				}
 				return
 			}
-			if chunk.Response != nil {
-				mergeResponse(reply, chunk.Response)
-				modelStep.MergeResponse(chunk.Response)
-			}
-			if chunk.Reasoning != "" {
-				noteFirstToken(reply, modelStep)
-				if reasoningPart < 0 {
-					reply.Parts = append(reply.Parts, Part{Type: PartReasoning, Status: PartStreaming})
-					reasoningPart = len(reply.Parts) - 1
-					emitMessage(opts, position, reply)
+			retryStream = false
+			for chunk := range ch {
+				if chunk.Err != nil {
+					if ctx.Err() == nil && overflow < len(overflowShrinkPercents) && errors.Is(chunk.Err, ErrContextOverflow) && noReplyContent(reply) {
+						modelStep.Fail(chunk.Err)
+						emitStep(opts, modelStep)
+						if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), post) {
+							overflow++
+							retryStream = true
+							break
+						}
+					}
+					if ctx.Err() == nil {
+						reply.Err = sayError(opts, chunk.Err)
+						finishWithError(reply, chunk.Err)
+						modelStep.Fail(chunk.Err)
+						reply.PartsDone()
+						emitStep(opts, modelStep)
+						emitMessage(opts, position, reply)
+						post(func() {})
+					} else {
+						modelStep.Cancel(ctx.Err())
+						emitStep(opts, modelStep)
+					}
+					return
 				}
-				reply.Parts[reasoningPart].Text += chunk.Reasoning
-				post(func() {})
-			}
-			if chunk.Text != "" {
-				noteFirstToken(reply, modelStep)
-				if textPart < 0 {
-					reply.Parts = append(reply.Parts, Part{Type: PartText, Status: PartStreaming})
-					textPart = len(reply.Parts) - 1
-					emitMessage(opts, position, reply)
+				if chunk.Response != nil {
+					mergeResponse(reply, chunk.Response)
+					modelStep.MergeResponse(chunk.Response)
 				}
-				reply.Text += chunk.Text
-				reply.Parts[textPart].Text += chunk.Text
-				post(func() {})
-			}
-			if chunk.ToolCall != nil {
-				noteFirstToken(reply, modelStep)
-				call := pending[chunk.ToolCall.Index]
-				if call == nil {
-					call = &pendingCall{}
-					pending[chunk.ToolCall.Index] = call
+				if chunk.Reasoning != "" {
+					noteFirstToken(reply, modelStep)
+					if reasoningPart < 0 {
+						reply.Parts = append(reply.Parts, Part{Type: PartReasoning, Status: PartStreaming})
+						reasoningPart = len(reply.Parts) - 1
+						emitMessage(opts, position, reply)
+					}
+					reply.Parts[reasoningPart].Text += chunk.Reasoning
+					post(func() {})
 				}
-				call.add(chunk.ToolCall)
+				if chunk.Text != "" {
+					noteFirstToken(reply, modelStep)
+					if textPart < 0 {
+						reply.Parts = append(reply.Parts, Part{Type: PartText, Status: PartStreaming})
+						textPart = len(reply.Parts) - 1
+						emitMessage(opts, position, reply)
+					}
+					reply.Text += chunk.Text
+					reply.Parts[textPart].Text += chunk.Text
+					post(func() {})
+				}
+				if chunk.ToolCall != nil {
+					noteFirstToken(reply, modelStep)
+					call := pending[chunk.ToolCall.Index]
+					if call == nil {
+						call = &pendingCall{}
+						pending[chunk.ToolCall.Index] = call
+					}
+					call.add(chunk.ToolCall)
+				}
 			}
-		}
-		if ctx.Err() != nil {
-			modelStep.Cancel(ctx.Err())
-			emitStep(opts, modelStep)
-			finishCanceled(reply, ctx.Err())
-			reply.PartsDone()
-			emitMessage(opts, position, reply)
-			return
+			if retryStream {
+				continue
+			}
+			if ctx.Err() != nil {
+				modelStep.Cancel(ctx.Err())
+				emitStep(opts, modelStep)
+				finishCanceled(reply, ctx.Err())
+				reply.PartsDone()
+				emitMessage(opts, position, reply)
+				return
+			}
+			break
 		}
 		modelStep.Complete()
 		emitStep(opts, modelStep)
@@ -289,13 +333,34 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 func addReply(conv *Conversation, opts SendOptions) (*Message, int) {
 	position := len(conv.Messages)
 	reply := conv.add(RoleAssistant, "", false)
-	reply.Meta = &MessageMeta{
+	reply.Meta = newMessageMeta(opts)
+	return reply, position
+}
+
+// newMessageMeta records the model call a reply makes.
+func newMessageMeta(opts SendOptions) *MessageMeta {
+	return &MessageMeta{
 		Provider:        opts.Request.Provider,
 		Model:           opts.Request.Model,
 		ReasoningEffort: opts.Request.ReasoningEffort,
 		CreatedAt:       time.Now().UnixMilli(),
 	}
-	return reply, position
+}
+
+// resetReply clears a reply refused before any content arrived, so the retry writes into the same message.
+func resetReply(m *Message, opts SendOptions) {
+	m.Text = ""
+	m.Done = false
+	m.Err = ""
+	m.Parts = nil
+	m.ToolCalls = nil
+	m.ToolCallID = ""
+	m.Meta = newMessageMeta(opts)
+}
+
+// noReplyContent reports whether a refused reply has nothing worth keeping.
+func noReplyContent(m *Message) bool {
+	return m.Text == "" && len(m.Parts) == 0 && len(m.ToolCalls) == 0
 }
 
 // emitMessage hands a saved-copy of a message to the app at a part boundary.

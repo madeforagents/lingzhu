@@ -106,6 +106,46 @@ func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	return true
 }
 
+// Notice adds a quiet event to the timeline without asking the model to reply.
+func (conv *Conversation) Notice(text string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return false
+	}
+	conv.UpdatedAt = time.Now()
+	conv.add(RoleNotice, text, true)
+	return true
+}
+
+// Wake adds a notice and streams the model's reply to it, without a user message.
+func (conv *Conversation) Wake(text string, opts SendOptions) bool {
+	text = strings.TrimSpace(text)
+	if text == "" || conv.Busy() {
+		return false
+	}
+	conv.UpdatedAt = time.Now()
+	conv.add(RoleNotice, text, true)
+	if opts.OnStart != nil {
+		opts.OnStart()
+	}
+	if opts.Model == nil {
+		return true
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	conv.cancel = cancel
+	conv.running = true
+	if opts.Post == nil {
+		defer cancel()
+		conv.run(ctx, opts)
+		return true
+	}
+	go func() {
+		defer cancel()
+		conv.run(ctx, opts)
+	}()
+	return true
+}
+
 // Stop ends the reply that is streaming.
 func (conv *Conversation) Stop() {
 	n := len(conv.Messages)
@@ -131,8 +171,18 @@ func (conv *Conversation) history(prompt string) []Message {
 	if system != "" {
 		out = append(out, Message{Role: RoleSystem, Text: system})
 	}
-	for _, m := range conv.Messages {
+	lastUser := -1
+	for i := len(conv.Messages) - 1; i >= 0; i-- {
+		if conv.Messages[i].Role == RoleUser {
+			lastUser = i
+			break
+		}
+	}
+	for i, m := range conv.Messages {
 		if conv.Summary != "" && m.ID <= conv.SummaryCutoff {
+			if i == lastUser {
+				out = append(out, Message{Role: RoleUser, Text: summaryContinuation})
+			}
 			continue
 		}
 		if m.Role == RoleAssistant && !m.Done {

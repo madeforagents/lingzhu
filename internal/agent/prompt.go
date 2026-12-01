@@ -17,6 +17,7 @@ func systemPrompt(workspace string, tools []ToolDef, instructions string) string
 	b.WriteString("- Responses are rendered as GitHub-flavored Markdown.\n")
 	if names["shell"] {
 		b.WriteString("- Prefer dedicated tools over shell commands; fall back to the shell when a tool cannot do what you need.\n")
+		b.WriteString("- Run long commands such as dev servers or long builds with the shell tool's background option; you will be notified when they finish.\n")
 		b.WriteString("- Do not chain shell commands with separators like `echo \"====\";` or `printf '---'`; the output becomes noisy in a way that makes the user's side of the conversation worse.\n")
 	}
 	if names["write"] {

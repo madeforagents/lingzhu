@@ -66,6 +66,13 @@ type Error struct {
 	Message string
 	// Err is the underlying failure, for parse and read errors.
 	Err error
+	// Overflow marks a request the service refused because it is larger than the model's context window.
+	Overflow bool
+}
+
+// Is reports the context overflow sentinel for a request the service refused as too long.
+func (e *Error) Is(target error) bool {
+	return e.Overflow && target == agent.ErrContextOverflow
 }
 
 func (e *Error) Error() string {
@@ -213,7 +220,8 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		defer resp.Body.Close()
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, &Error{Kind: ErrStatus, Status: resp.Status, Body: strings.TrimSpace(string(msg))}
+		body := strings.TrimSpace(string(msg))
+		return nil, &Error{Kind: ErrStatus, Status: resp.Status, Body: body, Overflow: contextOverflow(resp.StatusCode, body)}
 	}
 	ch := make(chan agent.Chunk)
 	go func() {
@@ -288,7 +296,7 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 				return
 			}
 			if event.Error != nil {
-				send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrServer, Message: event.Error.Message}})
+				send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrServer, Message: event.Error.Message, Overflow: contextOverflowText(event.Error.Message)}})
 				return
 			}
 			var response *agent.ResponseMeta
@@ -467,6 +475,34 @@ func firstCount(counts ...int) int {
 		}
 	}
 	return 0
+}
+
+// contextOverflow reports a failed status that refused the request for exceeding the context window.
+func contextOverflow(status int, body string) bool {
+	if status != http.StatusBadRequest && status != http.StatusRequestEntityTooLarge && status != http.StatusUnprocessableEntity {
+		return false
+	}
+	return contextOverflowText(body)
+}
+
+// contextOverflowText recognizes the messages providers use for a request longer than the context window.
+func contextOverflowText(text string) bool {
+	lower := strings.ToLower(text)
+	for _, phrase := range []string{
+		"context_length_exceeded",
+		"maximum context length",
+		"context window",
+		"prompt is too long",
+		"input is too long",
+		"too many tokens in",
+		"exceeds the maximum number of tokens",
+		"reduce the length of the messages",
+	} {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
 }
 
 // finishReason maps a provider's finish reason to the names the app keeps.

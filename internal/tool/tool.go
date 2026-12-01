@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/job"
 	"lingzhu/internal/permission"
 )
 
@@ -20,6 +21,12 @@ import (
 type Env struct {
 	Workspace string
 	SessionID string
+	// OutputDir is where a background command writes its output.
+	OutputDir string
+	// ConversationID names the chat a background command reports to.
+	ConversationID uint64
+	// Jobs runs a command in the background and reports when it ends.
+	Jobs *job.Manager
 	// Ask asks the user the question tool's prompts and returns one answer list per prompt.
 	Ask func(context.Context, []QuestionPrompt) ([][]string, error)
 }
@@ -65,6 +72,12 @@ func NewRuntime(workspace, sessionID string, authorize func(context.Context, per
 // SetQuestionHandler lets the question tool ask the user.
 func (r *Runtime) SetQuestionHandler(fn func(context.Context, []QuestionPrompt) ([][]string, error)) {
 	r.env.Ask = fn
+}
+
+// SetJobs lets the shell tool run commands in the background for conversationID.
+func (r *Runtime) SetJobs(jobs *job.Manager, conversationID uint64) {
+	r.env.Jobs = jobs
+	r.env.ConversationID = conversationID
 }
 
 // Tools returns the definitions sent to the model.

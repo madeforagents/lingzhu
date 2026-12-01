@@ -59,6 +59,22 @@ var schema = []string{
 		PRIMARY KEY (conversation_id, id)
 	)`,
 	`CREATE INDEX IF NOT EXISTS llm_steps_order ON llm_steps(conversation_id, started_at, id)`,
+	`CREATE TABLE IF NOT EXISTS shell_jobs (
+		id TEXT PRIMARY KEY,
+		conversation_id INTEGER NOT NULL DEFAULT 0,
+		command TEXT NOT NULL DEFAULT '',
+		workdir TEXT NOT NULL DEFAULT '',
+		output_path TEXT NOT NULL DEFAULT '',
+		pid INTEGER NOT NULL DEFAULT 0,
+		status TEXT NOT NULL DEFAULT 'running',
+		exit_code INTEGER NOT NULL DEFAULT 0,
+		error_text TEXT NOT NULL DEFAULT '',
+		started_at INTEGER NOT NULL DEFAULT 0,
+		completed_at INTEGER NOT NULL DEFAULT 0,
+		notified INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS shell_jobs_order ON shell_jobs(started_at, id)`,
+	`CREATE INDEX IF NOT EXISTS shell_jobs_conversation ON shell_jobs(conversation_id, started_at)`,
 	`CREATE TABLE IF NOT EXISTS provider_configs (
 		id TEXT PRIMARY KEY,
 		preset TEXT NOT NULL,

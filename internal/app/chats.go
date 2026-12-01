@@ -251,6 +251,7 @@ func (a *App) closeChat(id uint64) {
 	target.Queued = nil
 	delete(a.pausedQueues, id)
 	delete(a.steerQueues, id)
+	delete(a.pendingNotices, id)
 	a.dropDraftSave(id)
 	if target.Temporary {
 		a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
@@ -280,8 +281,7 @@ func (a *App) closeChat(id uint64) {
 
 // send sends text in conv, saves the draft and the finished reply, and continues a test send's queue.
 func (a *App) send(conv *agent.Conversation, text string) bool {
-	model := a.modelFor(conv)
-	if model == nil {
+	if a.modelFor(conv) == nil {
 		a.openModelPicker(conv)
 		return false
 	}
@@ -290,15 +290,45 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 		conv.ModelProvider = ref.Provider
 		conv.ModelID = ref.Model
 	}
+	post := a.postFor(conv)
+	if !conv.Send(text, a.sendOptions(conv, post)) {
+		return false
+	}
+	delete(a.pausedQueues, conv.ID)
+	if post == nil {
+		a.afterTurn(conv)
+	}
+	return true
+}
+
+// wake adds a background notice and streams the model's reply to it without a user message.
+func (a *App) wake(conv *agent.Conversation, text string) bool {
+	if conv.ModelProvider == "" || conv.ModelID == "" {
+		ref := a.modelRef(conv)
+		conv.ModelProvider = ref.Provider
+		conv.ModelID = ref.Model
+	}
+	post := a.postFor(conv)
+	if !conv.Wake(text, a.sendOptions(conv, post)) {
+		return false
+	}
+	delete(a.pausedQueues, conv.ID)
+	if post == nil {
+		a.afterTurn(conv)
+	}
+	return true
+}
+
+// sendOptions says what answers conv and how its progress reaches the view.
+func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.SendOptions {
 	var tools agent.ToolExecutor
 	if a.modelSupportsTools(conv) {
 		tools = a.toolRuntime(conv)
 	}
-	post := a.postFor(conv)
 	contextWindow, maxOutput := a.modelLimits(conv)
-	if !conv.Send(text, agent.SendOptions{
+	return agent.SendOptions{
 		Post:               post,
-		Model:              model,
+		Model:              a.modelFor(conv),
 		Tools:              tools,
 		Request:            agent.MessageRequest{Provider: conv.ModelProvider, Model: conv.ModelID, ReasoningEffort: a.reasoningEffort(conv)},
 		ContextWindow:      contextWindow,
@@ -317,14 +347,7 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 		OnMessage: func(position int, message *agent.Message) { a.saveMessage(conv.ID, position, message) },
 		OnStep:    func(step *agent.Step) { a.saveStep(conv.ID, step) },
 		OnFinish:  func() { a.finishTurn(conv, post != nil) },
-	}) {
-		return false
 	}
-	delete(a.pausedQueues, conv.ID)
-	if post == nil {
-		a.afterTurn(conv)
-	}
-	return true
 }
 
 // chatTitle is what the sidebar and the chat header call a conversation: its first message, or a new chat until it has one.

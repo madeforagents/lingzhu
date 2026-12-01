@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -520,4 +521,148 @@ func TestToolCallsStopTogether(t *testing.T) {
 			t.Errorf("part %d still busy: %+v", i, part)
 		}
 	}
+}
+
+// overflowModel refuses the first request with the context overflow sentinel, then answers and summarizes.
+type overflowModel struct {
+	mainCalls int
+	summaries int
+}
+
+func (m *overflowModel) Stream(_ context.Context, messages []Message, tools []ToolDef) (<-chan Chunk, error) {
+	ch := make(chan Chunk, 1)
+	if len(tools) == 0 {
+		m.summaries++
+		ch <- Chunk{Text: "the request was summarized."}
+		close(ch)
+		return ch, nil
+	}
+	m.mainCalls++
+	if m.mainCalls == 1 {
+		return nil, fmt.Errorf("request too long: %w", ErrContextOverflow)
+	}
+	ch <- Chunk{Text: "done"}
+	close(ch)
+	return ch, nil
+}
+
+// A provider refusal for context size compacts, then retries the same reply.
+func TestSendRetriesAfterContextOverflow(t *testing.T) {
+	conv := NewConversation(1)
+	long := strings.Repeat("x", 2_000)
+	conv.Messages = []*Message{
+		{ID: 1, Role: RoleUser, Text: long, Done: true},
+		{ID: 2, Role: RoleAssistant, Text: long, Done: true},
+		{ID: 3, Role: RoleUser, Text: long, Done: true},
+		{ID: 4, Role: RoleAssistant, Text: long, Done: true},
+	}
+	model := &overflowModel{}
+	if !conv.Send("next", SendOptions{
+		Model: model,
+		Tools: &loopTools{},
+	}) {
+		t.Fatal("send refused")
+	}
+	if conv.Summary == "" || model.summaries == 0 {
+		t.Errorf("summary %q calls %d", conv.Summary, model.summaries)
+	}
+	if model.mainCalls != 2 {
+		t.Fatalf("main calls %d", model.mainCalls)
+	}
+	last := conv.Messages[len(conv.Messages)-1]
+	if last.Text != "done" || !last.Done || last.Err != "" {
+		t.Errorf("reply %+v", last)
+	}
+}
+
+// A refusal after content arrived is reported rather than retried.
+func TestContextOverflowAfterContentIsNotRetried(t *testing.T) {
+	conv := NewConversation(1)
+	model := &lateOverflowModel{}
+	if !conv.Send("hi", SendOptions{Model: model, ContextWindow: 100_000, MaxOutput: 1_000}) {
+		t.Fatal("send refused")
+	}
+	if model.calls != 1 {
+		t.Fatalf("calls %d", model.calls)
+	}
+	last := conv.Messages[len(conv.Messages)-1]
+	if last.Err == "" || last.Text != "partial" {
+		t.Errorf("reply %+v", last)
+	}
+}
+
+type lateOverflowModel struct {
+	calls int
+}
+
+func (m *lateOverflowModel) Stream(context.Context, []Message, []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	ch := make(chan Chunk, 2)
+	ch <- Chunk{Text: "partial"}
+	ch <- Chunk{Err: fmt.Errorf("too long: %w", ErrContextOverflow)}
+	close(ch)
+	return ch, nil
+}
+
+// A refusal with nothing old enough to summarize stops instead of retrying forever.
+func TestContextOverflowWithoutHistoryStops(t *testing.T) {
+	conv := NewConversation(1)
+	model := &alwaysOverflowModel{}
+	if !conv.Send("hi", SendOptions{Model: model, ContextWindow: 100_000, MaxOutput: 1_000}) {
+		t.Fatal("send refused")
+	}
+	if model.calls != 1 {
+		t.Fatalf("calls %d", model.calls)
+	}
+	last := conv.Messages[len(conv.Messages)-1]
+	if last.Err == "" {
+		t.Error("reply carries no error")
+	}
+}
+
+type alwaysOverflowModel struct {
+	calls int
+}
+
+func (m *alwaysOverflowModel) Stream(context.Context, []Message, []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	return nil, fmt.Errorf("too long: %w", ErrContextOverflow)
+}
+
+// A background notice wakes the conversation without adding a user message.
+func TestWakeRepliesToNotice(t *testing.T) {
+	conv := NewConversation(1)
+	model := &noticeModel{}
+	if !conv.Wake("background command finished", SendOptions{Model: model}) {
+		t.Fatal("wake refused")
+	}
+	if model.calls != 1 {
+		t.Fatalf("calls %d", model.calls)
+	}
+	if len(conv.Messages) != 2 || conv.Messages[0].Role != RoleNotice || conv.Messages[1].Text != "reply" {
+		t.Fatalf("messages %+v", conv.Messages)
+	}
+	found := false
+	for _, message := range model.requests[0] {
+		if message.Role == RoleSystem && strings.Contains(message.Text, "background command finished") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("request misses the notice: %+v", model.requests[0])
+	}
+}
+
+type noticeModel struct {
+	calls    int
+	requests [][]Message
+}
+
+func (m *noticeModel) Stream(_ context.Context, messages []Message, _ []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	m.requests = append(m.requests, append([]Message(nil), messages...))
+	ch := make(chan Chunk, 1)
+	ch <- Chunk{Text: "reply"}
+	close(ch)
+	return ch, nil
 }

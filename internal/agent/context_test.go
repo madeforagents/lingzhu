@@ -43,7 +43,7 @@ func TestCompact(t *testing.T) {
 		)
 	}
 	model := &compactModel{summary: "The first question was answered."}
-	if compacted, possible := conv.compact(context.Background(), SendOptions{Model: model}, 100_000, 2); !compacted || !possible {
+	if compacted, possible := conv.compact(context.Background(), SendOptions{Model: model}, 100_000, 30); !compacted || !possible {
 		t.Fatalf("compacted %v possible %v", compacted, possible)
 	}
 	if conv.Summary != model.summary || conv.SummaryCutoff != 2 {
@@ -85,7 +85,7 @@ func TestCompactIfNeeded(t *testing.T) {
 		Request: MessageRequest{Provider: "p", Model: "m"},
 		OnStep:  func(step *Step) { steps = append(steps, step) },
 	}
-	if !conv.compactIfNeeded(context.Background(), opts, "system", nil, nil) {
+	if !conv.compactIfNeeded(context.Background(), opts, "system", nil, 0, nil) {
 		t.Fatal("did not compact")
 	}
 	if conv.Summary == "" || conv.SummaryCutoff != 2 {
@@ -167,22 +167,119 @@ func TestFitMessagesCapsToolOutput(t *testing.T) {
 	}
 }
 
-// The cutoff lands before the kept user turns and never splits a tool call from its result.
-func TestCutoffForTurns(t *testing.T) {
+// The cutoff keeps the newest tail within a token budget and never starts it at a tool result.
+func TestCutoffForBudget(t *testing.T) {
+	long := strings.Repeat("x", 400)
 	messages := []*Message{
-		{ID: 1, Role: RoleUser},
-		{ID: 2, Role: RoleAssistant},
-		{ID: 3, Role: RoleUser},
-		{ID: 4, Role: RoleAssistant},
-		{ID: 5, Role: RoleUser},
+		{ID: 1, Role: RoleUser, Text: "u1 " + long},
+		{ID: 2, Role: RoleAssistant, Text: "a1 " + long},
+		{ID: 3, Role: RoleUser, Text: "u2 " + long},
+		{ID: 4, Role: RoleAssistant, Text: "a2 " + long},
+		{ID: 5, Role: RoleUser, Text: "u3 " + long},
+		{ID: 6, Role: RoleAssistant, Text: "a3 " + long},
 	}
-	if got := cutoffForTurns(messages, 0, 2); got != 2 {
-		t.Errorf("cutoff %d", got)
+	if got := cutoffForBudget(messages, 0, 300); got != 4 {
+		t.Errorf("tight cutoff %d", got)
 	}
-	if got := cutoffForTurns(messages, 2, 2); got != 2 {
+	if got := cutoffForBudget(messages, 0, 500); got != 2 {
+		t.Errorf("roomy cutoff %d", got)
+	}
+	if got := cutoffForBudget(messages, 4, 300); got != 4 {
 		t.Errorf("after compaction cutoff %d", got)
 	}
-	if got := cutoffForTurns(messages[:3], 0, 4); got != 0 {
-		t.Errorf("too few turns cutoff %d", got)
+}
+
+// A tail chosen by budget still keeps an assistant call and its tool results together.
+func TestCutoffForBudgetKeepsToolResults(t *testing.T) {
+	messages := []*Message{
+		{ID: 1, Role: RoleUser, Text: "u"},
+		{ID: 2, Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "c", Name: "read", Arguments: "{}"}}},
+		{ID: 3, Role: RoleTool, ToolCallID: "c", Text: strings.Repeat("x", 400)},
+		{ID: 4, Role: RoleAssistant, Text: "a"},
+		{ID: 5, Role: RoleUser, Text: "next"},
+	}
+	cutoff := cutoffForBudget(messages, 0, 50)
+	if cutoff != 4 {
+		t.Fatalf("cutoff %d", cutoff)
+	}
+	if messages[4].Role == RoleTool {
+		t.Error("tail starts at a tool result")
+	}
+}
+
+// A measured prompt replaces the character estimate for the history before it.
+func TestRequestTokensUsesMeasuredUsage(t *testing.T) {
+	conv := NewConversation(1)
+	conv.Messages = []*Message{
+		{ID: 1, Role: RoleUser, Text: strings.Repeat("x", 40_000), Done: true},
+		{ID: 2, Role: RoleAssistant, Text: "ok", Done: true, Meta: &MessageMeta{
+			Provider: "p", Model: "m", Tokens: &TokenUsage{Input: 900, Output: 10},
+		}},
+		{ID: 3, Role: RoleUser, Text: "next", Done: true},
+	}
+	opts := SendOptions{Request: MessageRequest{Provider: "p", Model: "m"}}
+	if got := conv.requestTokens(conv.history("system"), nil, opts); got > 1_200 {
+		t.Errorf("measured request %d", got)
+	}
+	other := SendOptions{Request: MessageRequest{Provider: "q", Model: "m"}}
+	if got := conv.requestTokens(conv.history("system"), nil, other); got < 10_000 {
+		t.Errorf("foreign measurement %d", got)
+	}
+}
+
+// The prompt size counts cache reads separately only when the input already includes them.
+func TestPromptTokens(t *testing.T) {
+	if got := promptTokens(&TokenUsage{Input: 1_200, CacheRead: 800}); got != 1_200 {
+		t.Errorf("inclusive input %d", got)
+	}
+	if got := promptTokens(&TokenUsage{Input: 200, CacheRead: 800, CacheWrite: 50}); got != 1_050 {
+		t.Errorf("exclusive input %d", got)
+	}
+}
+
+// A forced target compacts even when the model's window is unknown.
+func TestCompactIfNeededUsesTargetWithoutWindow(t *testing.T) {
+	conv := NewConversation(1)
+	long := strings.Repeat("x", 2_000)
+	conv.Messages = []*Message{
+		{ID: 1, Role: RoleUser, Text: long, Done: true},
+		{ID: 2, Role: RoleAssistant, Text: long, Done: true},
+		{ID: 3, Role: RoleUser, Text: long, Done: true},
+		{ID: 4, Role: RoleAssistant, Text: long, Done: true},
+	}
+	model := &compactModel{summary: "a forced summary."}
+	if !conv.compactIfNeeded(context.Background(), SendOptions{Model: model}, "system", nil, 1_000, nil) {
+		t.Fatal("did not compact to the forced target")
+	}
+	if conv.Summary == "" {
+		t.Error("no summary")
+	}
+}
+
+// A single long exchange still compacts, keeping the assistant reply and replacing the request.
+func TestCompactSingleTurn(t *testing.T) {
+	conv := NewConversation(1)
+	long := strings.Repeat("x", 4_000)
+	conv.Messages = []*Message{
+		{ID: 1, Role: RoleUser, Text: "request: " + long, Done: true},
+		{ID: 2, Role: RoleAssistant, Text: "answer: " + long, Done: true},
+	}
+	model := &compactModel{summary: "the user asked for a long answer."}
+	opts := SendOptions{Model: model, ContextWindow: 2_000, MaxOutput: 200}
+	if !conv.compactIfNeeded(context.Background(), opts, "system", nil, 0, nil) {
+		t.Fatal("did not compact a single turn")
+	}
+	if conv.Summary == "" || conv.SummaryCutoff != 1 {
+		t.Errorf("summary %q cutoff %d", conv.Summary, conv.SummaryCutoff)
+	}
+	joined := ""
+	for _, message := range conv.history("system") {
+		joined += message.Text + "\n"
+	}
+	if !strings.Contains(joined, model.summary) || !strings.Contains(joined, summaryContinuation) {
+		t.Errorf("history misses the summary: %q", joined)
+	}
+	if strings.Contains(joined, "request:") || !strings.Contains(joined, "answer:") {
+		t.Errorf("history keeps the summarized request: %q", joined)
 	}
 }

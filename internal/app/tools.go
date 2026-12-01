@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/job"
 	"lingzhu/internal/permission"
 	"lingzhu/internal/tool"
 )
@@ -38,6 +39,7 @@ func (a *App) toolRuntime(conv *agent.Conversation) agent.ToolExecutor {
 	if a.dataDir != "" {
 		runtime.SetOutputDir(filepath.Join(a.dataDir, "tool-output"))
 	}
+	runtime.SetJobs(a.jobs, conv.ID)
 	runtime.SetQuestionHandler(func(ctx context.Context, questions []tool.QuestionPrompt) ([][]string, error) {
 		return a.askQuestions(ctx, questions)
 	})
@@ -50,6 +52,7 @@ func (a *App) cleanToolOutput() {
 		return
 	}
 	go tool.CleanupOutput(filepath.Join(a.dataDir, "tool-output"), 7*24*time.Hour)
+	go job.Cleanup(filepath.Join(a.dataDir, "tool-output"), 7*24*time.Hour)
 }
 
 // authorizeTool checks a tool request and asks the user when the rules do.

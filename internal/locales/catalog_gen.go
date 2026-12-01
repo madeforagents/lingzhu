@@ -820,6 +820,102 @@ func (msgs Messages) ToolOutputSaved(path string) string {
 	return Catalog.Format(msgs.locale, "toolOutputSaved", map[string]any{"path": path})
 }
 
+// BackgroundDone says "后台命令已完成（退出码 {exit}）。"
+// in the language the app shows.
+//
+// A background command finished.
+func BackgroundDone(exit int) string { return In(i18n.Locale()).BackgroundDone(exit) }
+
+// BackgroundDone says "后台命令已完成（退出码 {exit}）。"
+// in the language of msgs.
+//
+// A background command finished.
+func (msgs Messages) BackgroundDone(exit int) string {
+	return Catalog.Format(msgs.locale, "backgroundDone", map[string]any{"exit": exit})
+}
+
+// BackgroundFailed says "后台命令失败：{message}。"
+// in the language the app shows.
+//
+// A background command failed before it could finish.
+func BackgroundFailed(message string) string { return In(i18n.Locale()).BackgroundFailed(message) }
+
+// BackgroundFailed says "后台命令失败：{message}。"
+// in the language of msgs.
+//
+// A background command failed before it could finish.
+func (msgs Messages) BackgroundFailed(message string) string {
+	return Catalog.Format(msgs.locale, "backgroundFailed", map[string]any{"message": message})
+}
+
+// BackgroundStopped says "后台命令已停止：{reason}。"
+// in the language the app shows.
+//
+// A background command was stopped or timed out.
+func BackgroundStopped(reason string) string { return In(i18n.Locale()).BackgroundStopped(reason) }
+
+// BackgroundStopped says "后台命令已停止：{reason}。"
+// in the language of msgs.
+//
+// A background command was stopped or timed out.
+func (msgs Messages) BackgroundStopped(reason string) string {
+	return Catalog.Format(msgs.locale, "backgroundStopped", map[string]any{"reason": reason})
+}
+
+// BackgroundTasks says "后台任务（{n}）"
+// in the language the app shows.
+//
+// How many background commands the conversation is running.
+func BackgroundTasks(n int) string { return In(i18n.Locale()).BackgroundTasks(n) }
+
+// BackgroundTasks says "后台任务（{n}）"
+// in the language of msgs.
+//
+// How many background commands the conversation is running.
+func (msgs Messages) BackgroundTasks(n int) string {
+	return Catalog.Format(msgs.locale, "backgroundTasks", map[string]any{"n": n})
+}
+
+// BackgroundRunning says "运行中"
+// in the language the app shows.
+func BackgroundRunning() string { return In(i18n.Locale()).BackgroundRunning() }
+
+// BackgroundRunning says "运行中"
+// in the language of msgs.
+func (msgs Messages) BackgroundRunning() string {
+	return Catalog.Format(msgs.locale, "backgroundRunning", nil)
+}
+
+// BackgroundStopping says "停止中"
+// in the language the app shows.
+func BackgroundStopping() string { return In(i18n.Locale()).BackgroundStopping() }
+
+// BackgroundStopping says "停止中"
+// in the language of msgs.
+func (msgs Messages) BackgroundStopping() string {
+	return Catalog.Format(msgs.locale, "backgroundStopping", nil)
+}
+
+// BackgroundStop says "停止"
+// in the language the app shows.
+func BackgroundStop() string { return In(i18n.Locale()).BackgroundStop() }
+
+// BackgroundStop says "停止"
+// in the language of msgs.
+func (msgs Messages) BackgroundStop() string {
+	return Catalog.Format(msgs.locale, "backgroundStop", nil)
+}
+
+// BackgroundUserStopped says "用户停止了命令"
+// in the language the app shows.
+func BackgroundUserStopped() string { return In(i18n.Locale()).BackgroundUserStopped() }
+
+// BackgroundUserStopped says "用户停止了命令"
+// in the language of msgs.
+func (msgs Messages) BackgroundUserStopped() string {
+	return Catalog.Format(msgs.locale, "backgroundUserStopped", nil)
+}
+
 // JumpToLatest says "回到最新"
 // in the language the app shows.
 func JumpToLatest() string { return In(i18n.Locale()).JumpToLatest() }

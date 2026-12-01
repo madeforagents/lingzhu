@@ -3,15 +3,16 @@ package tool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
+	"io"
 	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/job"
 	"lingzhu/internal/permission"
 )
 
@@ -67,21 +68,22 @@ func (w *shellProgress) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// Shell runs a command in the workspace.
+// Shell runs a command in the workspace, in the foreground or the background.
 type Shell struct{}
 
 type shellInput struct {
-	Command string `json:"command"`
-	Workdir string `json:"workdir"`
-	Timeout int    `json:"timeout"`
+	Command    string `json:"command"`
+	Workdir    string `json:"workdir"`
+	Timeout    int    `json:"timeout"`
+	Background bool   `json:"background"`
 }
 
 func (Shell) Name() string { return "shell" }
 
 func (Shell) Definition() agent.ToolDef {
 	return definition("shell",
-		"Execute a shell command and return its output. Commands run in the workspace. Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. Non-zero exits are returned as output, not as tool errors.",
-		`{"type":"object","properties":{"command":{"type":"string","description":"Shell command string to execute"},"workdir":{"type":"string","description":"Working directory to execute the command in. Defaults to the workspace. When possible, avoid changing directories in the command and set the working directory here instead."},"timeout":{"type":"integer","description":"Optional timeout in milliseconds (default 120000, capped at 600000)"}},"required":["command"]}`)
+		"Execute a shell command and return its output. Commands run in the workspace. Set background to true to run a command in the background; the call returns immediately and you are notified when it finishes. A foreground command still running at its timeout moves to the background. Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. Non-zero exits are returned as output, not as tool errors.",
+		`{"type":"object","properties":{"command":{"type":"string","description":"Shell command string to execute"},"workdir":{"type":"string","description":"Working directory to execute the command in. Defaults to the workspace. When possible, avoid changing directories in the command and set the working directory here instead."},"timeout":{"type":"integer","description":"Optional timeout in milliseconds. A foreground command defaults to 120000 and is capped at 600000; a background command stops at this timeout, or runs without one when omitted."},"background":{"type":"boolean","description":"Run the command in the background and return immediately. You will be notified when it finishes."}},"required":["command"]}`)
 }
 
 func (t Shell) Requests(input json.RawMessage, env Env) ([]permission.Request, error) {
@@ -125,48 +127,144 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 		}
 		dir = info.abs
 	}
-	timeout := shellDefaultTimeout
-	if in.Timeout > 0 {
-		timeout = time.Duration(in.Timeout) * time.Millisecond
-		if timeout > shellMaxTimeout {
-			timeout = shellMaxTimeout
-		}
+	timeout := shellTimeout(in.Timeout, in.Background)
+	if in.Background && env.Jobs == nil {
+		return agent.ToolResult{}, fmt.Errorf("background commands are unavailable in this window")
 	}
-	ctx, cancel := context.WithTimeout(parent, timeout)
-	defer cancel()
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = exec.CommandContext(ctx, "cmd", "/C", command)
+	if in.Background && env.OutputDir == "" {
+		return agent.ToolResult{}, fmt.Errorf("background output is unavailable in this window")
+	}
+	spec := job.Spec{
+		ConversationID: env.ConversationID,
+		Command:        command,
+		Workdir:        dir,
+		OutputDir:      env.OutputDir,
+		Env:            []string{"LINGZHU_SESSION_ID=" + env.SessionID},
+	}
+	run, err := job.NewRun(spec)
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	var out *cappedBuffer
+	if in.Background {
+		run.Cmd.Stdout = run.File
+		run.Cmd.Stderr = run.File
 	} else {
-		cmd = exec.CommandContext(ctx, "sh", "-c", command)
+		out = &cappedBuffer{limit: shellMaxOutput}
+		progress := &shellProgress{buf: out, progress: newProgressThrottle(parent)}
+		run.Cmd.Stdout = io.MultiWriter(run.File, progress)
+		run.Cmd.Stderr = run.Cmd.Stdout
 	}
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "LINGZHU_SESSION_ID="+env.SessionID)
-	out := &cappedBuffer{limit: shellMaxOutput}
-	progress := &shellProgress{buf: out, progress: newProgressThrottle(ctx)}
-	cmd.Stdout = progress
-	cmd.Stderr = progress
-	runErr := cmd.Run()
-	text := out.String()
-	if ctx.Err() == context.DeadlineExceeded {
+	done, err := run.Start()
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	if in.Background {
+		record, adoptErr := env.Jobs.Adopt(spec, run, done, timeout)
+		if adoptErr != nil {
+			job.Kill(run.Cmd)
+			<-done
+			run.Remove()
+			return agent.ToolResult{}, adoptErr
+		}
+		return agent.ToolResult{Output: backgroundNotice(record)}, nil
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		text := out.String()
+		run.Remove()
+		return shellResult(text, err)
+	case <-timer.C:
+		select {
+		case err := <-done:
+			text := out.String()
+			run.Remove()
+			return shellResult(text, err)
+		default:
+		}
+		if env.Jobs != nil {
+			record, adoptErr := env.Jobs.Adopt(spec, run, done, 0)
+			if adoptErr != nil {
+				job.Kill(run.Cmd)
+				<-done
+				run.Remove()
+				return agent.ToolResult{}, adoptErr
+			}
+			return agent.ToolResult{Output: backgroundTimeoutNotice(record, timeout)}, nil
+		}
+		job.Kill(run.Cmd)
+		<-done
+		text := out.String()
+		run.Remove()
 		if text != "" && !strings.HasSuffix(text, "\n") {
 			text += "\n"
 		}
 		text += fmt.Sprintf("%s%s)", shellTimeoutMarker, timeout)
 		return agent.ToolResult{Output: text}, nil
+	case <-parent.Done():
+		job.Kill(run.Cmd)
+		<-done
+		run.Remove()
+		return agent.ToolResult{}, parent.Err()
 	}
-	if runErr != nil {
-		if exit, ok := runErr.(*exec.ExitError); ok {
-			if text != "" && !strings.HasSuffix(text, "\n") {
-				text += "\n"
-			}
-			text += fmt.Sprintf("%s%d)", shellExitMarker, exit.ExitCode())
-			return agent.ToolResult{Output: text}, nil
+}
+
+// shellTimeout is how long a command may run before it ends or moves to the background.
+func shellTimeout(milliseconds int, background bool) time.Duration {
+	if background && milliseconds <= 0 {
+		return 0
+	}
+	timeout := shellDefaultTimeout
+	if milliseconds > 0 {
+		timeout = time.Duration(milliseconds) * time.Millisecond
+	}
+	if timeout > shellMaxTimeout {
+		timeout = shellMaxTimeout
+	}
+	return timeout
+}
+
+// shellResult turns a finished foreground command into what the model reads.
+func shellResult(text string, err error) (agent.ToolResult, error) {
+	if err == nil {
+		if text == "" {
+			text = "(no output)"
 		}
-		return agent.ToolResult{}, runErr
+		return agent.ToolResult{Output: text}, nil
 	}
-	if text == "" {
-		text = "(no output)"
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return agent.ToolResult{}, err
 	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	text += fmt.Sprintf("%s%d)", shellExitMarker, exit.ExitCode())
 	return agent.ToolResult{Output: text}, nil
+}
+
+// backgroundNotice tells the model that a command keeps running after its call returned.
+func backgroundNotice(record job.Record) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Command is running in the background (shell ID: %s).\n", record.ID)
+	if record.PID > 0 {
+		fmt.Fprintf(&b, "PID: %d\n", record.PID)
+	}
+	fmt.Fprintf(&b, "Output is streaming to: %s\n", record.OutputPath)
+	b.WriteString("You will be notified when it finishes. Do not poll for completion; keep working on other tasks or end your response.")
+	return b.String()
+}
+
+// backgroundTimeoutNotice tells the model that a foreground command outlived its timeout and kept running.
+func backgroundTimeoutNotice(record job.Record, timeout time.Duration) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "The command did not finish within its timeout of %s and was moved to the background (shell ID: %s).\n", timeout, record.ID)
+	if record.PID > 0 {
+		fmt.Fprintf(&b, "PID: %d\n", record.PID)
+	}
+	fmt.Fprintf(&b, "Output is streaming to: %s\n", record.OutputPath)
+	b.WriteString("Do not start another copy while it is running. You will be notified when it finishes.")
+	return b.String()
 }

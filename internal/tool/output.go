@@ -21,6 +21,7 @@ const (
 // SetOutputDir is where the runtime saves full outputs that do not fit inline. An empty directory keeps the preview but saves nothing.
 func (r *Runtime) SetOutputDir(dir string) {
 	r.outputDir = dir
+	r.env.OutputDir = dir
 }
 
 // clip trims a result to the inline limits and saves its full text.

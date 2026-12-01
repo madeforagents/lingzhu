@@ -9,6 +9,7 @@ import (
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/instructions"
+	"lingzhu/internal/job"
 	"lingzhu/internal/llm"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/permission"
@@ -41,6 +42,10 @@ type App struct {
 	pausedQueues map[uint64]bool
 	// steerQueues holds the prompt to send after an interrupted reply, so "send now" resumes with it first.
 	steerQueues map[uint64]string
+	// jobs runs shell commands in the background and reports each one to its conversation.
+	jobs *job.Manager
+	// pendingNotices holds background results waiting for a busy conversation to end.
+	pendingNotices map[uint64][]string
 	// defaultWorkspace is where conversations without a choice start.
 	defaultWorkspace string
 	// recentWorkspaces are the folders the workspace menu lists, newest first.
@@ -77,14 +82,16 @@ type App struct {
 // New starts with one empty conversation, in the source language until Load follows the system's.
 func New() *App {
 	a := &App{
-		view:          newViewState(),
-		keys:          map[string]string{},
-		lister:        newLister(),
-		catalogFetch:  fetchCatalog,
-		pausedQueues:  map[uint64]bool{},
-		steerQueues:   map[uint64]string{},
-		timelineStyle: timelineGrouped,
+		view:           newViewState(),
+		keys:           map[string]string{},
+		lister:         newLister(),
+		catalogFetch:   fetchCatalog,
+		pausedQueues:   map[uint64]bool{},
+		steerQueues:    map[uint64]string{},
+		pendingNotices: map[uint64][]string{},
+		timelineStyle:  timelineGrouped,
 	}
+	a.jobs = job.NewManager(nil, a.backgroundDone)
 	a.useLanguage("")
 	a.newChat()
 	return a
@@ -103,6 +110,10 @@ func (a *App) Load() {
 		if err := a.openStore(); err != nil {
 			a.loadErr = a.text.ErrOpenStore() + err.Error()
 		}
+	}
+	if a.store != nil {
+		a.jobs = job.NewManager(a.store, a.backgroundDone)
+		a.jobs.Recover()
 	}
 	if a.instr == nil {
 		a.instr = instructions.NewCache(a.dataDir)
@@ -178,6 +189,9 @@ func (a *App) Close() {
 		a.instr.Close()
 	}
 	a.closed = true
+	if a.jobs != nil {
+		a.jobs.Close()
+	}
 	if a.store != nil {
 		_ = a.store.Close()
 		a.store = nil
