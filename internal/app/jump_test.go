@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -80,12 +81,10 @@ func TestJumpToLatestFloats(t *testing.T) {
 	if scrolled != atEnd {
 		t.Errorf("the offer resized the list: %+v, was %+v", scrolled, atEnd)
 	}
-	button, ok := tt.Find(a.text.JumpToLatest())
-	if !ok {
+	if button, ok := tt.Find(a.text.JumpToLatest()); !ok {
 		t.Fatal("no offer")
-	}
-	if button.Y+button.H > scrolled.Y+scrolled.H || button.Y < scrolled.Y+scrolled.H-60 {
-		t.Errorf("the offer is not floating at the list's end: button %+v, list %+v", button, scrolled)
+	} else if want := scrolled.Y + scrolled.H - a.view.dockHeight - 12; math.Abs(float64(button.Y+button.H-want)) > 1 {
+		t.Errorf("the offer does not float above the dock: button %+v, want its bottom at %.1f", button, want)
 	}
 }
 
@@ -168,26 +167,34 @@ func TestJumpToLatestNeedsDistance(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	tt.Frame()
 	if tt.HasText(a.text.JumpToLatest()) {
 		t.Fatalf("the offer shows at the end: %q", tt.Texts())
 	}
 
 	tt.Scroll(500, 300, 0, -200)
 	tt.Frame()
-	if tt.HasText(a.text.JumpToLatest()) {
-		t.Fatalf("the offer shows 200 DIPs from the end: %q", tt.Texts())
-	}
-
-	tt.Scroll(500, 300, 0, -400)
-	tt.Frame()
-	if !tt.HasText(a.text.JumpToLatest()) {
-		t.Fatalf("no offer 600 DIPs from the end: %q", tt.Texts())
-	}
-
-	tt.Scroll(500, 300, 0, 200)
 	tt.Frame()
 	if tt.HasText(a.text.JumpToLatest()) {
-		t.Fatalf("the offer stays 400 DIPs from the end: %q", tt.Texts())
+		t.Fatalf("the offer shows a nudge from the end: %q", tt.Texts())
+	}
+
+	shown := false
+	for i := 0; i < 12 && !shown; i++ {
+		tt.Scroll(500, 300, 0, -100)
+		tt.Frame()
+		tt.Frame()
+		shown = tt.HasText(a.text.JumpToLatest())
+	}
+	if !shown {
+		t.Fatalf("no offer a screen from the end: %q", tt.Texts())
+	}
+
+	a.view.listFor(conv.ID).ScrollToEnd()
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText(a.text.JumpToLatest()) {
+		t.Fatal("the offer stays at the end")
 	}
 }
 

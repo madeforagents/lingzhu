@@ -47,6 +47,7 @@ type chatRow struct {
 	kind     chatRowKind
 	activity activityKind
 	gap      float32
+	copy     bool
 	message  *agent.Message
 	parts    []partRef
 }
@@ -291,7 +292,42 @@ func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 	for i := 0; i+1 < len(rows); i++ {
 		rows[i].gap = gapAfter(rows[i], rows[i+1])
 	}
+	markCopy(rows)
 	return rows
+}
+
+// markCopy marks the last text a turn wrote, which carries the turn's copy control.
+func markCopy(rows []chatRow) {
+	last := -1
+	for i := range rows {
+		if row := rows[i]; row.kind == chatRowMessage && row.message != nil && row.message.Role == agent.RoleUser {
+			if last >= 0 {
+				rows[last].copy = true
+				last = -1
+			}
+		}
+		if rowText(rows[i]) != "" {
+			last = i
+		}
+	}
+	if last >= 0 {
+		rows[last].copy = true
+	}
+}
+
+// rowText is the text a row shows, which a copy control copies, or empty for a row that shows none.
+func rowText(row chatRow) string {
+	switch row.kind {
+	case chatRowText:
+		if len(row.parts) > 0 {
+			return row.parts[0].part.Text
+		}
+	case chatRowMessage:
+		if row.message != nil && row.message.Role == agent.RoleAssistant {
+			return row.message.Text
+		}
+	}
+	return ""
 }
 
 // gapAfter is the space below a row: a user's turn stands apart, prose sits a step from activity, and activity runs close. A row that widens its hit area paints into that space, so its text keeps the gap.

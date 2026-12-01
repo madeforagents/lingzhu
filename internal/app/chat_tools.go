@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/components"
 	toolpkg "lingzhu/internal/tool"
 
 	"github.com/egoist/mygo/ui"
@@ -198,7 +199,6 @@ func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []
 
 // toolGroupStatus says whether a group failed, or was stopped or denied.
 func (a *App) toolGroupStatus(c *ui.Context, tools []partRef) {
-	t := c.Theme()
 	failed, canceled, denied := false, false, false
 	for _, tool := range tools {
 		part := tool.part
@@ -215,15 +215,15 @@ func (a *App) toolGroupStatus(c *ui.Context, tools []partRef) {
 		}
 	}
 	if failed {
-		ui.Text(c, a.text.ToolFailed()).FontSize(12).TextColor(t.Danger).Shrink(0)
+		components.Badge(c, components.BadgeProps{Label: a.text.ToolFailed(), Tone: components.BadgeDanger})
 		return
 	}
 	if canceled {
-		ui.Text(c, a.text.ToolCanceled()).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+		components.Badge(c, components.BadgeProps{Label: a.text.ToolCanceled(), Tone: components.BadgeNeutral})
 		return
 	}
 	if denied {
-		ui.Text(c, a.text.ToolDenied()).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+		components.Badge(c, components.BadgeProps{Label: a.text.ToolDenied(), Tone: components.BadgeNeutral})
 	}
 }
 
@@ -338,26 +338,25 @@ func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 	t := c.Theme()
 	switch part.Status {
 	case agent.PartError:
-		label := a.text.ToolFailed()
-		color := t.Danger
+		label, tone := a.text.ToolFailed(), components.BadgeDanger
 		switch part.ErrorKind {
 		case agent.ErrorCanceled:
-			label, color = a.text.ToolCanceled(), t.TextMuted
+			label, tone = a.text.ToolCanceled(), components.BadgeNeutral
 		case agent.ErrorDenied:
-			label, color = a.text.ToolDenied(), t.TextMuted
+			label, tone = a.text.ToolDenied(), components.BadgeNeutral
 		case agent.ErrorDismissed:
-			label, color = a.text.ToolDismissed(), t.TextMuted
+			label, tone = a.text.ToolDismissed(), components.BadgeNeutral
 		}
-		ui.Text(c, label).FontSize(12).TextColor(color).Shrink(0)
+		components.Badge(c, components.BadgeProps{Label: label, Tone: tone})
 		return
 	}
 	if part.Tool == "shell" && part.Status == agent.PartDone {
 		if toolpkg.ShellTimedOut(part.Output) {
-			ui.Text(c, a.text.ToolTimeout()).FontSize(11).TextColor(t.Danger).Shrink(0)
+			components.Badge(c, components.BadgeProps{Label: a.text.ToolTimeout(), Tone: components.BadgeDanger})
 			return
 		}
 		if code, ok := toolpkg.ShellExit(part.Output); ok && code != 0 {
-			ui.Text(c, a.text.ToolExit(code)).FontSize(11).TextColor(t.Danger).Shrink(0)
+			components.Badge(c, components.BadgeProps{Label: a.text.ToolExit(code), Tone: components.BadgeDanger})
 			return
 		}
 	}
@@ -376,7 +375,7 @@ func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 // toolDetails hangs a call's output, diff or error under its row, along a quiet rail.
 func (a *App) toolDetails(c *ui.Context, part *agent.Part, summary, key string) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
+	ui.Column(c).FillWidth().Padding(chatRowPad, 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().
 			Margin(0, 0, 0, 6).
 			Padding(0, 0, 0, 10).
@@ -404,7 +403,7 @@ func (a *App) toolDiff(c *ui.Context, part *agent.Part, summary string) {
 		path = summary
 	}
 	directory := strings.ReplaceAll(filepath.Dir(path), "\\", "/")
-	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Gap(6).Children(func() {
+	components.Panel(c, func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Gap(0).Shrink(1).Children(func() {
 				if directory != "" && directory != "." {
@@ -443,7 +442,7 @@ func (a *App) toolDiff(c *ui.Context, part *agent.Part, summary string) {
 // toolOutput shows a call's output, a shell's command above it, scrolling inside a bounded box rather than cutting it off. A running call follows its end until the user scrolls up.
 func (a *App) toolOutput(c *ui.Context, part *agent.Part, key string) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Gap(6).Children(func() {
+	components.Panel(c, func() {
 		if command := toolInputValue(part.Input, "command"); command != "" {
 			command = strings.ReplaceAll(command, "\r\n", "\n")
 			ui.Text(c, command).Font("monospace").FontSize(12).MaxLines(8).Selectable()
@@ -458,13 +457,19 @@ func (a *App) toolOutput(c *ui.Context, part *agent.Part, key string) {
 		ui.Scroll(c).TrackScroll(scroll).MaxHeight(240).Children(func() {
 			ui.Text(c, trimToolText(part.Output)).Font("monospace").FontSize(12).TextColor(t.TextMuted).Selectable()
 		})
-		if part.OutputPath != "" {
-			ui.Text(c, a.text.ToolOutputSaved(part.OutputPath)).
-				FontSize(11).
-				TextColor(t.TextMuted).
-				MaxLines(2).
-				Selectable()
-		}
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			if part.OutputPath != "" {
+				ui.Text(c, a.text.ToolOutputSaved(part.OutputPath)).
+					FontSize(11).
+					TextColor(t.TextMuted).
+					MaxLines(2).
+					Grow(1).
+					Selectable()
+			} else {
+				ui.Spacer(c)
+			}
+			components.CopyButton(c, a.copier("output:"+key, trimToolText(part.Output)))
+		})
 	})
 }
 
@@ -476,7 +481,7 @@ func (a *App) toolError(c *ui.Context, part *agent.Part) {
 	case agent.ErrorCanceled, agent.ErrorDismissed, agent.ErrorDenied:
 		color = t.TextMuted
 	}
-	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
+	components.Panel(c, func() {
 		ui.Scroll(c).MaxHeight(200).Children(func() {
 			ui.Text(c, trimToolText(part.Error)).Font("monospace").FontSize(12).TextColor(color).Selectable()
 		})

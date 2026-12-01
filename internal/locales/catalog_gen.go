@@ -958,6 +958,34 @@ func (msgs Messages) JumpToLatest() string {
 	return Catalog.Format(msgs.locale, "jumpToLatest", nil)
 }
 
+// Copy says "复制"
+// in the language the app shows.
+//
+// The button that copies a message, a reply or a tool's output.
+func Copy() string { return In(i18n.Locale()).Copy() }
+
+// Copy says "复制"
+// in the language of msgs.
+//
+// The button that copies a message, a reply or a tool's output.
+func (msgs Messages) Copy() string {
+	return Catalog.Format(msgs.locale, "copy", nil)
+}
+
+// Copied says "已复制"
+// in the language the app shows.
+//
+// What a copy button reads just after it copied.
+func Copied() string { return In(i18n.Locale()).Copied() }
+
+// Copied says "已复制"
+// in the language of msgs.
+//
+// What a copy button reads just after it copied.
+func (msgs Messages) Copied() string {
+	return Catalog.Format(msgs.locale, "copied", nil)
+}
+
 // QueueTitle says "待发送（{n}）"
 // in the language the app shows.
 //

@@ -5,13 +5,14 @@ import (
 	"strings"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/components"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
 
 // message builds one turn: the user's in a quiet bubble on the right, the assistant's as Markdown, streaming while it comes.
-func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message) {
+func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message, copyable bool) {
 	t := c.Theme()
 	if m.Role == agent.RoleNotice {
 		if part := m.NoticePart(); part != nil {
@@ -25,8 +26,12 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 	}
 	if m.Role == agent.RoleUser {
 		ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Children(func() {
-			ui.Row(c).FillWidth().Children(func() {
+			row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8)
+			row.Children(func() {
 				ui.Spacer(c)
+				if row.Hovered() {
+					components.CopyButton(c, a.copier(fmt.Sprintf("%d:%d:user", conv.ID, m.ID), m.Text))
+				}
 				ui.Text(c, m.Text).
 					Selectable().
 					Padding(8, 12).
@@ -44,6 +49,9 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 		} else {
 			if m.Done {
 				markdown.View(c, m.Text, &a.view.md)
+				if copyable {
+					a.copyFooter(c, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), m.Text)
+				}
 			} else {
 				markdown.Stream(c, m.Text, &a.view.md)
 			}
@@ -62,13 +70,24 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 }
 
 // messagePart draws one text part as a row of its own, so text between calls breaks the run around it rather than joining it.
-func (a *App) messagePart(c *ui.Context, part partRef) {
+func (a *App) messagePart(c *ui.Context, conv *agent.Conversation, part partRef, copyable bool) {
+	key := fmt.Sprintf("%d:%d:%d", conv.ID, part.message.ID, part.index)
 	ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Children(func() {
 		if part.part.Status == agent.PartStreaming {
 			markdown.Stream(c, part.part.Text, &a.view.md)
 			return
 		}
 		markdown.View(c, part.part.Text, &a.view.md)
+		if copyable {
+			a.copyFooter(c, key, part.part.Text)
+		}
+	})
+}
+
+// copyFooter is the quiet copy control under a block of text, which copies that block.
+func (a *App) copyFooter(c *ui.Context, key, text string) {
+	ui.Row(c).FillWidth().Height(22).Children(func() {
+		components.CopyButton(c, a.copier(key, text))
 	})
 }
 

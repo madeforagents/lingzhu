@@ -33,7 +33,7 @@ func (s chatScroll) endDistance() (float32, bool) {
 	if s.viewport.H <= 0 || s.lastRowConv == 0 || s.lastRowConv != s.viewportConv {
 		return 0, false
 	}
-	bottom := s.viewport.Y + s.viewport.H - chatListPadBottom
+	bottom := s.viewport.Y + s.viewport.H
 	return s.lastRow.Y + s.lastRow.H - bottom, true
 }
 
@@ -103,7 +103,18 @@ func (a *App) chat(c *ui.Context) {
 		}
 		list := a.view.listFor(conv.ID)
 		rows := a.rowsFor(conv)
-		list.Key = func(i int) any { return rows[i].key }
+		status := conv.Busy()
+		count := len(rows)
+		if status {
+			count++
+		}
+		pad := chatListPadBottom + a.view.dockHeight + chatTail
+		list.Key = func(i int) any {
+			if i >= len(rows) {
+				return "status"
+			}
+			return rows[i].key
+		}
 		list.FollowEnd = true
 		scroll := a.view.chatScroll
 		a.view.chatScroll = chatScroll{
@@ -117,34 +128,43 @@ func (a *App) chat(c *ui.Context) {
 				a.view.chatScroll.screenConv = conv.ID
 			}
 		}
-		if len(rows) == 0 {
+		if count == 0 {
 			ui.Column(c).Grow(1).Center().Children(func() {
 				a.welcome(c)
 			})
 		} else {
 			ui.Column(c).Grow(1).
 				Draw(func(_ *ui.Painter, r ui.Rect) {
-					a.view.chatScroll.viewport = r
+					a.view.chatScroll.viewport = ui.Rect{X: r.X, Y: r.Y, W: r.W, H: max(0, r.H-pad)}
 					a.view.chatScroll.viewportConv = conv.ID
 				}).
 				Children(func() {
-					ui.List(c, list, len(rows), func(i int) {
-						row := rows[i]
-						last := i == len(rows)-1
-						space := float32(0)
-						if !last {
-							space = row.gap
+					ui.List(c, list, count, func(i int) {
+						last := i == count-1
+						column := ui.Column(c).FillWidth()
+						if i < len(rows) {
+							space := rows[i].gap
+							switch {
+							case last:
+								space = 0
+							case i == len(rows)-1:
+								space = chatGapInline
+							}
+							column.Padding(0, 0, space, 0)
 						}
-						column := ui.Column(c).FillWidth().Padding(0, 0, space, 0)
 						if last {
 							column.Draw(func(_ *ui.Painter, r ui.Rect) { a.measureLastRow(conv, r, atEnd) })
 						}
-						column.Children(func() { a.drawChatRow(c, conv, row) })
+						if i >= len(rows) {
+							column.Children(func() { a.workingRow(c) })
+							return
+						}
+						column.Children(func() { a.drawChatRow(c, conv, rows[i]) })
 					}).
 						Grow(1).
-						Padding(chatListPadTop, chatGutter, chatListPadBottom, chatGutter).
+						Padding(chatListPadTop, chatGutter, pad, chatGutter).
 						Gap(0)
-					show := !atEnd && scroll.farFromEnd(conv.ID, len(rows), list)
+					show := !atEnd && scroll.farFromEnd(conv.ID, count, list)
 					if show {
 						a.jumpToLatest(c, list)
 					}
@@ -153,11 +173,30 @@ func (a *App) chat(c *ui.Context) {
 					a.view.chatScroll.shownEnd = show && measured
 				})
 		}
-		a.workingRow(c, conv)
+		a.dock(c, conv)
+	})
+}
+
+// dock floats the chips, the queue and the composer over the timeline's end, so the conversation scrolls on underneath it.
+func (a *App) dock(c *ui.Context, conv *agent.Conversation) {
+	dock := ui.Column(c).Attach(ui.AnchorBottom, ui.AnchorBottom).FillWidth()
+	dock.Draw(func(_ *ui.Painter, r ui.Rect) { a.measureDock(r) })
+	dock.Children(func() {
 		a.backgroundTasks(c, conv)
 		a.queuedPrompts(c, conv)
 		a.composer(c, conv)
 	})
+}
+
+// measureDock records the height the dock took, which the list reserves at its end and asks a frame to apply.
+func (a *App) measureDock(r ui.Rect) {
+	if r.H == a.view.dockHeight {
+		return
+	}
+	a.view.dockHeight = r.H
+	if a.Win != nil && !a.closed {
+		a.Win.Invalidate()
+	}
 }
 
 // drawChatRow draws one projected row.
@@ -166,21 +205,18 @@ func (a *App) drawChatRow(c *ui.Context, conv *agent.Conversation, row chatRow) 
 	case chatRowCompaction:
 		a.compactionRow(c, conv)
 	case chatRowMessage:
-		a.message(c, conv, row.message)
+		a.message(c, conv, row.message, row.copy)
 	case chatRowText:
-		a.messagePart(c, row.parts[0])
+		a.messagePart(c, conv, row.parts[0], row.copy)
 	case chatRowActivity:
 		a.messageActivity(c, conv, row.parts, row.activity)
 	}
 }
 
 // workingRow keeps one status for the whole reply at the timeline's end, on the column the messages use.
-func (a *App) workingRow(c *ui.Context, conv *agent.Conversation) {
-	if !conv.Busy() {
-		return
-	}
+func (a *App) workingRow(c *ui.Context) {
 	t := c.Theme()
-	chatColumn(c, 0, chatRowPad, func() {
+	ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Children(func() {
 		ui.Text(c, a.text.Working()).FontSize(12).TextColor(t.TextMuted)
 	})
 }
@@ -190,7 +226,7 @@ func (a *App) jumpToLatest(c *ui.Context, list *ui.ListState) {
 	t := c.Theme()
 	button := ui.ButtonBase(c).
 		Attach(ui.AnchorBottom, ui.AnchorBottom).
-		Bottom(14).
+		Bottom(a.view.dockHeight+12).
 		Height(28).
 		Padding(0, 10).
 		Radius(8).

@@ -160,6 +160,14 @@
   "backgroundStop": "停止",
   "backgroundUserStopped": "用户停止了命令",
   "jumpToLatest": "回到最新",
+  "copy": "复制",
+  "@copy": {
+    "description": "The button that copies a message, a reply or a tool's output."
+  },
+  "copied": "已复制",
+  "@copied": {
+    "description": "What a copy button reads just after it copied."
+  },
   "queueTitle": "待发送（{n}）",
   "@queueTitle": {
     "description": "How many prompts wait to be sent after the current reply.",

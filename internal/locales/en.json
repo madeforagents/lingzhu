@@ -145,6 +145,14 @@
   "backgroundStop": "Stop",
   "backgroundUserStopped": "the user stopped the command",
   "jumpToLatest": "Jump to latest",
+  "copy": "Copy",
+  "@copy": {
+    "description": "The button that copies a message, a reply or a tool's output."
+  },
+  "copied": "Copied",
+  "@copied": {
+    "description": "What a copy button reads just after it copied."
+  },
   "queueTitle": "Queued ({n})",
   "@queueTitle": {
     "description": "How many prompts wait to be sent after the current reply.",

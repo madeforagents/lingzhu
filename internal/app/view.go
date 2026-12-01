@@ -37,6 +37,13 @@ type viewState struct {
 	// chatScroll holds where the message list and its last row showed last frame, to tell how far the end is below the view.
 	chatScroll chatScroll
 
+	// dockHeight is the space the floating composer and its chips took last frame, which the list reserves at its end.
+	dockHeight float32
+
+	// copied names the copy control that just copied, and copiedToken orders the clears so only the newest one wins.
+	copied      string
+	copiedToken uint64
+
 	// searchOpen shows the conversation search dialog. searchQuery is what the field edits, searchSeen the query the results were last built for, and searchIndex the result Enter opens.
 	searchOpen  bool
 	searchQuery string
