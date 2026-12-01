@@ -27,6 +27,10 @@ type viewState struct {
 	// draftSaves holds the pending save of each conversation's draft, so typing writes the database once the user pauses rather than on every key.
 	draftSaves map[uint64]*draftSave
 
+	// jobsOpen shows the panel of running commands above the composer chip, which jobsConv says it belongs to.
+	jobsOpen bool
+	jobsConv uint64
+
 	// rows keeps the last projection of each conversation's messages, with the shape it was made for, so a long conversation is not projected again on every frame.
 	rows map[uint64]*rowsCache
 

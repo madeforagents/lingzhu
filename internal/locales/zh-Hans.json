@@ -144,7 +144,6 @@
       "n": { "type": "int", "example": "2" }
     }
   },
-  "backgroundRunning": "运行中",
   "backgroundStopping": "停止中",
   "backgroundStop": "停止",
   "backgroundUserStopped": "用户停止了命令",

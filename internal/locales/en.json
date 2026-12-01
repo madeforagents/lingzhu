@@ -129,7 +129,6 @@
       "n": { "type": "int", "example": "2" }
     }
   },
-  "backgroundRunning": "Running",
   "backgroundStopping": "Stopping",
   "backgroundStop": "Stop",
   "backgroundUserStopped": "the user stopped the command",

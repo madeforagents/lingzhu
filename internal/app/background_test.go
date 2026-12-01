@@ -77,8 +77,29 @@ func TestBackgroundTasksStop(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText(a.text.BackgroundTasks(1)) || !tt.HasText(backgroundCommand()) {
-		t.Fatalf("no task list in %q", tt.Texts())
+	if !tt.HasText(a.text.BackgroundTasks(1)) {
+		t.Fatalf("no task chip in %q", tt.Texts())
+	}
+	if tt.HasText(backgroundCommand()) {
+		t.Errorf("the command shows before the chip opens in %q", tt.Texts())
+	}
+	if err := tt.Click(a.text.BackgroundTasks(1)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(backgroundCommand()) {
+		t.Fatalf("no command in the open panel of %q", tt.Texts())
+	}
+	command, ok := tt.Find(backgroundCommand())
+	if !ok {
+		t.Fatalf("no command rect in %q", tt.Texts())
+	}
+	chip, ok := tt.Find(a.text.BackgroundTasks(1))
+	if !ok {
+		t.Fatalf("no chip rect in %q", tt.Texts())
+	}
+	if command.Y >= chip.Y {
+		t.Errorf("the panel at %v is not above the chip at %v", command, chip)
 	}
 	if err := tt.Click(a.text.BackgroundStop()); err != nil {
 		t.Fatal(err)

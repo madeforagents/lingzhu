@@ -876,16 +876,6 @@ func (msgs Messages) BackgroundTasks(n int) string {
 	return Catalog.Format(msgs.locale, "backgroundTasks", map[string]any{"n": n})
 }
 
-// BackgroundRunning says "运行中"
-// in the language the app shows.
-func BackgroundRunning() string { return In(i18n.Locale()).BackgroundRunning() }
-
-// BackgroundRunning says "运行中"
-// in the language of msgs.
-func (msgs Messages) BackgroundRunning() string {
-	return Catalog.Format(msgs.locale, "backgroundRunning", nil)
-}
-
 // BackgroundStopping says "停止中"
 // in the language the app shows.
 func BackgroundStopping() string { return In(i18n.Locale()).BackgroundStopping() }
