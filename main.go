@@ -20,6 +20,7 @@ func main() {
 	})
 	mygo.App.WhenReady(func() {
 		a.Load()
+		mygo.App.SetWindowStateStore(a)
 		mygo.App.OnQuit(a.Close)
 		a.Win = mygo.NewWindow(mygo.WindowOptions{
 			Title:             "Lingzhu Agent",

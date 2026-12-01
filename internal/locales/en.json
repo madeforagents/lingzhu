@@ -94,12 +94,9 @@
   },
   "toolTimeout": "timed out",
   "toolOutputTruncated": "truncated",
-  "toolOutputSaved": "Full output: {path}",
-  "@toolOutputSaved": {
-    "description": "Where the full output of a truncated tool call was saved.",
-    "placeholders": {
-      "path": { "type": "String", "example": "C:/Users/me/AppData/Local/Lingzhu/tool-output/tool-1.txt" }
-    }
+  "toolOutputKept": "Full output kept",
+  "@toolOutputKept": {
+    "description": "Says the app keeps the full output of a truncated tool call, in its database."
   },
   "backgroundDone": "Background command finished (exit {exit}).",
   "@backgroundDone": {

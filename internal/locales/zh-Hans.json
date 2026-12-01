@@ -109,12 +109,9 @@
   },
   "toolTimeout": "已超时",
   "toolOutputTruncated": "已截断",
-  "toolOutputSaved": "完整输出：{path}",
-  "@toolOutputSaved": {
-    "description": "Where the full output of a truncated tool call was saved.",
-    "placeholders": {
-      "path": { "type": "String", "example": "C:/Users/me/AppData/Local/Lingzhu/tool-output/tool-1.txt" }
-    }
+  "toolOutputKept": "完整输出已保留",
+  "@toolOutputKept": {
+    "description": "Says the app keeps the full output of a truncated tool call, in its database."
   },
   "backgroundDone": "后台命令已完成（退出码 {exit}）。",
   "@backgroundDone": {

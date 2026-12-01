@@ -304,7 +304,7 @@ func TestNoticeCardRoundTrip(t *testing.T) {
 		Title:   "stopped",
 		Command: "npm run dev",
 		Output:  "ready",
-		Path:    "shell.log",
+		ID:      "out_1",
 		Outcome: agent.NoticeFailed,
 	})
 	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
@@ -330,7 +330,7 @@ func TestNoticeCardRoundTrip(t *testing.T) {
 		t.Errorf("text %q", got)
 	}
 	if part.Tool != agent.NoticeBackground || part.Text != "stopped" || part.Input != "npm run dev" ||
-		part.Output != "ready" || part.OutputPath != "shell.log" || part.Status != agent.PartError {
+		part.Output != "ready" || part.OutputID != "out_1" || part.Status != agent.PartError {
 		t.Errorf("part %+v", part)
 	}
 }

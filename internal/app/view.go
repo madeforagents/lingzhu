@@ -40,6 +40,9 @@ type viewState struct {
 	// dockHeight is the space the floating composer and its chips took last frame, which the list reserves at its end.
 	dockHeight float32
 
+	// outputs keeps the full outputs the views read, so a frame does not query the database for each.
+	outputs map[string]string
+
 	// copied names the copy control that just copied, and copiedToken orders the clears so only the newest one wins.
 	copied      string
 	copiedToken uint64

@@ -1,9 +1,11 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"lingzhu/internal/agent"
 
@@ -97,6 +99,205 @@ func TestChatEndFadesUnderDock(t *testing.T) {
 	}
 	if dark > 0 {
 		t.Errorf("%d pixels show under the dock, so the timeline does not fade into the background there", dark)
+	}
+}
+
+// Finishing a reply leaves the timeline where it was: the working status floats above the dock, and a copy control's space is kept from the start.
+func TestTurnEndKeepsTheTimeline(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	for i := 0; i < 8; i++ {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: fmt.Sprintf("回答%d", i), Done: true},
+		)
+	}
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 100, Role: agent.RoleUser, Text: "最后的提问", Done: true})
+	reply := &agent.Message{ID: 101, Role: agent.RoleAssistant, Parts: []agent.Part{
+		{Type: agent.PartText, Text: "答案", Status: agent.PartStreaming},
+	}}
+	conv.Messages = append(conv.Messages, reply)
+
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	before, ok := tt.Find("最后的提问")
+	if !ok {
+		t.Fatalf("no turn's question in %q", tt.Texts())
+	}
+	if !tt.HasText(a.text.Working()) {
+		t.Fatalf("no working status in %q", tt.Texts())
+	}
+
+	reply.Parts[0].Status = agent.PartDone
+	reply.Done = true
+	tt.Advance(time.Second)
+	tt.Frame()
+	after, ok := tt.Find("最后的提问")
+	if !ok {
+		t.Fatalf("no turn's question after the reply in %q", tt.Texts())
+	}
+	if after.Y != before.Y || after.H != before.H {
+		t.Errorf("the timeline moved %.2f when the reply finished: %+v, was %+v", after.Y-before.Y, after, before)
+	}
+	if tt.HasText(a.text.Working()) {
+		t.Errorf("the working status stayed after the reply: %q", tt.Texts())
+	}
+}
+
+// The working status sits in the lane below the last row, above the dock, and the lane keeps its height while the status is away.
+func TestWorkingStatusSitsInItsLane(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	for i := 0; i < 20; i++ {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
+		)
+	}
+	conv.Compacting = true
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	tt.Frame()
+	list, ok := listArea(tt)
+	if !ok {
+		t.Fatal("no list")
+	}
+	lane := a.view.chatScroll.lastRow
+	if lane.H != chatLane {
+		t.Errorf("the lane is %.1f tall, not %v", lane.H, chatLane)
+	}
+	if lane.Y+lane.H+a.view.dockHeight > list.Y+list.H {
+		t.Errorf("the lane ends at %.1f, under the dock at %.1f", lane.Y+lane.H, list.Y+list.H-a.view.dockHeight)
+	}
+	status, ok := tt.Find(a.text.Working())
+	if !ok {
+		t.Fatalf("no working status in %q", tt.Texts())
+	}
+	if status.Y < lane.Y || status.Y+status.H > lane.Y+lane.H {
+		t.Errorf("the working status sits at %+v, outside the lane %+v", status, lane)
+	}
+
+	conv.Compacting = false
+	tt.Frame()
+	tt.Frame()
+	if idle := a.view.chatScroll.lastRow; idle.H != chatLane || idle.Y != lane.Y {
+		t.Errorf("the lane moved when the status left: %+v, was %+v", idle, lane)
+	}
+}
+
+// The working status shimmers as opencode's does: its text brightens and dims while the reply runs.
+func TestWorkingStatusShimmers(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	for i := 0; i < 6; i++ {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
+		)
+	}
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 100, Role: agent.RoleUser, Text: "最后的提问", Done: true})
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 101, Role: agent.RoleAssistant, Done: false})
+	tt := ui.NewTester(a.View, 900, 620)
+	tt.Frame()
+	status, ok := tt.Find(a.text.Working())
+	if !ok {
+		t.Fatalf("no working status in %q", tt.Texts())
+	}
+
+	darkest := func() int {
+		img := tt.Image()
+		best := 3 * 255
+		for y := int(status.Y); y < int(status.Y+status.H); y++ {
+			for x := int(status.X); x < int(status.X)+60; x++ {
+				r, g, b, _ := img.At(x, y).RGBA()
+				if sum := int(r>>8) + int(g>>8) + int(b>>8); sum < best {
+					best = sum
+				}
+			}
+		}
+		return best
+	}
+	seen := map[int]bool{darkest(): true}
+	for i := 0; i < 6; i++ {
+		tt.Advance(150 * time.Millisecond)
+		tt.Frame()
+		seen[darkest()] = true
+	}
+	if len(seen) < 2 {
+		t.Errorf("the working status kept one brightness, so it does not shimmer: %v", seen)
+	}
+}
+
+// A turn that ends on a call shows no copy control, so no control sits between two calls.
+func TestNoCopyControlBetweenCalls(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "question", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "first", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+			{Type: agent.PartText, Text: "second", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c2", Tool: "read", Input: `{"path":"b.go"}`, Output: "y"},
+		}},
+	}
+	marked := 0
+	for _, row := range a.rowsFor(conv) {
+		if row.copy {
+			marked++
+		}
+	}
+	if marked != 0 {
+		t.Errorf("%d rows carry a copy control though the turn ends on a call", marked)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if tt.HasText(a.text.Copy()) {
+		t.Errorf("a copy control shows between calls: %q", tt.Texts())
+	}
+}
+
+// A call coming after the turn's text takes the copy control's place without pulling the timeline down.
+func TestCallAfterTextKeepsTheTimeline(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	for i := 0; i < 8; i++ {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
+		)
+	}
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 100, Role: agent.RoleUser, Text: "最后的提问", Done: true})
+	reply := &agent.Message{ID: 101, Role: agent.RoleAssistant, Parts: []agent.Part{
+		{Type: agent.PartText, Text: "先看看。", Status: agent.PartStreaming},
+	}}
+	conv.Messages = append(conv.Messages, reply)
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	tt.Frame()
+	before, ok := tt.Find("最后的提问")
+	if !ok {
+		t.Fatalf("no turn's question in %q", tt.Texts())
+	}
+	reply.Parts[0].Status = agent.PartDone
+	reply.Parts = append(reply.Parts, agent.Part{
+		Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x",
+	})
+	tt.Frame()
+	tt.Frame()
+	after, ok := tt.Find("最后的提问")
+	if !ok {
+		t.Fatalf("no turn's question after the call in %q", tt.Texts())
+	}
+	if after.Y > before.Y+0.5 {
+		t.Errorf("the timeline moved down %.2f when the call came", after.Y-before.Y)
 	}
 }
 

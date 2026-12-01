@@ -2,15 +2,12 @@
 package job
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -39,7 +36,7 @@ type Record struct {
 	CallID      string
 	Command     string
 	Workdir     string
-	OutputPath  string
+	OutputID    string
 	PID         int
 	Status      Status
 	ExitCode    int
@@ -58,50 +55,45 @@ type Store interface {
 	SaveJob(Record) error
 	FinishJob(Record) error
 	LoadJobs() ([]Record, error)
+	// SaveOutput keeps a command's full output and returns the id it is named by.
+	SaveOutput(text string) (string, error)
 }
 
 // Spec describes one command to run.
 type Spec struct {
 	ConversationID uint64
 	// CallID is the model call that started the command.
-	CallID    string
-	Command   string
-	Workdir   string
-	OutputDir string
-	Env       []string
+	CallID  string
+	Command string
+	Workdir string
+	Env     []string
 }
 
-// Run is a prepared command and the file its output streams to.
+// Run is a prepared command and the buffer its output streams to.
 type Run struct {
-	ID   string
-	Cmd  *exec.Cmd
-	File *os.File
-	Path string
-	temp bool
+	ID  string
+	Cmd *exec.Cmd
+	Out *Output
 }
 
-// NewRun prepares a command and its output file without starting it.
+// NewRun prepares a command and its output buffer without starting it.
 func NewRun(spec Spec) (*Run, error) {
 	command := strings.TrimSpace(spec.Command)
 	if command == "" {
 		return nil, errors.New("command must not be empty")
 	}
-	id := newID()
-	file, path, temp, err := createOutput(spec.OutputDir, id)
-	if err != nil {
-		return nil, err
-	}
 	cmd := shellCommand(command)
 	cmd.Dir = spec.Workdir
 	cmd.Env = append(os.Environ(), spec.Env...)
 	configure(cmd)
-	return &Run{ID: id, Cmd: cmd, File: file, Path: path, temp: temp}, nil
+	out := newOutput(maxOutputBytes)
+	cmd.Stdout, cmd.Stderr = out, out
+	return &Run{ID: newID(), Cmd: cmd, Out: out}, nil
 }
 
 // Start starts the command and returns a channel that reports its exit.
 func (r *Run) Start() (<-chan error, error) {
 	if err := r.Cmd.Start(); err != nil {
-		r.Remove()
 		return nil, err
 	}
 	done := make(chan error, 1)
@@ -109,26 +101,6 @@ func (r *Run) Start() (<-chan error, error) {
 		done <- r.Cmd.Wait()
 	}()
 	return done, nil
-}
-
-// Close closes the output file and removes it when it was temporary.
-func (r *Run) Close() {
-	if r.File != nil {
-		_ = r.File.Close()
-		r.File = nil
-	}
-	if r.temp {
-		_ = os.Remove(r.Path)
-		r.temp = false
-	}
-}
-
-// Remove closes the output file and deletes it.
-func (r *Run) Remove() {
-	r.Close()
-	if r.Path != "" {
-		_ = os.Remove(r.Path)
-	}
 }
 
 // Manager owns the background commands and reports each one when it ends.
@@ -171,7 +143,7 @@ func (m *Manager) Adopt(spec Spec, run *Run, done <-chan error, timeout time.Dur
 		CallID:         spec.CallID,
 		Command:        spec.Command,
 		Workdir:        spec.Workdir,
-		OutputPath:     run.Path,
+		OutputID:       "",
 		Status:         Running,
 		StartedAt:      time.Now().UnixMilli(),
 	}
@@ -204,9 +176,12 @@ func (m *Manager) Adopt(spec Spec, run *Run, done <-chan error, timeout time.Dur
 // wait records how a command ended and reports it once.
 func (m *Manager) wait(id string, run *Run, done <-chan error) {
 	err := <-done
-	if run.File != nil {
-		_ = run.File.Close()
-		run.File = nil
+	text := run.Out.String()
+	outputID := ""
+	if m.store != nil {
+		if kept, saveErr := m.store.SaveOutput(text); saveErr == nil {
+			outputID = kept
+		}
 	}
 	m.mu.Lock()
 	item := m.jobs[id]
@@ -243,7 +218,8 @@ func (m *Manager) wait(id string, run *Run, done <-chan error) {
 		record.Status = Done
 	}
 	record.Notified = true
-	record.Preview = preview(run.Path)
+	record.Preview = previewText(text)
+	record.OutputID = outputID
 	item.record = record
 	item.finished = true
 	closed := m.closed
@@ -362,49 +338,6 @@ func (m *Manager) Get(id string) (Record, bool) {
 	return item.record, true
 }
 
-// Cleanup removes saved outputs older than maxAge.
-func Cleanup(dir string, maxAge time.Duration) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	cutoff := time.Now().Add(-maxAge)
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		matched, _ := filepath.Match("shell-*.log", entry.Name())
-		if !matched {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil || info.ModTime().After(cutoff) {
-			continue
-		}
-		_ = os.Remove(filepath.Join(dir, entry.Name()))
-	}
-}
-
-// createOutput makes the file a command's output streams to.
-func createOutput(dir, id string) (*os.File, string, bool, error) {
-	if dir == "" {
-		file, err := os.CreateTemp("", "lingzhu-shell-*.log")
-		if err != nil {
-			return nil, "", false, err
-		}
-		return file, file.Name(), true, nil
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, "", false, err
-	}
-	path := filepath.Join(dir, "shell-"+id+".log")
-	file, err := os.Create(path)
-	if err != nil {
-		return nil, "", false, err
-	}
-	return file, path, false, nil
-}
-
 // shellCommand runs a command through the platform's shell.
 func shellCommand(command string) *exec.Cmd {
 	if runtime.GOOS == "windows" {
@@ -425,34 +358,4 @@ func newID() string {
 // Kill stops a command and its children now.
 func Kill(cmd *exec.Cmd) {
 	kill(cmd)
-}
-
-// Preview reads the end of a command's output file, without terminal escape codes.
-func Preview(path string) string {
-	return preview(path)
-}
-
-// preview reads the end of a command's output, without terminal escape codes.
-func preview(path string) string {
-	file, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return ""
-	}
-	if info.Size() <= previewBytes {
-		data, _ := io.ReadAll(file)
-		return sanitizeOutput(string(data))
-	}
-	if _, err := file.Seek(info.Size()-previewBytes, io.SeekStart); err != nil {
-		return ""
-	}
-	data, _ := io.ReadAll(file)
-	if cut := bytes.IndexByte(data, '\n'); cut >= 0 && cut+1 < len(data) {
-		data = data[cut+1:]
-	}
-	return "(output truncated)\n" + sanitizeOutput(string(data))
 }

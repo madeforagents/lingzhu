@@ -52,6 +52,33 @@ func TestJumpToLatest(t *testing.T) {
 	}
 }
 
+// Pressing the offer goes back at once: a release that lands after the list moved under it would be lost, which left the offer dead now and then.
+func TestJumpToLatestTakesThePress(t *testing.T) {
+	a := New()
+	conv := a.current()
+	for i := 0; i < 40; i++ {
+		conv.Messages = append(conv.Messages, &agent.Message{
+			ID: uint64(i + 1), Role: agent.RoleAssistant, Text: "message", Done: true,
+		})
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	list := a.view.listFor(conv.ID)
+	list.ScrollTo(0, ui.Start)
+	tt.Frame()
+	button, ok := tt.Find(a.text.JumpToLatest())
+	if !ok {
+		t.Fatalf("no offer in %q", tt.Texts())
+	}
+	tt.Press(button.X+button.W/2, button.Y+button.H/2)
+	tt.Frame()
+	if !list.AtEnd() {
+		t.Error("the offer did not go back on the press, only on a release")
+	}
+	tt.Release(button.X+button.W/2, button.Y+button.H/2)
+	tt.Frame()
+}
+
 // The offer floats over the list, so showing it does not resize the list and shift what the user is reading.
 func TestJumpToLatestFloats(t *testing.T) {
 	a := New()

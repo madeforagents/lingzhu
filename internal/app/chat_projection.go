@@ -296,21 +296,21 @@ func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 	return rows
 }
 
-// markCopy marks the last text a turn wrote, which carries the turn's copy control.
+// markCopy marks the text its turn ends on, which carries the turn's copy control: a turn that ends on a call shows none, so no control sits between calls.
 func markCopy(rows []chatRow) {
 	last := -1
 	for i := range rows {
 		if row := rows[i]; row.kind == chatRowMessage && row.message != nil && row.message.Role == agent.RoleUser {
-			if last >= 0 {
+			if last >= 0 && last == i-1 {
 				rows[last].copy = true
-				last = -1
 			}
+			last = -1
 		}
 		if rowText(rows[i]) != "" {
 			last = i
 		}
 	}
-	if last >= 0 {
+	if last >= 0 && last == len(rows)-1 {
 		rows[last].copy = true
 	}
 }

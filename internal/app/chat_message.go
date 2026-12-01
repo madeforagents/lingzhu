@@ -49,11 +49,11 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message,
 		} else {
 			if m.Done {
 				markdown.View(c, m.Text, &a.view.md)
-				if copyable {
-					a.copyFooter(c, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), m.Text)
-				}
 			} else {
 				markdown.Stream(c, m.Text, &a.view.md)
+			}
+			if copyable {
+				a.copyFooter(c, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), m.Text, !m.Done)
 			}
 		}
 		if m.Err != "" {
@@ -75,19 +75,24 @@ func (a *App) messagePart(c *ui.Context, conv *agent.Conversation, part partRef,
 	ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Children(func() {
 		if part.part.Status == agent.PartStreaming {
 			markdown.Stream(c, part.part.Text, &a.view.md)
+			if copyable {
+				a.copyFooter(c, key, part.part.Text, true)
+			}
 			return
 		}
 		markdown.View(c, part.part.Text, &a.view.md)
 		if copyable {
-			a.copyFooter(c, key, part.part.Text)
+			a.copyFooter(c, key, part.part.Text, false)
 		}
 	})
 }
 
-// copyFooter is the quiet copy control under a block of text, which copies that block.
-func (a *App) copyFooter(c *ui.Context, key, text string) {
-	ui.Row(c).FillWidth().Height(22).Children(func() {
-		components.CopyButton(c, a.copier(key, text))
+// copyFooter is the quiet copy control under a block of text, which copies that block. It keeps its space while the text streams or the turn goes on, so the control coming in moves nothing.
+func (a *App) copyFooter(c *ui.Context, key, text string, waiting bool) {
+	ui.Row(c).FillWidth().Height(22).Margin(chatCopyGap, 0, 0, 0).Children(func() {
+		if !waiting {
+			components.CopyButton(c, a.copier(key, text))
+		}
 	})
 }
 

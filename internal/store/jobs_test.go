@@ -18,7 +18,7 @@ func TestJobRoundTrip(t *testing.T) {
 		ConversationID: 7,
 		Command:        "go test ./...",
 		Workdir:        "C:/work",
-		OutputPath:     "C:/output/shell.log",
+		OutputID:       "out_1",
 		PID:            123,
 		Status:         job.Running,
 		StartedAt:      10,

@@ -23,8 +23,6 @@ type Env struct {
 	SessionID string
 	// CallID is the model's ID for the call being run, so a background job can point back at it.
 	CallID string
-	// OutputDir is where a background command writes its output.
-	OutputDir string
 	// ConversationID names the chat a background command reports to.
 	ConversationID uint64
 	// Jobs runs a command in the background and reports when it ends.
@@ -44,10 +42,10 @@ type Tool interface {
 
 // Runtime offers a workspace's tools and checks their permissions.
 type Runtime struct {
-	env       Env
-	tools     []Tool
-	outputDir string
-	authorize func(context.Context, permission.Request) error
+	env        Env
+	tools      []Tool
+	saveOutput func(string) (string, error)
+	authorize  func(context.Context, permission.Request) error
 }
 
 // NewRuntime makes the tools for a workspace. authorize is called for every request; nil allows everything, as tests do.

@@ -10,7 +10,7 @@ import (
 // The message list's padding, and where its content ends above its bottom edge.
 const (
 	chatListPadTop    float32 = 24
-	chatListPadBottom float32 = 18
+	chatListPadBottom float32 = 6
 )
 
 // chatScroll holds the previous frame's list end so the jump offer stays steady as rows rebuild.
@@ -105,13 +105,13 @@ func (a *App) chat(c *ui.Context) {
 		rows := a.rowsFor(conv)
 		status := conv.Busy()
 		count := len(rows)
-		if status {
+		if count > 0 {
 			count++
 		}
 		pad := chatListPadBottom + a.view.dockHeight + chatTail
 		list.Key = func(i int) any {
 			if i >= len(rows) {
-				return "status"
+				return "lane"
 			}
 			return rows[i].key
 		}
@@ -144,11 +144,8 @@ func (a *App) chat(c *ui.Context) {
 						column := ui.Column(c).FillWidth()
 						if i < len(rows) {
 							space := rows[i].gap
-							switch {
-							case last:
+							if i >= len(rows)-1 {
 								space = 0
-							case i == len(rows)-1:
-								space = chatGapInline
 							}
 							column.Padding(0, 0, space, 0)
 						}
@@ -156,7 +153,7 @@ func (a *App) chat(c *ui.Context) {
 							column.Draw(func(_ *ui.Painter, r ui.Rect) { a.measureLastRow(conv, r, atEnd) })
 						}
 						if i >= len(rows) {
-							column.Children(func() { a.workingRow(c) })
+							column.Children(func() { a.statusLane(c, status) })
 							return
 						}
 						column.Children(func() { a.drawChatRow(c, conv, rows[i]) })
@@ -226,11 +223,25 @@ func (a *App) drawChatRow(c *ui.Context, conv *agent.Conversation, row chatRow) 
 	}
 }
 
-// workingRow keeps one status for the whole reply at the timeline's end, on the column the messages use.
-func (a *App) workingRow(c *ui.Context) {
+// statusLane draws the reply's status in the lane the timeline keeps below its last row, as opencode's status lane does; the lane holds its height while the status is away.
+func (a *App) statusLane(c *ui.Context, busy bool) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Children(func() {
-		ui.Text(c, a.text.Working()).FontSize(12).TextColor(t.TextMuted)
+	lane := ui.Column(c).
+		FillWidth().
+		MaxWidth(chatColumnWidth).
+		AlignSelf(ui.Center).
+		Height(chatLane).
+		Padding(chatLanePad, 0, 0, 0)
+	if !busy {
+		return
+	}
+	lane.Role(ui.RoleStatus).Label(a.text.Working())
+	lane.Children(func() {
+		components.Shimmer(c, components.ShimmerProps{
+			Text: a.text.Working(),
+			Base: t.TextMuted,
+			Peak: t.Text,
+		}).FontSize(13).FontWeight(530).AccessHidden(true)
 	})
 }
 
@@ -251,7 +262,8 @@ func (a *App) jumpToLatest(c *ui.Context, list *ui.ListState) {
 	button.Children(func() {
 		ui.Text(c, a.text.JumpToLatest()).FontSize(12).TextColor(t.Text)
 	})
-	if button.Clicked() {
+	clicked := button.Clicked()
+	if clicked || button.Pressed() {
 		list.ScrollToEnd()
 	}
 }

@@ -6,13 +6,13 @@ import (
 
 // saveJobSQL writes a background command, replacing the row a start saved.
 const saveJobSQL = `INSERT INTO shell_jobs
-	(id, conversation_id, command, workdir, output_path, pid, status, exit_code, error_text, started_at, completed_at, notified)
+	(id, conversation_id, command, workdir, output_id, pid, status, exit_code, error_text, started_at, completed_at, notified)
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		conversation_id = excluded.conversation_id,
 		command = excluded.command,
 		workdir = excluded.workdir,
-		output_path = excluded.output_path,
+		output_id = excluded.output_id,
 		pid = excluded.pid,
 		status = excluded.status,
 		exit_code = excluded.exit_code,
@@ -24,7 +24,7 @@ const saveJobSQL = `INSERT INTO shell_jobs
 // SaveJob writes a background command.
 func (s *Store) SaveJob(record job.Record) error {
 	_, err := s.db.Exec(saveJobSQL,
-		record.ID, record.ConversationID, record.Command, record.Workdir, record.OutputPath,
+		record.ID, record.ConversationID, record.Command, record.Workdir, record.OutputID,
 		record.PID, string(record.Status), record.ExitCode, record.Error,
 		record.StartedAt, record.CompletedAt, boolInt(record.Notified),
 	)
@@ -38,7 +38,7 @@ func (s *Store) FinishJob(record job.Record) error {
 
 // LoadJobs reads every stored background command in the order it started.
 func (s *Store) LoadJobs() ([]job.Record, error) {
-	rows, err := s.db.Query(`SELECT id, conversation_id, command, workdir, output_path, pid,
+	rows, err := s.db.Query(`SELECT id, conversation_id, command, workdir, output_id, pid,
 		status, exit_code, error_text, started_at, completed_at, notified
 		FROM shell_jobs ORDER BY started_at, id`)
 	if err != nil {
@@ -53,7 +53,7 @@ func (s *Store) LoadJobs() ([]job.Record, error) {
 			notified int
 		)
 		if err := rows.Scan(
-			&record.ID, &record.ConversationID, &record.Command, &record.Workdir, &record.OutputPath,
+			&record.ID, &record.ConversationID, &record.Command, &record.Workdir, &record.OutputID,
 			&record.PID, &status, &record.ExitCode, &record.Error,
 			&record.StartedAt, &record.CompletedAt, &notified,
 		); err != nil {

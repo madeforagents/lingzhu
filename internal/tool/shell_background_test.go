@@ -14,7 +14,6 @@ import (
 // A background shell call returns at once and its job reports when the command ends.
 func TestShellBackground(t *testing.T) {
 	env := testEnv(t)
-	env.OutputDir = t.TempDir()
 	done := make(chan job.Record, 1)
 	env.Jobs = job.NewManager(nil, func(record job.Record) { done <- record })
 	input := json.RawMessage(`{"command":"echo hi","background":true}`)
@@ -47,7 +46,6 @@ func TestShellBackgroundUnavailable(t *testing.T) {
 // A foreground command still running at its timeout keeps running in the background.
 func TestShellTimeoutMovesToBackground(t *testing.T) {
 	env := testEnv(t)
-	env.OutputDir = t.TempDir()
 	manager := job.NewManager(nil, nil)
 	defer manager.Close()
 	env.Jobs = manager

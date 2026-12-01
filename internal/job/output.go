@@ -1,6 +1,70 @@
 package job
 
-import "strings"
+import (
+	"strings"
+	"sync"
+)
+
+// maxOutputBytes is how much of a background command's output is kept: the end, where a command says why it failed.
+const maxOutputBytes = 1 << 20
+
+// Output keeps the end of a command's output, up to a limit, and notes what it dropped from the start.
+type Output struct {
+	mu      sync.Mutex
+	buf     []byte
+	limit   int
+	dropped bool
+}
+
+// newOutput makes a buffer that keeps the last limit bytes.
+func newOutput(limit int) *Output {
+	return &Output{limit: limit}
+}
+
+// Write keeps what of p fits, dropping the oldest output once the buffer holds twice its limit.
+func (o *Output) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.buf = append(o.buf, p...)
+	if len(o.buf) > 2*o.limit {
+		cut := len(o.buf) - o.limit
+		copy(o.buf, o.buf[cut:])
+		o.buf = o.buf[:o.limit]
+		o.dropped = true
+	}
+	return len(p), nil
+}
+
+// String returns the output kept, saying where its start was dropped.
+func (o *Output) String() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	body := o.buf
+	dropped := o.dropped
+	if len(body) > o.limit {
+		body = body[len(body)-o.limit:]
+		dropped = true
+	}
+	text := string(body)
+	if dropped {
+		text = "(earlier output dropped)\n" + text
+	}
+	return text
+}
+
+// previewText returns the end of text, where a command says how it ended.
+func previewText(text string) string {
+	if len(text) <= previewBytes {
+		return sanitizeOutput(text)
+	}
+	cut := len(text) - previewBytes
+	if at := strings.IndexByte(text[cut:], '\n'); at >= 0 && cut+at+1 < len(text) {
+		text = text[cut+at+1:]
+	} else {
+		text = text[cut:]
+	}
+	return "(output truncated)\n" + sanitizeOutput(text)
+}
 
 // sanitizeOutput removes the terminal escape codes a command writes for color and cursor control, keeping one blank line.
 func sanitizeOutput(text string) string {

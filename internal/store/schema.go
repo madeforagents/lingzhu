@@ -64,7 +64,7 @@ var schema = []string{
 		conversation_id INTEGER NOT NULL DEFAULT 0,
 		command TEXT NOT NULL DEFAULT '',
 		workdir TEXT NOT NULL DEFAULT '',
-		output_path TEXT NOT NULL DEFAULT '',
+		output_id TEXT NOT NULL DEFAULT '',
 		pid INTEGER NOT NULL DEFAULT 0,
 		status TEXT NOT NULL DEFAULT 'running',
 		exit_code INTEGER NOT NULL DEFAULT 0,
@@ -90,6 +90,12 @@ var schema = []string{
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	)`,
+	`CREATE TABLE IF NOT EXISTS outputs (
+		id TEXT PRIMARY KEY,
+		created_at INTEGER NOT NULL DEFAULT 0,
+		body TEXT NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS outputs_age ON outputs(created_at)`,
 	`CREATE TABLE IF NOT EXISTS permission_rules (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		action TEXT NOT NULL,

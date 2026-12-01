@@ -54,7 +54,7 @@ func (a *App) finishBackgroundCall(conv *agent.Conversation, record job.Record) 
 				continue
 			}
 			part.Output = backgroundCallOutput(record)
-			part.OutputPath = record.OutputPath
+			part.OutputID = record.OutputID
 			part.Truncated = strings.HasPrefix(record.Preview, "(output truncated)")
 			part.CompletedAt = record.CompletedAt
 			return true
@@ -78,7 +78,7 @@ func (a *App) backgroundCard(record job.Record, withOutput bool) *agent.NoticeCa
 		Kind:    agent.NoticeBackground,
 		Title:   a.backgroundLabel(record),
 		Command: record.Command,
-		Path:    record.OutputPath,
+		ID:      record.OutputID,
 		CallID:  record.CallID,
 		Outcome: agent.NoticeDone,
 	}
@@ -134,9 +134,9 @@ func (a *App) backgroundNotice(record job.Record, withOutput bool) string {
 			b.WriteString(preview)
 		}
 	}
-	if record.OutputPath != "" {
+	if record.OutputID != "" {
 		b.WriteString("\n\n")
-		b.WriteString(a.text.ToolOutputSaved(record.OutputPath))
+		b.WriteString(a.text.ToolOutputKept())
 	}
 	return b.String()
 }

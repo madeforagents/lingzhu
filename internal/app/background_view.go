@@ -183,8 +183,8 @@ func (a *App) noticeLine(c *ui.Context, conv *agent.Conversation, m *agent.Messa
 func (a *App) noticeOutput(c *ui.Context, part *agent.Part) {
 	t := c.Theme()
 	output := part.Output
-	if output == "" && part.OutputPath != "" {
-		output = job.Preview(part.OutputPath)
+	if output == "" && part.OutputID != "" {
+		output = a.outputText(part.OutputID)
 	}
 	ui.Column(c).FillWidth().Padding(0, 0, chatRowPad, 0).Children(func() {
 		ui.Column(c).
@@ -202,8 +202,8 @@ func (a *App) noticeOutput(c *ui.Context, part *agent.Part) {
 						MaxLines(10).
 						Selectable()
 				}
-				if part.OutputPath != "" {
-					ui.Text(c, a.text.ToolOutputSaved(part.OutputPath)).
+				if part.OutputID != "" {
+					ui.Text(c, a.text.ToolOutputKept()).
 						FontSize(11).
 						TextColor(t.TextMuted).
 						MaxLines(2).

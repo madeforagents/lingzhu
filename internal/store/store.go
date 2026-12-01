@@ -33,7 +33,7 @@ type Chats struct {
 	Conversations []*agent.Conversation
 }
 
-// Open opens the database in dir, creating it and its tables. The app is unreleased, so there are no migrations: a database from an older build is not upgraded.
+// Open opens the database in dir, creating it and its tables. The app is unreleased, so the schema is created whole: only the one column upgrade in upgrade moves a database from when outputs were files.
 func Open(dir string) (*Store, error) {
 	if dir == "" {
 		return nil, errors.New("store: no app data directory")
@@ -73,10 +73,26 @@ func (s *Store) init() error {
 			return fmt.Errorf("store: schema: %w", err)
 		}
 	}
+	if err := s.upgrade(); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
 	if _, err := s.db.Exec("PRAGMA user_version = " + strconv.Itoa(schemaVersion)); err != nil {
 		return fmt.Errorf("store: schema version: %w", err)
 	}
 	return nil
+}
+
+// upgrade renames the column an earlier build kept a full output's path in, so a database from when outputs were files keeps its jobs.
+func (s *Store) upgrade() error {
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('shell_jobs') WHERE name = 'output_path'`).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return nil
+	}
+	_, err := s.db.Exec(`ALTER TABLE shell_jobs RENAME COLUMN output_path TO output_id`)
+	return err
 }
 
 // Close closes the database.

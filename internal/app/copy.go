@@ -50,3 +50,14 @@ func (a *App) copier(key, text string) components.CopyProps {
 		OnCopy: func(text string) { a.copyText(key, text) },
 	}
 }
+
+// copierOutput copies the full output kept under id, read when the control is pressed rather than every frame.
+func (a *App) copierOutput(key, id string) components.CopyProps {
+	props := a.copier(key, "")
+	props.OnCopy = func(string) {
+		if text := a.outputText(id); text != "" {
+			a.copyText(key, text)
+		}
+	}
+	return props
+}

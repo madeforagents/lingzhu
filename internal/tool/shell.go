@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -131,15 +130,11 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 	if in.Background && env.Jobs == nil {
 		return agent.ToolResult{}, fmt.Errorf("background commands are unavailable in this window")
 	}
-	if in.Background && env.OutputDir == "" {
-		return agent.ToolResult{}, fmt.Errorf("background output is unavailable in this window")
-	}
 	spec := job.Spec{
 		ConversationID: env.ConversationID,
 		CallID:         env.CallID,
 		Command:        command,
 		Workdir:        dir,
-		OutputDir:      env.OutputDir,
 		Env:            []string{"LINGZHU_SESSION_ID=" + env.SessionID},
 	}
 	run, err := job.NewRun(spec)
@@ -147,13 +142,10 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 		return agent.ToolResult{}, err
 	}
 	var out *cappedBuffer
-	if in.Background {
-		run.Cmd.Stdout = run.File
-		run.Cmd.Stderr = run.File
-	} else {
+	if !in.Background {
 		out = &cappedBuffer{limit: shellMaxOutput}
 		progress := &shellProgress{buf: out, progress: newProgressThrottle(parent)}
-		run.Cmd.Stdout = io.MultiWriter(run.File, progress)
+		run.Cmd.Stdout = progress
 		run.Cmd.Stderr = run.Cmd.Stdout
 	}
 	done, err := run.Start()
@@ -165,7 +157,6 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 		if adoptErr != nil {
 			job.Kill(run.Cmd)
 			<-done
-			run.Remove()
 			return agent.ToolResult{}, adoptErr
 		}
 		return agent.ToolResult{Output: backgroundNotice(record)}, nil
@@ -175,13 +166,11 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 	select {
 	case err := <-done:
 		text := out.String()
-		run.Remove()
 		return shellResult(text, err)
 	case <-timer.C:
 		select {
 		case err := <-done:
 			text := out.String()
-			run.Remove()
 			return shellResult(text, err)
 		default:
 		}
@@ -190,7 +179,6 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 			if adoptErr != nil {
 				job.Kill(run.Cmd)
 				<-done
-				run.Remove()
 				return agent.ToolResult{}, adoptErr
 			}
 			return agent.ToolResult{Output: backgroundTimeoutNotice(record, timeout)}, nil
@@ -198,7 +186,6 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 		job.Kill(run.Cmd)
 		<-done
 		text := out.String()
-		run.Remove()
 		if text != "" && !strings.HasSuffix(text, "\n") {
 			text += "\n"
 		}
@@ -207,7 +194,6 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 	case <-parent.Done():
 		job.Kill(run.Cmd)
 		<-done
-		run.Remove()
 		return agent.ToolResult{}, parent.Err()
 	}
 }
@@ -253,7 +239,6 @@ func backgroundNotice(record job.Record) string {
 	if record.PID > 0 {
 		fmt.Fprintf(&b, "PID: %d\n", record.PID)
 	}
-	fmt.Fprintf(&b, "Output is streaming to: %s\n", record.OutputPath)
 	b.WriteString("You will be notified when it finishes. Do not poll for completion; keep working on other tasks or end your response.")
 	return b.String()
 }
@@ -265,7 +250,6 @@ func backgroundTimeoutNotice(record job.Record, timeout time.Duration) string {
 	if record.PID > 0 {
 		fmt.Fprintf(&b, "PID: %d\n", record.PID)
 	}
-	fmt.Fprintf(&b, "Output is streaming to: %s\n", record.OutputPath)
 	b.WriteString("Do not start another copy while it is running. You will be notified when it finishes.")
 	return b.String()
 }

@@ -1,8 +1,6 @@
 package job
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -18,16 +16,12 @@ func TestSanitizeOutput(t *testing.T) {
 
 // A preview of a long output starts on a line boundary rather than inside an escape code.
 func TestPreviewCutsAtLineStart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "out.log")
 	line := "0123456789abcdef0123456789abcdef\n"
 	text := ""
 	for len(text) < previewBytes+64 {
 		text += "\x1b[32m" + line + "\x1b[0m"
 	}
-	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got := preview(path)
+	got := previewText(text)
 	const prefix = "(output truncated)\n"
 	if !strings.HasPrefix(got, prefix) {
 		t.Fatalf("preview %q", got)
@@ -37,5 +31,33 @@ func TestPreviewCutsAtLineStart(t *testing.T) {
 	}
 	if strings.Contains(got, "\x1b") || strings.Contains(got, "[32m") {
 		t.Errorf("preview keeps escape codes: %q", got[:64])
+	}
+}
+
+// A long command's output keeps its end, and says where its start went.
+func TestOutputKeepsTheEnd(t *testing.T) {
+	out := newOutput(16)
+	for i := 0; i < 10; i++ {
+		if _, err := out.Write([]byte("0123456789")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := out.String()
+	if !strings.HasPrefix(got, "(earlier output dropped)\n") {
+		t.Errorf("output %q does not say its start was dropped", got)
+	}
+	if tail := got[strings.IndexByte(got, '\n')+1:]; len(tail) != 16 || tail != "4567890123456789" {
+		t.Errorf("output ends %q, want the last 16 bytes", tail)
+	}
+}
+
+// An output shorter than the limit is kept whole.
+func TestOutputKeepsShortText(t *testing.T) {
+	out := newOutput(16)
+	if _, err := out.Write([]byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "hello" {
+		t.Errorf("output %q", got)
 	}
 }

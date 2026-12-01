@@ -21,7 +21,7 @@ func TestBackgroundNoticeWakesConversation(t *testing.T) {
 		Command:        "echo hi",
 		Status:         job.Done,
 		Preview:        "hi",
-		OutputPath:     "shell.log",
+		OutputID:       "out_1",
 	})
 	if len(conv.Messages) != 2 {
 		t.Fatalf("messages %+v", conv.Messages)
@@ -75,7 +75,7 @@ func TestBackgroundNoticeLine(t *testing.T) {
 		Kind:    agent.NoticeBackground,
 		Title:   "已停止",
 		Command: "npm run dev",
-		Path:    "shell.log",
+		ID:      "out_1",
 		CallID:  "call_1",
 		Outcome: agent.NoticeStopped,
 	})
@@ -112,7 +112,7 @@ func TestBackgroundNoticeWithoutCall(t *testing.T) {
 		Title:   "已停止",
 		Command: "npm run dev",
 		Output:  "VITE v6.4.6 ready in 381 ms",
-		Path:    "shell.log",
+		ID:      "out_1",
 		Outcome: agent.NoticeStopped,
 	})
 	tt := ui.NewTester(a.View, 1000, 700)
@@ -124,7 +124,7 @@ func TestBackgroundNoticeWithoutCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("VITE v6.4.6 ready") || !tt.HasText("shell.log") {
+	if !tt.HasText("VITE v6.4.6 ready") || !tt.HasText(a.text.ToolOutputKept()) {
 		t.Errorf("the output does not show after opening the line in %q", tt.Texts())
 	}
 }
@@ -150,7 +150,7 @@ func TestBackgroundDoneFillsCall(t *testing.T) {
 		Command:        "npm run dev",
 		Status:         job.Done,
 		Preview:        "VITE v6.4.6 ready in 381 ms",
-		OutputPath:     "shell.log",
+		OutputID:       "out_1",
 	})
 	if got := conv.Messages[1].Parts[0].Output; got != "VITE v6.4.6 ready in 381 ms" {
 		t.Errorf("call output %q", got)
@@ -178,13 +178,11 @@ func TestBackgroundTasksStop(t *testing.T) {
 	manager := job.NewManager(nil, nil)
 	defer manager.Close()
 	a.jobs = manager
-	spec := job.Spec{ConversationID: conv.ID, Command: backgroundCommand(), OutputDir: t.TempDir()}
+	spec := job.Spec{ConversationID: conv.ID, Command: backgroundCommand()}
 	run, err := job.NewRun(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	run.Cmd.Stdout = run.File
-	run.Cmd.Stderr = run.File
 	exit, err := run.Start()
 	if err != nil {
 		t.Fatal(err)

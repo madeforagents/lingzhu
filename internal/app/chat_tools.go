@@ -458,8 +458,8 @@ func (a *App) toolOutput(c *ui.Context, part *agent.Part, key string) {
 			ui.Text(c, trimToolText(part.Output)).Font("monospace").FontSize(12).TextColor(t.TextMuted).Selectable()
 		})
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			if part.OutputPath != "" {
-				ui.Text(c, a.text.ToolOutputSaved(part.OutputPath)).
+			if part.OutputID != "" {
+				ui.Text(c, a.text.ToolOutputKept()).
 					FontSize(11).
 					TextColor(t.TextMuted).
 					MaxLines(2).
@@ -468,7 +468,11 @@ func (a *App) toolOutput(c *ui.Context, part *agent.Part, key string) {
 			} else {
 				ui.Spacer(c)
 			}
-			components.CopyButton(c, a.copier("output:"+key, trimToolText(part.Output)))
+			copier := a.copier("output:"+key, trimToolText(part.Output))
+			if part.OutputID != "" {
+				copier = a.copierOutput("output:"+key, part.OutputID)
+			}
+			components.CopyButton(c, copier)
 		})
 	})
 }

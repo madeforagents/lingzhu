@@ -806,18 +806,20 @@ func (msgs Messages) ToolOutputTruncated() string {
 	return Catalog.Format(msgs.locale, "toolOutputTruncated", nil)
 }
 
-// ToolOutputSaved says "完整输出：{path}"
+// ToolOutputKept says "完整输出已保留"
 // in the language the app shows.
 //
-// Where the full output of a truncated tool call was saved.
-func ToolOutputSaved(path string) string { return In(i18n.Locale()).ToolOutputSaved(path) }
+// Says the app keeps the full output of a truncated tool call, in its
+// database.
+func ToolOutputKept() string { return In(i18n.Locale()).ToolOutputKept() }
 
-// ToolOutputSaved says "完整输出：{path}"
+// ToolOutputKept says "完整输出已保留"
 // in the language of msgs.
 //
-// Where the full output of a truncated tool call was saved.
-func (msgs Messages) ToolOutputSaved(path string) string {
-	return Catalog.Format(msgs.locale, "toolOutputSaved", map[string]any{"path": path})
+// Says the app keeps the full output of a truncated tool call, in its
+// database.
+func (msgs Messages) ToolOutputKept() string {
+	return Catalog.Format(msgs.locale, "toolOutputKept", nil)
 }
 
 // BackgroundDone says "后台命令已完成（退出码 {exit}）。"

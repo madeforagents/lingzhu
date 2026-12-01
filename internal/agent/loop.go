@@ -295,7 +295,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 						part.Status = PartDone
 						part.Output = outcome.result.Output
 						part.Diff = outcome.result.Diff
-						part.OutputPath = outcome.result.OutputPath
+						part.OutputID = outcome.result.OutputID
 						part.Truncated = outcome.result.Truncated
 					}
 					part.CompletedAt = time.Now().UnixMilli()

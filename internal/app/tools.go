@@ -3,11 +3,9 @@ package app
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"time"
 
 	"lingzhu/internal/agent"
-	"lingzhu/internal/job"
 	"lingzhu/internal/permission"
 	"lingzhu/internal/tool"
 )
@@ -36,8 +34,8 @@ func (a *App) toolRuntime(conv *agent.Conversation) agent.ToolExecutor {
 		return nil
 	}
 	runtime := tool.NewRuntime(conv.Workspace, conv.SessionID, a.authorizeTool)
-	if a.dataDir != "" {
-		runtime.SetOutputDir(filepath.Join(a.dataDir, "tool-output"))
+	if a.store != nil {
+		runtime.SetOutputSaver(a.store.SaveOutput)
 	}
 	runtime.SetJobs(a.jobs, conv.ID)
 	runtime.SetQuestionHandler(func(ctx context.Context, questions []tool.QuestionPrompt) ([][]string, error) {
@@ -46,13 +44,31 @@ func (a *App) toolRuntime(conv *agent.Conversation) agent.ToolExecutor {
 	return runtime
 }
 
-// cleanToolOutput removes saved tool outputs older than a week.
+// outputText returns the full output kept under id, read once and kept for the views that show it.
+func (a *App) outputText(id string) string {
+	if a.store == nil || id == "" {
+		return ""
+	}
+	if text, ok := a.view.outputs[id]; ok {
+		return text
+	}
+	text, ok, err := a.store.LoadOutput(id)
+	if err != nil || !ok {
+		return ""
+	}
+	if a.view.outputs == nil {
+		a.view.outputs = map[string]string{}
+	}
+	a.view.outputs[id] = text
+	return text
+}
+
+// cleanToolOutput removes the full outputs kept longer than a week.
 func (a *App) cleanToolOutput() {
-	if a.dataDir == "" {
+	if a.store == nil {
 		return
 	}
-	go tool.CleanupOutput(filepath.Join(a.dataDir, "tool-output"), 7*24*time.Hour)
-	go job.Cleanup(filepath.Join(a.dataDir, "tool-output"), 7*24*time.Hour)
+	_ = a.store.CleanupOutputs(time.Now().Add(-7 * 24 * time.Hour))
 }
 
 // authorizeTool checks a tool request and asks the user when the rules do.

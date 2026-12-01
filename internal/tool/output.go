@@ -2,26 +2,21 @@ package tool
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"lingzhu/internal/agent"
 )
 
-// Output limits keep one tool result from dominating the context window, the database and the timeline. The full text goes to a file the user can find.
+// Output limits keep one tool result from dominating the context window, the database and the timeline. The full text is kept by the app, under an id.
 const (
 	maxOutputLines = 2000
 	maxOutputBytes = 50 * 1024
-	outputFileGlob = "tool-*.txt"
 )
 
-// SetOutputDir is where the runtime saves full outputs that do not fit inline. An empty directory keeps the preview but saves nothing.
-func (r *Runtime) SetOutputDir(dir string) {
-	r.outputDir = dir
-	r.env.OutputDir = dir
+// SetOutputSaver is how the runtime keeps full outputs that do not fit inline: it returns the id the text was kept under. Without it the preview is all that is kept.
+func (r *Runtime) SetOutputSaver(save func(text string) (string, error)) {
+	r.saveOutput = save
 }
 
 // clip trims a result to the inline limits and saves its full text.
@@ -38,16 +33,14 @@ func (r *Runtime) clip(result agent.ToolResult) agent.ToolResult {
 		return result
 	}
 	preview, shownLines := clipText(body, maxOutputLines, maxOutputBytes)
-	saved := ""
-	if r.outputDir != "" {
-		if path, err := saveOutput(r.outputDir, result.Output); err == nil {
-			result.OutputPath = path
-			saved = "full output saved to " + filepath.ToSlash(path)
+	saved := "full output not kept"
+	if r.saveOutput != nil {
+		if id, err := r.saveOutput(result.Output); err == nil {
+			result.OutputID = id
+			saved = "full output kept; narrow the output to read more"
 		} else {
-			saved = "full output could not be saved: " + err.Error()
+			saved = "full output could not be kept: " + err.Error()
 		}
-	} else {
-		saved = "full output not saved"
 	}
 	var b strings.Builder
 	b.WriteString(strings.TrimRight(preview, "\r\n"))
@@ -125,49 +118,4 @@ func countLines(text string) int {
 		}
 	}
 	return count
-}
-
-// saveOutput writes the full text to a fresh file in dir.
-func saveOutput(dir, text string) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	file, err := os.CreateTemp(dir, "tool-*.txt")
-	if err != nil {
-		return "", err
-	}
-	path := file.Name()
-	if _, err := file.WriteString(text); err != nil {
-		file.Close()
-		os.Remove(path)
-		return "", err
-	}
-	if err := file.Close(); err != nil {
-		os.Remove(path)
-		return "", err
-	}
-	return path, nil
-}
-
-// CleanupOutput removes saved outputs older than maxAge.
-func CleanupOutput(dir string, maxAge time.Duration) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	cutoff := time.Now().Add(-maxAge)
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		matched, _ := filepath.Match(outputFileGlob, entry.Name())
-		if !matched {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil || info.ModTime().After(cutoff) {
-			continue
-		}
-		_ = os.Remove(filepath.Join(dir, entry.Name()))
-	}
 }

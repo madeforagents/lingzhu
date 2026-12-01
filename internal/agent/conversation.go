@@ -138,7 +138,7 @@ func (conv *Conversation) notice(text string, card *NoticeCard) bool {
 				Text:       card.Title,
 				Input:      card.Command,
 				Output:     card.Output,
-				OutputPath: card.Path,
+				OutputID:   card.ID,
 				ToolCallID: card.CallID,
 				Outcome:    card.Outcome,
 			},

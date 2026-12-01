@@ -1,7 +1,6 @@
 package job
 
 import (
-	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -9,14 +8,16 @@ import (
 	"time"
 )
 
-// memoryStore keeps jobs in memory for a test.
+// memoryStore keeps jobs and their outputs in memory for a test.
 type memoryStore struct {
 	mu      sync.Mutex
 	records map[string]Record
+	outputs map[string]string
+	next    int
 }
 
 func newMemoryStore() *memoryStore {
-	return &memoryStore{records: map[string]Record{}}
+	return &memoryStore{records: map[string]Record{}, outputs: map[string]string{}}
 }
 
 func (s *memoryStore) SaveJob(record Record) error {
@@ -40,19 +41,33 @@ func (s *memoryStore) LoadJobs() ([]Record, error) {
 	return out, nil
 }
 
+// SaveOutput keeps a command's output under an id of the store's making.
+func (s *memoryStore) SaveOutput(text string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next++
+	id := "out_" + itoa(s.next)
+	s.outputs[id] = text
+	return id, nil
+}
+
+// Output returns the text kept under id.
+func (s *memoryStore) Output(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.outputs[id]
+}
+
 // A background command reports its output and exit when it ends.
 func TestBackgroundCommandReports(t *testing.T) {
 	store := newMemoryStore()
 	done := make(chan Record, 1)
 	manager := NewManager(store, func(record Record) { done <- record })
-	dir := t.TempDir()
-	spec := Spec{Command: "echo hello", OutputDir: dir}
+	spec := Spec{Command: "echo hello"}
 	run, err := NewRun(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	run.Cmd.Stdout = run.File
-	run.Cmd.Stderr = run.File
 	exit, err := run.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -69,8 +84,8 @@ func TestBackgroundCommandReports(t *testing.T) {
 		if !strings.Contains(final.Preview, "hello") {
 			t.Errorf("preview %q", final.Preview)
 		}
-		if _, err := os.Stat(final.OutputPath); err != nil {
-			t.Errorf("output file: %v", err)
+		if final.OutputID == "" || !strings.Contains(store.Output(final.OutputID), "hello") {
+			t.Errorf("kept output %q of %q", final.OutputID, store.Output(final.OutputID))
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the command did not report")
@@ -84,13 +99,11 @@ func TestBackgroundCommandReports(t *testing.T) {
 func TestBackgroundCommandTimesOut(t *testing.T) {
 	done := make(chan Record, 1)
 	manager := NewManager(nil, func(record Record) { done <- record })
-	spec := Spec{Command: sleepCommand(), OutputDir: t.TempDir()}
+	spec := Spec{Command: sleepCommand()}
 	run, err := NewRun(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	run.Cmd.Stdout = run.File
-	run.Cmd.Stderr = run.File
 	exit, err := run.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -125,13 +138,11 @@ func TestRunningAndStop(t *testing.T) {
 	done := make(chan Record, 1)
 	manager := NewManager(nil, func(record Record) { done <- record })
 	defer manager.Close()
-	spec := Spec{ConversationID: 7, CallID: "call_1", Command: sleepCommand(), OutputDir: t.TempDir()}
+	spec := Spec{ConversationID: 7, CallID: "call_1", Command: sleepCommand()}
 	run, err := NewRun(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	run.Cmd.Stdout = run.File
-	run.Cmd.Stderr = run.File
 	exit, err := run.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -174,4 +185,17 @@ func sleepCommand() string {
 		return "ping -n 10 127.0.0.1 > NUL"
 	}
 	return "sleep 10"
+}
+
+// itoa writes n in decimal.
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	out := ""
+	for n > 0 {
+		out = string(rune('0'+n%10)) + out
+		n /= 10
+	}
+	return out
 }

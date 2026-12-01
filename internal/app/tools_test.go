@@ -199,7 +199,7 @@ func TestToolOutputTruncated(t *testing.T) {
 			Tool:       "shell",
 			Input:      `{"command":"yes"}`,
 			Output:     "preview\n(output truncated: showing lines 1-1 of 2)",
-			OutputPath: `C:\data\tool-output\tool-1.txt`,
+			OutputID:   "out_1",
 			Truncated:  true,
 		}},
 	}}
@@ -215,8 +215,8 @@ func TestToolOutputTruncated(t *testing.T) {
 	if err := tt.Click("运行 yes"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText(a.text.ToolOutputSaved(conv.Messages[0].Parts[0].OutputPath)) {
-		t.Errorf("no saved path in %q", tt.Texts())
+	if !tt.HasText(a.text.ToolOutputKept()) {
+		t.Errorf("no kept output note in %q", tt.Texts())
 	}
 }
 

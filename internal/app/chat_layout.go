@@ -22,10 +22,19 @@ const (
 )
 
 // chatTail is the space the list keeps between its last row and the dock floating over it.
-const chatTail float32 = 16
+const chatTail float32 = 10
 
-// chatFade is how far above the dock the timeline dims out, so content scrolling under it never shows a cut edge.
-const chatFade float32 = 36
+// chatFade is how far above the dock the timeline dims out, so content scrolling under it never shows a cut edge. It covers the tail, and stops below the lane.
+const chatFade float32 = 16
+
+// The lane below the timeline's last row keeps its height while empty, so the reply's status coming and going moves nothing, as opencode's status lane does. chatLanePad is how far below the last row the status sits.
+const (
+	chatLane    float32 = 32
+	chatLanePad float32 = 10
+)
+
+// chatCopyGap is the space between a block of text and the copy control under it.
+const chatCopyGap float32 = 6
 
 // activityRow is the clickable line of a timeline row: it keeps its padding, and borrows it back from the gaps unless it sits inside an open group.
 func activityRow(row ui.Element, nested bool) ui.Element {

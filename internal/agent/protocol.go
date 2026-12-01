@@ -33,12 +33,12 @@ type ToolDef struct {
 	Parameters  json.RawMessage
 }
 
-// ToolResult is what a tool returned: text the model reads and a diff the view shows when the tool changed files. OutputPath names the full output when it was too long to keep inline.
+// ToolResult is what a tool returned: text the model reads and a diff the view shows when the tool changed files. OutputID names the full output when it was too long to keep inline.
 type ToolResult struct {
-	Output     string
-	Diff       string
-	OutputPath string
-	Truncated  bool
+	Output    string
+	Diff      string
+	OutputID  string
+	Truncated bool
 }
 
 // ToolExecutor offers tools to a model and runs the calls it makes.
@@ -68,8 +68,8 @@ type Part struct {
 	// ErrorKind says why a failed part failed, so the view can say it without reading the error text.
 	ErrorKind string `json:"error_kind,omitempty"`
 	Diff      string `json:"diff,omitempty"`
-	// OutputPath names the saved full output when Output was cut short.
-	OutputPath string `json:"output_path,omitempty"`
+	// OutputID names the saved full output when Output was cut short.
+	OutputID string `json:"output_id,omitempty"`
 	// Truncated says Output was cut short.
 	Truncated bool `json:"truncated,omitempty"`
 	// Outcome says how a notice part ended: NoticeDone, NoticeFailed or NoticeStopped.
@@ -192,7 +192,8 @@ type NoticeCard struct {
 	Title   string
 	Command string
 	Output  string
-	Path    string
+	// ID names the full output kept by the app, when Output was cut short.
+	ID string
 	// CallID is the tool call that started the work, which the row reveals when clicked.
 	CallID string
 	// Outcome is NoticeDone, NoticeFailed or NoticeStopped.
