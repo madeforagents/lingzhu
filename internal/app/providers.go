@@ -19,45 +19,17 @@ func newLister() modelLister {
 	return provider.Lister{HTTP: &http.Client{Timeout: 20 * time.Second}}
 }
 
-// providerEntry is one row of the provider list.
-type providerEntry struct {
-	ID        string
-	Name      string
-	Preset    provider.PresetID
-	Connected bool
-	Custom    bool
+// providerKeySet reports whether a provider has a key.
+func (a *App) providerKeySet(id string) bool {
+	return a.keys[id] != ""
 }
 
-// providerEntries lists the built-in providers and the custom providers.
-func (a *App) providerEntries() []providerEntry {
-	var out []providerEntry
-	for _, preset := range provider.Presets() {
-		cfg, configured := a.providerByID(string(preset.ID))
-		connected := configured && (!preset.KeyRequired || a.keys[string(preset.ID)] != "")
-		entry := providerEntry{
-			ID:        string(preset.ID),
-			Name:      preset.Name,
-			Preset:    preset.ID,
-			Connected: connected,
-		}
-		if configured && cfg.Name != "" {
-			entry.Name = cfg.Name
-		}
-		out = append(out, entry)
+// firstProviderID is the first configured provider, or empty.
+func (a *App) firstProviderID() string {
+	if len(a.providers) == 0 {
+		return ""
 	}
-	for _, cfg := range a.providers {
-		if cfg.Preset != provider.Custom {
-			continue
-		}
-		out = append(out, providerEntry{
-			ID:        cfg.ID,
-			Name:      cfg.Name,
-			Preset:    cfg.Preset,
-			Connected: true,
-			Custom:    true,
-		})
-	}
-	return out
+	return a.providers[0].ID
 }
 
 // providerByID returns a configured provider.
@@ -193,28 +165,6 @@ func (a *App) firstModelRef() provider.Ref {
 		return options[0].Ref
 	}
 	return provider.Ref{}
-}
-
-// openModelPicker shows the conversation's model choices.
-func (a *App) openModelPicker(conv *agent.Conversation) {
-	a.view.modelPickerOpen = true
-	a.view.modelPickerConv = conv.ID
-	a.view.modelPickerRef = a.modelRef(conv)
-}
-
-// chooseModel applies the model picker's choice to its conversation.
-func (a *App) chooseModel(ref provider.Ref) {
-	conv := a.conversation(a.view.modelPickerConv)
-	if conv == nil {
-		a.view.modelPickerOpen = false
-		return
-	}
-	conv.ModelProvider = ref.Provider
-	conv.ModelID = ref.Model
-	a.dropUnsupportedReasoning(conv)
-	a.saveChats()
-	a.rememberModel(ref)
-	a.view.modelPickerOpen = false
 }
 
 // conversation returns the conversation with id.

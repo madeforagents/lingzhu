@@ -1,0 +1,180 @@
+package app
+
+import (
+	"strconv"
+
+	"lingzhu/internal/agent"
+	"lingzhu/internal/present"
+)
+
+// newChat adds a temporary conversation and shows it. It becomes a saved conversation when its first message is sent.
+func (a *App) newChat() *agent.Conversation {
+	a.nextID++
+	conv := agent.NewConversation(a.nextID)
+	conv.Temporary = true
+	if cur := a.current(); cur != nil && cur.ModelProvider != "" && cur.ModelID != "" {
+		conv.ModelProvider = cur.ModelProvider
+		conv.ModelID = cur.ModelID
+		conv.ReasoningEffort = cur.ReasoningEffort
+	} else if a.availableModel(a.lastModel) {
+		conv.ModelProvider = a.lastModel.Provider
+		conv.ModelID = a.lastModel.Model
+	}
+	if cur := a.current(); cur != nil && cur.Workspace != "" {
+		conv.Workspace = cur.Workspace
+	}
+	if conv.Workspace == "" {
+		conv.Workspace = a.defaultWorkspace
+	}
+	a.chats = append(a.chats, conv)
+	a.selected = strconv.FormatUint(conv.ID, 10)
+	a.saveChats()
+	return conv
+}
+
+// selectChat shows conv and remembers it. Opening a closed conversation from search brings it back to the sidebar.
+func (a *App) selectChat(conv *agent.Conversation) {
+	a.selected = strconv.FormatUint(conv.ID, 10)
+	if conv.Closed {
+		conv.Closed = false
+	}
+	a.saveChats()
+}
+
+// closeChat hides a conversation. Saved conversations keep their history in the database and can be found and reopened through search; temporary ones are dropped from memory.
+func (a *App) closeChat(id uint64) {
+	idx := -1
+	for i, conv := range a.chats {
+		if conv.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	target := a.chats[idx]
+	target.Stop()
+	target.Queued = nil
+	a.queues.Clear(id)
+	a.dropDraftSave(id)
+	if target.Temporary {
+		a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
+		a.forgetChatView(id)
+	} else {
+		target.Closed = true
+	}
+	if a.selected == strconv.FormatUint(id, 10) {
+		a.selected = ""
+		for i := idx + 1; i < len(a.chats); i++ {
+			if !a.chats[i].Closed {
+				a.selected = strconv.FormatUint(a.chats[i].ID, 10)
+				break
+			}
+		}
+		if a.selected == "" {
+			for i := idx - 1; i >= 0; i-- {
+				if !a.chats[i].Closed {
+					a.selected = strconv.FormatUint(a.chats[i].ID, 10)
+					break
+				}
+			}
+		}
+	}
+	a.saveChats()
+}
+
+// send sends text in conv, saves the draft and the finished reply, and continues a test send's queue.
+func (a *App) send(conv *agent.Conversation, text string) bool {
+	if a.modelFor(conv) == nil {
+		a.openModelPicker(conv)
+		return false
+	}
+	if conv.ModelProvider == "" || conv.ModelID == "" {
+		ref := a.modelRef(conv)
+		conv.ModelProvider = ref.Provider
+		conv.ModelID = ref.Model
+	}
+	post := a.postFor()
+	if !conv.Send(text, a.sendOptions(conv, post)) {
+		return false
+	}
+	a.queues.Resume(conv.ID)
+	if post == nil {
+		a.afterTurn(conv)
+	}
+	return true
+}
+
+// wake adds a background notice and streams the model's reply to it without a user message.
+func (a *App) wake(conv *agent.Conversation, text string, card *agent.NoticeCard) bool {
+	if conv.ModelProvider == "" || conv.ModelID == "" {
+		ref := a.modelRef(conv)
+		conv.ModelProvider = ref.Provider
+		conv.ModelID = ref.Model
+	}
+	post := a.postFor()
+	options := a.sendOptions(conv, post)
+	options.Notice = card
+	if !conv.Wake(text, options) {
+		return false
+	}
+	a.queues.Resume(conv.ID)
+	if post == nil {
+		a.afterTurn(conv)
+	}
+	return true
+}
+
+// sendOptions says what answers conv and how its progress reaches the view.
+func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.SendOptions {
+	var tools agent.ToolExecutor
+	if a.modelSupportsTools(conv) {
+		tools = a.toolRuntime(conv)
+	}
+	contextWindow, maxOutput := a.modelLimits(conv)
+	return agent.SendOptions{
+		Post:               post,
+		Model:              a.modelFor(conv),
+		Tools:              tools,
+		Request:            agent.MessageRequest{Provider: conv.ModelProvider, Model: conv.ModelID, ReasoningEffort: a.reasoningEffort(conv)},
+		ContextWindow:      contextWindow,
+		MaxOutput:          maxOutput,
+		FormatError:        a.modelError,
+		Instructions:       func() agent.InstructionSnapshot { return a.instructionSnapshot(conv) },
+		InstructionsNotice: func(change agent.InstructionChange) string { return a.instructionNotice(conv.Workspace, change) },
+		OnStart: func() {
+			draft := conv.Temporary
+			conv.Temporary = false
+			a.saveChats()
+			if draft {
+				a.rememberWorkspace(conv.Workspace)
+			}
+		},
+		OnMessage: func(position int, message *agent.Message) { a.saveMessage(conv.ID, position, message) },
+		OnStep:    func(step *agent.Step) { a.saveStep(conv.ID, step) },
+		OnFinish:  func() { a.finishTurn(conv, post != nil) },
+	}
+}
+
+// chatTitle is what the sidebar and the chat header call a conversation: its first message, or a new chat until it has one.
+func (a *App) chatTitle(conv *agent.Conversation) string {
+	return present.ChatTitle(conv, a.text)
+}
+
+// stop ends the reply that is streaming in conv and holds its queue until the user sends again.
+func (a *App) stop(conv *agent.Conversation) {
+	a.pauseQueue(conv)
+	conv.Stop()
+	a.saveChats()
+}
+
+// current returns the open conversation the sidebar chose, or nil when the sidebar has none.
+func (a *App) current() *agent.Conversation {
+	for _, conv := range a.chats {
+		if strconv.FormatUint(conv.ID, 10) == a.selected && !conv.Closed {
+			return conv
+		}
+	}
+	return nil
+}

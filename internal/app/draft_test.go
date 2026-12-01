@@ -21,8 +21,8 @@ func TestDraftSaveDebounced(t *testing.T) {
 	tt.Type("a")
 	tt.Type("b")
 	tt.Type("c")
-	if len(a.view.draftSaves) != 1 {
-		t.Fatalf("%d drafts waiting", len(a.view.draftSaves))
+	if len(a.drafts) != 1 {
+		t.Fatalf("%d drafts waiting", len(a.drafts))
 	}
 	stored, err := a.store.LoadChats()
 	if err != nil {

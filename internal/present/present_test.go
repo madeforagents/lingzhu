@@ -1,0 +1,73 @@
+package present
+
+import (
+	"testing"
+	"time"
+
+	"lingzhu/internal/agent"
+	"lingzhu/internal/locales"
+)
+
+// Search matches titles and message text, newest first, without needing an App.
+func TestSearchResults(t *testing.T) {
+	text := locales.In("en")
+	now := time.Now()
+	older := &agent.Conversation{ID: 1, Title: "alpha", UpdatedAt: now.Add(-time.Hour)}
+	newer := &agent.Conversation{ID: 2, Title: "beta", UpdatedAt: now}
+	newer.Messages = []*agent.Message{{Text: "an alpha note"}}
+
+	got := SearchResults([]*agent.Conversation{older, newer}, "alpha", text)
+	if len(got) != 2 || got[0].ID != 2 || got[1].ID != 1 {
+		t.Fatalf("results %+v", got)
+	}
+	if got := SearchResults([]*agent.Conversation{older, newer}, "missing", text); len(got) != 0 {
+		t.Errorf("found %+v", got)
+	}
+}
+
+// Relative time reads against the given clock, not the process clock.
+func TestRelativeTime(t *testing.T) {
+	text := locales.In("en")
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		at   time.Time
+		want string
+	}{
+		{time.Time{}, ""},
+		{now.Add(-30 * time.Second), text.TimeJustNow()},
+		{now.Add(-5 * time.Minute), text.TimeMinutesAgo(5)},
+		{now.Add(-3 * time.Hour), text.TimeHoursAgo(3)},
+		{now.Add(-2 * 24 * time.Hour), text.TimeDaysAgo(2)},
+		{now.Add(-8 * 24 * time.Hour), "2026-11-23"},
+	}
+	for _, c := range cases {
+		if got := RelativeTime(c.at, now, text); got != c.want {
+			t.Errorf("at %v: %q, want %q", c.at, got, c.want)
+		}
+	}
+}
+
+// A run of calls and thoughts becomes one activity row, and a user turn follows a reply.
+func TestRowsGroupActivity(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "plan", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+			{Type: agent.PartText, Text: "done", Status: agent.PartDone},
+		}},
+	}}
+	rows := Rows(conv, false)
+	if len(rows) != 3 {
+		t.Fatalf("rows %+v", rows)
+	}
+	if rows[0].Kind != RowMessage || rows[1].Kind != RowActivity || rows[2].Kind != RowText {
+		t.Errorf("kinds %d/%d/%d", rows[0].Kind, rows[1].Kind, rows[2].Kind)
+	}
+	if len(rows[1].Parts) != 2 {
+		t.Errorf("activity parts %d", len(rows[1].Parts))
+	}
+	if Text(rows[2]) != "done" {
+		t.Errorf("text row %q", Text(rows[2]))
+	}
+}

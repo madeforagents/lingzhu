@@ -75,7 +75,7 @@ func TestSendWithoutModel(t *testing.T) {
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("hello")
 	tt.Key(0, ui.KeyEnter)
-	if !a.view.modelPickerOpen {
+	if !a.view.modelPicker.open {
 		t.Error("the model picker did not open")
 	}
 	if len(a.current().Messages) != 0 {
@@ -169,8 +169,8 @@ func TestProviderSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.view.form.preset != provider.OpenCodeGo {
-		t.Errorf("selected provider %q", a.view.form.preset)
+	if a.view.settings.form.preset != provider.OpenCodeGo {
+		t.Errorf("selected provider %q", a.view.settings.form.preset)
 	}
 	if !tt.HasText("适合所有人的低成本订阅") {
 		t.Errorf("no OpenCode Go note in %q", tt.Texts())
@@ -219,8 +219,8 @@ func TestModelPicker(t *testing.T) {
 	if tt.HasText("跟随默认（OpenAI · A）") {
 		t.Errorf("follow-default choice still shows in %q", tt.Texts())
 	}
-	a.view.modelPickerRef = provider.Ref{Provider: "openai", Model: "a"}
-	a.chooseModel(a.view.modelPickerRef)
+	a.view.modelPicker.ref = provider.Ref{Provider: "openai", Model: "a"}
+	a.chooseModel(a.view.modelPicker.ref)
 	if got := a.current().ModelID; got != "a" {
 		t.Errorf("conversation model %q", got)
 	}
@@ -292,7 +292,7 @@ func TestModelSwitchDropsReasoning(t *testing.T) {
 	conv.ModelProvider = "test"
 	conv.ModelID = "test"
 	conv.ReasoningEffort = "high"
-	a.view.modelPickerConv = conv.ID
+	a.view.modelPicker.conv = conv.ID
 	a.chooseModel(provider.Ref{Provider: "test", Model: "plain"})
 	if conv.ReasoningEffort != "" {
 		t.Errorf("reasoning effort %q on a model without it", conv.ReasoningEffort)
@@ -315,10 +315,10 @@ func TestModelPickerWithoutModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.view.modelPickerOpen {
+	if a.view.modelPicker.open {
 		t.Error("the model picker stayed open")
 	}
-	if !a.view.settingsOpen {
+	if !a.view.settings.open {
 		t.Error("the provider settings did not open")
 	}
 }
@@ -380,8 +380,8 @@ func TestProviderDetail(t *testing.T) {
 	}
 	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
 	tt.Frame()
-	if len(a.view.form.models) == 0 || !a.view.form.models[0].Disabled {
-		t.Errorf("model was not disabled: %+v", a.view.form.models)
+	if len(a.view.settings.form.models) == 0 || !a.view.settings.form.models[0].Disabled {
+		t.Errorf("model was not disabled: %+v", a.view.settings.form.models)
 	}
 	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "GPT-5"); !ok || sw.Checked {
 		t.Errorf("switch stayed on: %+v", sw)
@@ -463,13 +463,13 @@ func TestCustomProvider(t *testing.T) {
 	a.dataDir = t.TempDir()
 	defer a.Close()
 	a.beginAddProvider()
-	a.view.form.name = "Local"
-	a.view.form.baseURL = "http://127.0.0.1:11434/v1"
-	a.view.form.modelsPath = ""
+	a.view.settings.form.name = "Local"
+	a.view.settings.form.baseURL = "http://127.0.0.1:11434/v1"
+	a.view.settings.form.modelsPath = ""
 	if !a.saveProvider() {
 		t.Fatalf("save: %q", a.settingsErr)
 	}
-	cfg, ok := a.providerByID(a.view.form.id)
+	cfg, ok := a.providerByID(a.view.settings.form.id)
 	if !ok {
 		t.Fatal("provider was not added")
 	}
@@ -487,8 +487,8 @@ func TestProviderKeyRequired(t *testing.T) {
 	a.dataDir = t.TempDir()
 	defer a.Close()
 	a.selectProvider(string(provider.OpenAI))
-	a.view.form.key = ""
-	a.view.form.keySet = false
+	a.view.settings.form.key = ""
+	a.view.settings.form.keySet = false
 	if a.saveProvider() {
 		t.Fatal("saved OpenAI without a key")
 	}
@@ -526,7 +526,7 @@ func TestConversationModel(t *testing.T) {
 	if got := a.modelRef(conv); got != (provider.Ref{Provider: "openai", Model: "a"}) {
 		t.Errorf("unset conversation uses %+v", got)
 	}
-	a.view.modelPickerConv = conv.ID
+	a.view.modelPicker.conv = conv.ID
 	a.chooseModel(provider.Ref{Provider: "custom-1", Model: "b"})
 	if conv.ModelProvider != "custom-1" || conv.ModelID != "b" {
 		t.Errorf("conversation model %q/%q", conv.ModelProvider, conv.ModelID)
@@ -639,7 +639,7 @@ func TestPreferencesLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if got := a.view.language; got != "en" {
+	if got := a.language; got != "en" {
 		t.Errorf("language %q after choosing English", got)
 	}
 	if !tt.HasText("New chat") {
@@ -649,7 +649,7 @@ func TestPreferencesLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if got := a.view.language; got != "zh-Hans" {
+	if got := a.language; got != "zh-Hans" {
 		t.Errorf("language %q after choosing Chinese", got)
 	}
 	if !tt.HasText("新建对话") {
@@ -705,14 +705,14 @@ func TestSearchChats(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.view.searchOpen {
+	if !a.view.search.open {
 		t.Fatal("the search dialog did not open")
 	}
 	tt.Type("第一")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if a.view.searchOpen {
+	if a.view.search.open {
 		t.Error("the search stays open after choosing a result")
 	}
 	if got := a.current().Title; got != "第一个话题" {
@@ -727,8 +727,8 @@ func TestSearchChats(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.view.searchOpen || a.view.searchQuery != "" {
-		t.Errorf("search %v %q after Escape", a.view.searchOpen, a.view.searchQuery)
+	if a.view.search.open || a.view.search.query != "" {
+		t.Errorf("search %v %q after Escape", a.view.search.open, a.view.search.query)
 	}
 
 	if err := tt.Click("历史会话"); err != nil {
@@ -755,11 +755,11 @@ func TestSearchOutside(t *testing.T) {
 	tt.Frame()
 	tt.ClickAt(20, 20)
 	tt.Frame()
-	if a.view.searchOpen {
+	if a.view.search.open {
 		t.Error("the search stays open after a press outside")
 	}
-	if a.view.searchQuery != "" {
-		t.Errorf("query %q after closing", a.view.searchQuery)
+	if a.view.search.query != "" {
+		t.Errorf("query %q after closing", a.view.search.query)
 	}
 }
 
@@ -835,22 +835,22 @@ func TestSearchResults(t *testing.T) {
 	a := newTestApp(t)
 	a.current().Title = "Go 并发"
 	a.newChat().Title = "SQL 索引"
-	a.view.searchQuery = "sql"
+	a.view.search.query = "sql"
 	if got := a.searchResults(); len(got) != 1 || got[0].Title != "SQL 索引" {
 		t.Fatalf("search results %+v", got)
 	}
-	a.view.searchQuery = "不存在"
+	a.view.search.query = "不存在"
 	if got := a.searchResults(); len(got) != 0 {
 		t.Fatalf("%d results for a missing query", len(got))
 	}
-	a.view.searchQuery = ""
+	a.view.search.query = ""
 	if got := a.searchResults(); len(got) != 2 {
 		t.Fatalf("%d results for an empty query", len(got))
 	}
 	if !a.send(a.current(), "讨论并发安全") {
 		t.Fatal("could not send")
 	}
-	a.view.searchQuery = "并发安全"
+	a.view.search.query = "并发安全"
 	got := a.searchResults()
 	if len(got) != 1 || got[0].Title != "SQL 索引" {
 		t.Fatalf("search results %+v", got)
@@ -896,7 +896,7 @@ func TestCloseChat(t *testing.T) {
 	if !tt.HasText(a.text.NoChats()) {
 		t.Errorf("no empty view in %q", tt.Texts())
 	}
-	a.view.searchQuery = "第一个"
+	a.view.search.query = "第一个"
 	results := a.searchResults()
 	if len(results) != 1 || results[0] != first {
 		t.Fatalf("search results %+v", results)
@@ -1077,7 +1077,7 @@ func TestCloseLastSavedChat(t *testing.T) {
 	if len(stored.Conversations) != 1 || !stored.Conversations[0].Closed {
 		t.Errorf("saved conversations after close: %+v", stored.Conversations)
 	}
-	a.view.searchQuery = "只有一个"
+	a.view.search.query = "只有一个"
 	results := a.searchResults()
 	if len(results) != 1 || results[0] != closed {
 		t.Fatalf("search results %+v", results)

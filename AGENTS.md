@@ -17,8 +17,12 @@
 ## 结构
 
 - 根目录：只放入口（`main.go`，窗口选项）、配置（`mygo.json`）和资源（`resources/`）；新代码按职责放进 `internal/`。
-- `internal/app/`：业务与视图，状态与生命周期、会话动作与持久化、设置校验与凭据、视图与各对话框。
+- `internal/app/`：业务状态与组合根；`*_view.go` 只做 props 适配与窗口组合，业务文件不导入 UI、不读写 `a.view`，由 `architecture_test.go` 检查。
 - `internal/components/`：可复用 UI 组件（主题、标题栏、对比色按钮、导航行、胶囊、消息输入卡片）；只接收 props 与回调，不导入 `agent`/`settings`/`llm`。
+- `internal/views/`：窗口、聊天时间线、侧边栏与对话框；只接收 props/回调/Host，不导入 `app`/`store`/`llm`。
+- `internal/present/`：聊天投影、搜索/时间、工具与后台文案等纯展示模型；不导入 UI。
+- `internal/prompt/`：权限与提问的等待队列；不导入 UI。
+- `internal/session/`：会话的排队、暂停、steer 与后台通知状态；不导入 UI。
 - `internal/locales/`：中英文文案与 `mygo generate` 生成的 `catalog_gen.go`。
 - `internal/agent/`：会话/消息模型、流式回复、工具调用循环与系统提示词。
 - `internal/tool/`：工作区内的文件读写、搜索与 shell 工具。
@@ -53,8 +57,9 @@
   - API Key 只进 `mygo.Secrets`，不写进配置文件、日志或界面。
 - 分层：
   - `internal/components` 只做展示与交互（props + 回调），不导入 `agent`/`settings`/`llm`。
-  - 业务状态和动作放 `internal/app` 的非视图文件。
+  - 业务状态和动作放 `internal/app` 的非视图文件；视图状态放 `*_view.go` 的 view model。
   - 视图文件通过 App 的动作方法改状态，不直接调 `agent` 的方法。
+  - 业务文件经 App 的通知方法更新对话框，不直接写 `a.view`。
 - 多语言：
   - 界面文案写进 `internal/locales/zh-Hans.json` 与 `en.json`，视图用 `a.text`（`locales.Messages`）取，组件经 props 接收文案。
   - 改完运行 `go tool mygo generate` 更新并提交 `catalog_gen.go`。

@@ -30,14 +30,10 @@ func (a *App) copyText(key, text string) {
 				return
 			}
 			a.view.copied = ""
-			if a.Win != nil && !a.closed {
-				a.Win.Invalidate()
-			}
+			a.invalidate()
 		})
 	}()
-	if a.Win != nil {
-		a.Win.Invalidate()
-	}
+	a.invalidate()
 }
 
 // copier is the copy control for one piece of text, keyed so its check shows on that control alone.

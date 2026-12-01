@@ -1,10 +1,11 @@
-package app
+package views
 
 import (
 	"strconv"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/components"
+	"lingzhu/internal/locales"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -12,8 +13,24 @@ import (
 // sidebarWidth is how wide the conversation list is, in DIPs.
 const sidebarWidth float32 = 240
 
-// sidebar draws the conversation list: search and a new chat above, the conversations, and settings below.
-func (a *App) sidebar(c *ui.Context) {
+// SidebarProps is the conversation list's data and actions.
+type SidebarProps struct {
+	Text          locales.Messages
+	Chats         []*agent.Conversation
+	Selected      *string
+	Error         string
+	Title         func(*agent.Conversation) string
+	OnSelected    func()
+	OnSearch      func()
+	OnNewChat     func()
+	OnPreferences func()
+	OnAppearance  func()
+	OnSettings    func()
+	OnCloseChat   func(uint64)
+}
+
+// Sidebar draws the conversation list: search and a new chat above, the conversations, and settings below.
+func Sidebar(c *ui.Context, props SidebarProps) {
 	t := c.Theme()
 	ui.Column(c).
 		Width(sidebarWidth).
@@ -23,20 +40,20 @@ func (a *App) sidebar(c *ui.Context) {
 		Gap(2).
 		Children(func() {
 			components.NavRow(c, components.NavRowProps{
-				Label:   a.text.ChatHistory(),
+				Label:   props.Text.ChatHistory(),
 				Icon:    components.NavIconSearch,
-				OnClick: a.openSearch,
+				OnClick: props.OnSearch,
 			})
 			components.NavRow(c, components.NavRowProps{
-				Label:   a.text.NewChat(),
+				Label:   props.Text.NewChat(),
 				Icon:    components.NavIconNewChat,
 				Primary: true,
-				OnClick: func() { a.newChat() },
+				OnClick: props.OnNewChat,
 			})
-			list := ui.Sidebar(c, &a.selected, func() {
-				for _, conv := range a.chats {
+			list := ui.Sidebar(c, props.Selected, func() {
+				for _, conv := range props.Chats {
 					if !conv.Closed {
-						a.conversationItem(c, conv)
+						conversationItem(c, props, conv)
 					}
 				}
 			}).
@@ -44,28 +61,28 @@ func (a *App) sidebar(c *ui.Context) {
 				Padding(0).
 				Margin(10, 0, 0, 0).
 				Grow(1)
-			if list.Changed() {
-				a.saveSelected()
+			if list.Changed() && props.OnSelected != nil {
+				props.OnSelected()
 			}
-			if a.chatErr != "" {
-				ui.Text(c, a.chatErr).
+			if props.Error != "" {
+				ui.Text(c, props.Error).
 					FontSize(11).
 					TextColor(t.Danger).
 					LineHeight(1.4)
 			}
 			settings := components.NavRow(c, components.NavRowProps{
-				Label: a.text.Settings(),
+				Label: props.Text.Settings(),
 				Icon:  components.NavIconSliders,
 			})
 			settings.PopoverMenuButton(func(m *ui.Menu) {
-				if m.Item(a.text.Preferences()).Chosen() {
-					a.openPreferences()
+				if m.Item(props.Text.Preferences()).Chosen() && props.OnPreferences != nil {
+					props.OnPreferences()
 				}
-				if m.Item(a.text.Appearance()).Chosen() {
-					a.view.appearanceOpen = true
+				if m.Item(props.Text.Appearance()).Chosen() && props.OnAppearance != nil {
+					props.OnAppearance()
 				}
-				if m.Item(a.text.Model()).Chosen() {
-					a.openSettings()
+				if m.Item(props.Text.Model()).Chosen() && props.OnSettings != nil {
+					props.OnSettings()
 				}
 			}, ui.PopoverMenuButtonOptions{
 				At:   ui.AnchorTopStart,
@@ -80,12 +97,12 @@ func (a *App) sidebar(c *ui.Context) {
 		})
 }
 
-// conversationItem draws one conversation as OpenCode's vertical tab: a flat 28px row, quiet until hovered, with a faint overlay while chosen.
-func (a *App) conversationItem(c *ui.Context, conv *agent.Conversation) {
+// conversationItem draws one conversation as OpenCode's vertical tab: a flat 28px row, quiet until hovered.
+func conversationItem(c *ui.Context, props SidebarProps, conv *agent.Conversation) {
 	t := c.Theme()
 	id := strconv.FormatUint(conv.ID, 10)
-	chosen := id == a.selected
-	item := ui.SidebarItem(c, id, nil, a.chatTitle(conv)).
+	chosen := id == *props.Selected
+	item := ui.SidebarItem(c, id, nil, props.Title(conv)).
 		Height(28).
 		Padding(0, 6).
 		Gap(8).
@@ -109,21 +126,21 @@ func (a *App) conversationItem(c *ui.Context, conv *agent.Conversation) {
 			remove := ui.ButtonBase(c).
 				Size(18, 18).
 				Radius(4).
-				Label(a.text.CloseChat())
+				Label(props.Text.CloseChat())
 			if remove.Hovered() {
 				remove.Background(t.Text.Alpha(0.08))
 			}
 			remove.Children(func() {
 				ui.Text(c, "×").FontSize(13).TextColor(t.TextMuted)
 			})
-			if remove.Clicked() {
-				a.closeChat(conv.ID)
+			if remove.Clicked() && props.OnCloseChat != nil {
+				props.OnCloseChat(conv.ID)
 			}
 		})
 	}
 	item.ContextMenu(func(m *ui.Menu) {
-		if m.Item(a.text.CloseChat()).Chosen() {
-			a.closeChat(conv.ID)
+		if m.Item(props.Text.CloseChat()).Chosen() && props.OnCloseChat != nil {
+			props.OnCloseChat(conv.ID)
 		}
 	})
 }

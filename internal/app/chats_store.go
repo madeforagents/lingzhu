@@ -1,0 +1,139 @@
+package app
+
+import (
+	"strconv"
+
+	"lingzhu/internal/agent"
+	"lingzhu/internal/store"
+)
+
+// loadChats reads the conversations the last run kept.
+func (a *App) loadChats() {
+	if a.dataDir == "" {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrLoadChats() + err.Error()
+		return
+	}
+	state, err := a.store.LoadChats()
+	if err != nil {
+		a.chatErr = a.text.ErrLoadChats() + err.Error()
+		return
+	}
+	a.queues.Reset()
+	if len(state.Conversations) == 0 {
+		return
+	}
+	a.chats = state.Conversations
+	a.nextID = 0
+	for _, conv := range a.chats {
+		if conv.ID > a.nextID {
+			a.nextID = conv.ID
+		}
+		if len(conv.Queued) > 0 {
+			a.queues.Pause(conv.ID)
+		}
+	}
+	a.selected = strconv.FormatUint(state.Selected, 10)
+	if !a.selectedOpen() {
+		a.selected = a.firstOpenID()
+	}
+}
+
+// selectedOpen reports whether the sidebar's choice is an open conversation.
+func (a *App) selectedOpen() bool {
+	for _, conv := range a.chats {
+		if strconv.FormatUint(conv.ID, 10) == a.selected {
+			return !conv.Closed
+		}
+	}
+	return false
+}
+
+// firstOpenID is the first conversation the sidebar shows, or empty.
+func (a *App) firstOpenID() string {
+	for _, conv := range a.chats {
+		if !conv.Closed {
+			return strconv.FormatUint(conv.ID, 10)
+		}
+	}
+	return ""
+}
+
+// saveChats writes the conversations now, drafts included, and remembers a failure for the sidebar.
+func (a *App) saveChats() {
+	if a.dataDir == "" {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	var selected uint64
+	if current := a.current(); current != nil && !current.Closed {
+		selected = current.ID
+	}
+	state := store.Chats{Selected: selected, Conversations: a.chats}
+	if err := a.store.SaveChats(state); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	a.chatErr = ""
+}
+
+// saveMessage writes one streaming stage of a message on the UI thread, so a reply that crashes keeps every part that reached a boundary.
+func (a *App) saveMessage(convID uint64, position int, message *agent.Message) {
+	if a.dataDir == "" {
+		return
+	}
+	a.update(func() {
+		if a.closed {
+			return
+		}
+		if err := a.openStore(); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+			return
+		}
+		if err := a.store.SaveMessage(convID, position, message); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+		}
+	})
+}
+
+// saveStep writes one model call on the UI thread, so compaction and chat calls are recorded even when they produce no assistant message.
+func (a *App) saveStep(convID uint64, step *agent.Step) {
+	if a.dataDir == "" {
+		return
+	}
+	a.update(func() {
+		if a.closed {
+			return
+		}
+		if err := a.openStore(); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+			return
+		}
+		if err := a.store.SaveStep(convID, step); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+		}
+	})
+}
+
+// saveSelected remembers the conversation the sidebar chose, so the next launch opens it: a draft included.
+func (a *App) saveSelected() {
+	if a.dataDir == "" {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	var id uint64
+	if current := a.current(); current != nil {
+		id = current.ID
+	}
+	if err := a.store.SaveSelected(id); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	}
+}

@@ -2,18 +2,17 @@
 package app
 
 import (
-	"errors"
-	"strings"
 	"sync"
 	"time"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/instructions"
 	"lingzhu/internal/job"
-	"lingzhu/internal/llm"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/permission"
+	"lingzhu/internal/prompt"
 	"lingzhu/internal/provider"
+	"lingzhu/internal/session"
 	"lingzhu/internal/settings"
 	"lingzhu/internal/store"
 	"lingzhu/internal/tool"
@@ -38,14 +37,17 @@ type App struct {
 	keys       map[string]string
 	rulesMu    sync.Mutex
 	savedRules []permission.Rule
-	// pausedQueues holds conversations whose queued prompts wait for the user after they stopped a reply.
-	pausedQueues map[uint64]bool
-	// steerQueues holds the prompt to send after an interrupted reply, so "send now" resumes with it first.
-	steerQueues map[uint64]string
+	// queues holds queued prompts, steers and background notices by conversation.
+	queues *session.Queue
 	// jobs runs shell commands in the background and reports each one to its conversation.
 	jobs *job.Manager
-	// pendingNotices holds background results waiting for a busy conversation to end.
-	pendingNotices map[uint64][]pendingNotice
+	// permission and question hold the requests waiting for the user, one at a time.
+	permission prompt.Queue[permissionPrompt]
+	question   prompt.Queue[questionPrompt]
+	// drafts holds each conversation's pending draft write.
+	drafts map[uint64]*draftSave
+	// outputs caches the full tool outputs the views read, so a frame does not query the database for each.
+	outputs map[string]string
 	// defaultWorkspace is where conversations without a choice start.
 	defaultWorkspace string
 	// recentWorkspaces are the folders the workspace menu lists, newest first.
@@ -59,6 +61,7 @@ type App struct {
 	// questionAnswer answers the question tool without a window, as tests do.
 	questionAnswer func([]tool.QuestionPrompt) ([][]string, error)
 	text           locales.Messages
+	language       string
 	lister         modelLister
 	// modelTimer refreshes the providers' model lists periodically.
 	modelTimer *time.Timer
@@ -79,24 +82,18 @@ type App struct {
 	view viewState
 }
 
-// pendingNotice is a background result waiting for a busy conversation to end.
-type pendingNotice struct {
-	text string
-	card *agent.NoticeCard
-}
-
 // New starts with one empty conversation, in the source language until Load follows the system's.
 func New() *App {
 	a := &App{
-		view:           newViewState(),
-		keys:           map[string]string{},
-		lister:         newLister(),
-		catalogFetch:   fetchCatalog,
-		pausedQueues:   map[uint64]bool{},
-		steerQueues:    map[uint64]string{},
-		pendingNotices: map[uint64][]pendingNotice{},
-		timelineStyle:  timelineGrouped,
+		view:          newViewState(),
+		keys:          map[string]string{},
+		lister:        newLister(),
+		catalogFetch:  fetchCatalog,
+		drafts:        map[uint64]*draftSave{},
+		outputs:       map[string]string{},
+		timelineStyle: timelineGrouped,
 	}
+	a.queues = session.NewQueue(a.send, a.wake, a.saveChats, a.conversation, func() bool { return a.closed })
 	a.jobs = job.NewManager(nil, a.backgroundDone)
 	a.useLanguage("")
 	a.newChat()
@@ -204,141 +201,8 @@ func (a *App) Close() {
 	}
 }
 
-// useLanguage shows the interface in tag, source for empty, and marks the preference the language dialog shows.
-func (a *App) useLanguage(tag string) {
-	a.text = locales.In(tag)
-	a.view.language = preferredLanguage(tag)
-}
-
-// setLanguage shows the interface in tag and remembers it for the next launches.
-func (a *App) setLanguage(tag string) {
-	a.useLanguage(tag)
-	if a.Win != nil {
-		mygo.App.SetLocale(tag)
-	}
-}
-
-// preferredLanguage is the language of the two the app ships that tag reads best.
-func preferredLanguage(tag string) string {
-	if strings.HasPrefix(tag, "zh") || tag == "" {
-		return "zh-Hans"
-	}
-	return "en"
-}
-
-// modelRef is the model that answers conv: its own choice, the model the user chose last, or the first model the configured providers offer.
-func (a *App) modelRef(conv *agent.Conversation) provider.Ref {
-	if conv != nil && conv.ModelProvider != "" && conv.ModelID != "" {
-		return provider.Ref{Provider: conv.ModelProvider, Model: conv.ModelID}
-	}
-	if a.availableModel(a.lastModel) {
-		return a.lastModel
-	}
-	return a.firstModelRef()
-}
-
-// modelFor returns what answers conv's next message, or nil when no model is configured.
-func (a *App) modelFor(conv *agent.Conversation) agent.Model {
-	ref := a.modelRef(conv)
-	if ref.Provider == "" || ref.Model == "" {
-		return nil
-	}
-	cfg, ok := a.providerByID(ref.Provider)
-	if !ok {
-		return nil
-	}
-	client := llm.New(cfg, ref.Model, a.keys[ref.Provider])
-	if conv != nil {
-		client.Headers = cfg.Headers(conv.SessionID)
-		client.ReasoningEffort = a.reasoningEffort(conv)
-	}
-	return client
-}
-
-// hasModel reports whether conv has a usable model.
-func (a *App) hasModel(conv *agent.Conversation) bool {
-	return a.modelFor(conv) != nil
-}
-
-// modelLimits returns the context window and output limit of conv's model, or zeros when its provider does not list them.
-func (a *App) modelLimits(conv *agent.Conversation) (contextWindow, maxOutput int) {
-	ref := a.modelRef(conv)
-	cfg, ok := a.providerByID(ref.Provider)
-	if !ok {
-		return 0, 0
-	}
-	for _, model := range cfg.Models {
-		if model.ID == ref.Model {
-			return model.ContextWindow, model.MaxOutput
-		}
-	}
-	return 0, 0
-}
-
-// modelLabel names what answers conv, or says that no model is available.
-func (a *App) modelLabel(conv *agent.Conversation) string {
-	ref := a.modelRef(conv)
-	if ref.Provider == "" || ref.Model == "" {
-		return a.text.NoModelsHint()
-	}
-	cfg, ok := a.providerByID(ref.Provider)
-	if !ok {
-		return a.text.ModelUnavailable()
-	}
-	for _, model := range cfg.Models {
-		if model.ID == ref.Model {
-			if model.Name != "" {
-				return model.Name
-			}
-			return model.ID
-		}
-	}
-	return ref.Model
-}
-
-// modelName is the provider-qualified label of a model.
-func (a *App) modelName(ref provider.Ref) string {
-	if cfg, ok := a.providerByID(ref.Provider); ok {
-		name := cfg.Name
-		if name == "" {
-			name = cfg.ID
-		}
-		for _, model := range cfg.Models {
-			if model.ID == ref.Model {
-				if model.Name != "" {
-					return name + " · " + model.Name
-				}
-				break
-			}
-		}
-		return name + " · " + ref.Model
-	}
-	return ref.Model
-}
-
-// modelError says a model request's failure in the interface's language.
-func (a *App) modelError(err error) string {
-	text := a.text
-	var model *llm.Error
-	if !errors.As(err, &model) {
-		return err.Error()
-	}
-	switch model.Kind {
-	case llm.ErrStatus:
-		return text.ModelStatus(model.Status, model.Body)
-	case llm.ErrParse:
-		return text.ModelParse(model.Err.Error())
-	case llm.ErrServer:
-		return text.ModelServer(model.Message)
-	case llm.ErrIdle:
-		return text.ModelIdle()
-	default:
-		return text.ModelRead(model.Err.Error())
-	}
-}
-
 // postFor returns how a conversation's replies reach the view. Nothing reaches a closed app, so a reply that lands after the window went away cannot touch the state.
-func (a *App) postFor(conv *agent.Conversation) func(func()) {
+func (a *App) postFor() func(func()) {
 	update := a.post()
 	if update == nil {
 		return nil
@@ -359,6 +223,13 @@ func (a *App) post() func(func()) {
 		return nil
 	}
 	return a.Win.Update
+}
+
+// invalidate asks for a frame when a window is open and the app has not closed.
+func (a *App) invalidate() {
+	if a.Win != nil && !a.closed {
+		a.Win.Invalidate()
+	}
 }
 
 // update runs f on the UI thread, or at once when there is no window.

@@ -1,0 +1,12 @@
+package app
+
+import (
+	"lingzhu/internal/views"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// chat draws the chosen conversation, its messages, and the composer.
+func (a *App) chat(c *ui.Context) {
+	views.Chat(c, a, a.current())
+}

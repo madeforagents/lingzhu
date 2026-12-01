@@ -96,17 +96,12 @@ func (a *App) applyModels(expected provider.Config, key string, models []provide
 	cfg.Models = merged
 	if a.store != nil {
 		if err := a.store.SaveProvider(cfg); err != nil {
-			if a.view.form.id == cfg.ID {
-				a.view.form.err = a.text.ErrSaveSettings() + err.Error()
-			}
+			a.settingsError(cfg.ID, a.text.ErrSaveSettings()+err.Error())
 			return
 		}
 	}
 	a.replaceProvider(cfg)
-	if a.view.form.id == cfg.ID {
-		a.view.form.models = append([]provider.Model(nil), cfg.Models...)
-		a.view.form.err = ""
-	}
+	a.settingsModels(cfg.ID, cfg.Models)
 }
 
 // sameProviderConfig reports whether two snapshots describe the same endpoint, so a model list fetched from an edited provider is not applied.

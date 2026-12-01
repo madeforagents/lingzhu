@@ -101,8 +101,8 @@ func TestSteerQueued(t *testing.T) {
 	if len(conv.Queued) != 1 || conv.Queued[0] != "third" || !a.queuePaused(conv) {
 		t.Fatalf("queue after steer %+v paused %v", conv.Queued, a.queuePaused(conv))
 	}
-	if a.steerQueues[conv.ID] != "second" {
-		t.Fatalf("steer prompt %q", a.steerQueues[conv.ID])
+	if a.queues.SteerPrompt(conv.ID) != "second" {
+		t.Fatalf("steer prompt %q", a.queues.SteerPrompt(conv.ID))
 	}
 	a.afterTurn(conv)
 	if len(conv.Queued) != 0 {

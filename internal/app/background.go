@@ -5,7 +5,26 @@ import (
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/job"
+	"lingzhu/internal/present"
+	"lingzhu/internal/session"
 )
+
+// runningJobs lists the commands a conversation still runs.
+func (a *App) runningJobs(convID uint64) []job.Record {
+	if a.jobs == nil {
+		return nil
+	}
+	return a.jobs.Running(convID)
+}
+
+// stopBackground asks a running command to stop and redraws its row.
+func (a *App) stopBackground(id string) {
+	if a.jobs == nil {
+		return
+	}
+	a.jobs.Stop(id, a.text.BackgroundUserStopped())
+	a.invalidate()
+}
 
 // backgroundDone adds a finished background command's result to its conversation and wakes it.
 func (a *App) backgroundDone(record job.Record) {
@@ -18,7 +37,7 @@ func (a *App) backgroundDone(record job.Record) {
 			return
 		}
 		linked := a.finishBackgroundCall(conv, record)
-		text := a.backgroundNotice(record, !linked)
+		text := present.BackgroundNotice(record, !linked, a.text)
 		card := a.backgroundCard(record, !linked)
 		if record.Status == job.Canceled {
 			if conv.Busy() {
@@ -26,18 +45,16 @@ func (a *App) backgroundDone(record job.Record) {
 			}
 			if conv.NoticeCard(text, card) {
 				a.saveChats()
-				if a.Win != nil {
-					a.Win.Invalidate()
-				}
+				a.invalidate()
 			}
 			return
 		}
 		if conv.Busy() {
-			a.pendingNotices[conv.ID] = append(a.pendingNotices[conv.ID], pendingNotice{text: text, card: card})
+			a.queues.AddNotice(conv.ID, session.Notice{Text: text, Card: card})
 			return
 		}
 		if !a.wake(conv, text, card) {
-			a.pendingNotices[conv.ID] = append(a.pendingNotices[conv.ID], pendingNotice{text: text, card: card})
+			a.queues.AddNotice(conv.ID, session.Notice{Text: text, Card: card})
 		}
 	})
 }
@@ -76,7 +93,7 @@ func backgroundCallOutput(record job.Record) string {
 func (a *App) backgroundCard(record job.Record, withOutput bool) *agent.NoticeCard {
 	card := &agent.NoticeCard{
 		Kind:    agent.NoticeBackground,
-		Title:   a.backgroundLabel(record),
+		Title:   present.BackgroundLabel(record, a.text),
 		Command: record.Command,
 		ID:      record.OutputID,
 		CallID:  record.CallID,
@@ -92,51 +109,4 @@ func (a *App) backgroundCard(record job.Record, withOutput bool) *agent.NoticeCa
 		card.Output = strings.TrimSpace(record.Preview)
 	}
 	return card
-}
-
-// backgroundLabel says how a background command ended in one word.
-func (a *App) backgroundLabel(record job.Record) string {
-	switch record.Status {
-	case job.Done:
-		return a.text.BackgroundFinished()
-	case job.Failed:
-		return a.text.BackgroundFailedLine()
-	default:
-		return a.text.BackgroundStoppedLine()
-	}
-}
-
-// backgroundStatus says how a background command ended.
-func (a *App) backgroundStatus(record job.Record) string {
-	switch record.Status {
-	case job.Done:
-		return a.text.BackgroundDone(record.ExitCode)
-	case job.Failed:
-		return a.text.BackgroundFailed(record.Error)
-	default:
-		reason := record.Error
-		if reason == "" {
-			reason = string(record.Status)
-		}
-		return a.text.BackgroundStopped(reason)
-	}
-}
-
-// backgroundNotice says how a background command ended; withOutput adds what it printed.
-func (a *App) backgroundNotice(record job.Record, withOutput bool) string {
-	var b strings.Builder
-	b.WriteString(a.backgroundStatus(record))
-	b.WriteString("\n")
-	b.WriteString(record.Command)
-	if withOutput {
-		if preview := strings.TrimSpace(record.Preview); preview != "" {
-			b.WriteString("\n\n")
-			b.WriteString(preview)
-		}
-	}
-	if record.OutputID != "" {
-		b.WriteString("\n\n")
-		b.WriteString(a.text.ToolOutputKept())
-	}
-	return b.String()
 }

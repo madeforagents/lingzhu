@@ -8,6 +8,7 @@ import (
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/permission"
+	"lingzhu/internal/present"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -298,16 +299,16 @@ func TestToolErrorRow(t *testing.T) {
 
 // toolSummary names a call's subject on one line, whatever the tool.
 func TestToolSummary(t *testing.T) {
-	if got := toolSummary("shell", "{\"command\":\"go test\\n./...\"}"); got != "go test ./..." {
+	if got := present.ToolSummary("shell", "{\"command\":\"go test\\n./...\"}"); got != "go test ./..." {
 		t.Errorf("command summary %q", got)
 	}
-	if got := toolSummary("read", `{"path":"main.go","pattern":"x"}`); got != "main.go" {
+	if got := present.ToolSummary("read", `{"path":"main.go","pattern":"x"}`); got != "main.go" {
 		t.Errorf("path summary %q", got)
 	}
-	if got := toolSummary("grep", `{"path":"internal","pattern":"func main"}`); got != "func main" {
+	if got := present.ToolSummary("grep", `{"path":"internal","pattern":"func main"}`); got != "func main" {
 		t.Errorf("grep summary %q", got)
 	}
-	if got := toolSummary("read", `not json`); got != "" {
+	if got := present.ToolSummary("read", `not json`); got != "" {
 		t.Errorf("bad input summary %q", got)
 	}
 }
@@ -549,12 +550,12 @@ func TestToolGroupAcrossMessagesTextBreak(t *testing.T) {
 	}
 	runs := 0
 	for _, row := range a.rowsFor(conv) {
-		if row.kind != chatRowActivity {
+		if row.Kind != present.RowActivity {
 			continue
 		}
 		runs++
-		if len(row.parts) != 1 {
-			t.Errorf("a run of %d calls across the reply", len(row.parts))
+		if len(row.Parts) != 1 {
+			t.Errorf("a run of %d calls across the reply", len(row.Parts))
 		}
 	}
 	if runs != 2 {
@@ -799,8 +800,8 @@ func TestPermissionDialog(t *testing.T) {
 		save:      []string{"go test ./..."},
 		reply:     make(chan permission.Decision, 1),
 	}
-	a.view.permission = prompt
-	a.view.permissionOpen = true
+	a.permission.Enqueue(prompt)
+	a.showPermission()
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
 	for _, want := range []string{"需要确认", "执行命令", "go test ./...", "本次允许", "始终允许", "拒绝"} {
@@ -819,7 +820,7 @@ func TestPermissionDialog(t *testing.T) {
 	default:
 		t.Error("the dialog did not answer")
 	}
-	if a.view.permission != nil {
-		t.Errorf("permission still open: %+v", a.view.permission)
+	if a.permission.Current() != nil {
+		t.Errorf("permission still open: %+v", a.permission.Current())
 	}
 }

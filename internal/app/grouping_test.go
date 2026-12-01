@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/present"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -39,26 +40,26 @@ func TestFinalThoughtFoldsIntoActivity(t *testing.T) {
 	}
 
 	rows := a.view.rows[conv.ID].rows
-	var group *chatRow
+	var group *present.Row
 	for i := range rows {
-		if rows[i].kind == chatRowActivity && len(rows[i].parts) > 1 {
+		if rows[i].Kind == present.RowActivity && len(rows[i].Parts) > 1 {
 			group = &rows[i]
 		}
-		if rows[i].kind == chatRowActivity && len(rows[i].parts) == 1 && rows[i].parts[0].part.Type == agent.PartReasoning {
-			t.Errorf("thought %q stands alone", rows[i].parts[0].part.Text)
+		if rows[i].Kind == present.RowActivity && len(rows[i].Parts) == 1 && rows[i].Parts[0].Part.Type == agent.PartReasoning {
+			t.Errorf("thought %q stands alone", rows[i].Parts[0].Part.Text)
 		}
 	}
 	if group == nil {
 		t.Fatal("no run of activity")
 	}
 	folded := false
-	for _, part := range group.parts {
-		if part.message.ID == 3 && part.part.Type == agent.PartReasoning && part.part.Text == "plan three" {
+	for _, part := range group.Parts {
+		if part.Message.ID == 3 && part.Part.Type == agent.PartReasoning && part.Part.Text == "plan three" {
 			folded = true
 		}
 	}
 	if !folded {
-		t.Errorf("the answer's thought is not in the run: %+v", group.parts)
+		t.Errorf("the answer's thought is not in the run: %+v", group.Parts)
 	}
 
 	if err := tt.Click("读取 2 个文件"); err != nil {
@@ -117,11 +118,11 @@ func TestStreamingFinalThoughtJoinsGroup(t *testing.T) {
 // activityHolds reports whether the conversation's run of activity keeps a reasoning part with this text.
 func activityHolds(a *App, conv *agent.Conversation, text string) bool {
 	for _, row := range a.rowsFor(conv) {
-		if row.kind != chatRowActivity || len(row.parts) < 2 {
+		if row.Kind != present.RowActivity || len(row.Parts) < 2 {
 			continue
 		}
-		for _, part := range row.parts {
-			if part.part.Type == agent.PartReasoning && part.part.Text == text {
+		for _, part := range row.Parts {
+			if part.Part.Type == agent.PartReasoning && part.Part.Text == text {
 				return true
 			}
 		}
@@ -217,13 +218,13 @@ func TestTimelineSeparateRows(t *testing.T) {
 		}
 	}
 	rows := a.rowsFor(conv)
-	wantKinds := []activityKind{activityRead, activityFile, activityContext}
+	wantKinds := []present.ActivityKind{present.ActivityRead, present.ActivityFile, present.ActivityContext}
 	if len(rows) != len(wantKinds) {
 		t.Fatalf("%d rows, want %d", len(rows), len(wantKinds))
 	}
 	for i, kind := range wantKinds {
-		if rows[i].kind != chatRowActivity || rows[i].activity != kind {
-			t.Errorf("row %d is %d/%d, want activity/%d", i, rows[i].kind, rows[i].activity, kind)
+		if rows[i].Kind != present.RowActivity || rows[i].Activity != kind {
+			t.Errorf("row %d is %d/%d, want activity/%d", i, rows[i].Kind, rows[i].Activity, kind)
 		}
 	}
 	if err := tt.Click("读取 a.go, b.go"); err != nil {
@@ -252,8 +253,8 @@ func TestTimelineSeparateFailure(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("%d rows, want 2", len(rows))
 	}
-	if rows[0].activity != activityRead || rows[1].activity != activityContext {
-		t.Errorf("row kinds %d/%d", rows[0].activity, rows[1].activity)
+	if rows[0].Activity != present.ActivityRead || rows[1].Activity != present.ActivityContext {
+		t.Errorf("row kinds %d/%d", rows[0].Activity, rows[1].Activity)
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/present"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -54,9 +55,9 @@ func TestCopyFooterPosition(t *testing.T) {
 	rows := a.rowsFor(conv)
 	marked := 0
 	for _, row := range rows {
-		if row.copy {
+		if row.Copy {
 			marked++
-			if got := rowText(row); got != "second" {
+			if got := present.Text(row); got != "second" {
 				t.Errorf("the copy control sits under %q", got)
 			}
 		}

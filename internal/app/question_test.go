@@ -19,8 +19,8 @@ func TestQuestionDialogAnswers(t *testing.T) {
 		{Question: "Pick one", Options: []tool.QuestionOption{{Label: "Fast"}, {Label: "Safe"}}},
 		{Question: "Anything else?"},
 	})
-	a.view.question = prompt
-	a.view.questionOpen = true
+	a.question.Enqueue(prompt)
+	a.showQuestion()
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
 	if !tt.HasText("Pick one") || !tt.HasText("问题 1/2") {
@@ -52,7 +52,7 @@ func TestQuestionDialogAnswers(t *testing.T) {
 		len(result.answers[1]) != 1 || result.answers[1][0] != "a note" {
 		t.Errorf("answers %+v", result.answers)
 	}
-	if a.view.question != nil || a.view.questionOpen {
+	if a.question.Current() != nil || a.view.questionOpen {
 		t.Error("dialog stayed open")
 	}
 }

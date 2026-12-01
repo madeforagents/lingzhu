@@ -1,0 +1,527 @@
+// Package present builds the view models the window draws, without importing the UI.
+package present
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"lingzhu/internal/agent"
+	"lingzhu/internal/locales"
+	toolpkg "lingzhu/internal/tool"
+)
+
+// Timeline styles: grouped folds a run of calls into one activity row, and separate lists reads and file changes on rows of their own.
+const (
+	TimelineGrouped  = "grouped"
+	TimelineSeparate = "separate"
+)
+
+// RowKind says what a row holds: a whole message, one text part, a run of activity, or the summary divider.
+type RowKind uint8
+
+const (
+	RowMessage RowKind = iota
+	RowText
+	RowActivity
+	RowCompaction
+)
+
+// ActivityKind says what a run of activity holds: calls and thoughts folded together, reads alone, or file changes alone.
+type ActivityKind uint8
+
+const (
+	ActivityContext ActivityKind = iota
+	ActivityRead
+	ActivityFile
+)
+
+// PartRef is one visible part of a conversation, with the message that holds it.
+type PartRef struct {
+	Message *agent.Message
+	Index   int
+	Part    *agent.Part
+}
+
+// Vertical rhythm of the message list, shared with the chat layout.
+const (
+	GapInline float32 = 16
+	GapBlock  float32 = 24
+	GapTurn   float32 = 32
+)
+
+// Row is one row of the message list: a message, one text part of a reply, a run of the agent's thoughts and calls, or a summary divider.
+type Row struct {
+	Key      any
+	Kind     RowKind
+	Activity ActivityKind
+	Gap      float32
+	Copy     bool
+	Message  *agent.Message
+	Parts    []PartRef
+}
+
+// Signature hashes the message shape a row projection depends on, not text that grows in place.
+func Signature(conv *agent.Conversation, separate bool) uint64 {
+	const (
+		offset64 = 14695981039346656037
+		prime64  = 1099511628211
+	)
+	h := uint64(offset64)
+	mix := func(value uint64) {
+		h ^= value
+		h *= prime64
+	}
+	if separate {
+		mix(9)
+	}
+	mix(uint64(len(conv.Summary)))
+	mix(conv.SummaryCutoff)
+	for _, m := range conv.Messages {
+		mix(m.ID)
+		mix(uint64(m.Role))
+		mix(uint64(len(m.Parts)))
+		if m.Done {
+			mix(4)
+		}
+		if m.Text != "" {
+			mix(1)
+		}
+		if m.Err != "" {
+			mix(2)
+		}
+		for i := range m.Parts {
+			part := &m.Parts[i]
+			mix(uint64(partKind(part.Type)))
+			if part.Text != "" {
+				mix(3)
+			}
+			if part.Type == agent.PartReasoning || part.Tool == "question" {
+				mix(uint64(partStatus(part.Status)))
+			}
+			if part.Tool == "question" {
+				mix(5)
+			}
+		}
+	}
+	return h
+}
+
+// Rows groups adjacent thoughts and calls into runs, breaking them at text, questions, turns and summaries; separate also splits reads and edits.
+func Rows(conv *agent.Conversation, separate bool) []Row {
+	messages := conv.Messages
+	rows := make([]Row, 0, len(messages)+1)
+	inserted := conv.Summary == ""
+	var activity []PartRef
+	var kind ActivityKind
+
+	flush := func() {
+		if len(activity) == 0 {
+			return
+		}
+		parts := activity
+		groupKind := kind
+		activity = nil
+		kind = ActivityContext
+		rows = append(rows, Row{
+			Key:      ActivityKey(conv, parts[0]),
+			Kind:     RowActivity,
+			Activity: groupKind,
+			Parts:    parts,
+		})
+	}
+	insertCompaction := func() {
+		if inserted {
+			return
+		}
+		flush()
+		rows = append(rows, Row{
+			Key:  fmt.Sprintf("%d:compaction:%d", conv.ID, conv.SummaryCutoff),
+			Kind: RowCompaction,
+		})
+		inserted = true
+	}
+
+	for i := 0; i < len(messages); i++ {
+		if !inserted && messages[i].ID > conv.SummaryCutoff {
+			insertCompaction()
+		}
+		message := messages[i]
+		if !MessageVisible(message) {
+			continue
+		}
+		if message.Role != agent.RoleAssistant || message.Err != "" || !MessagePartsVisible(message) {
+			flush()
+			rows = append(rows, Row{Key: message.ID, Kind: RowMessage, Message: message})
+			continue
+		}
+		for j := range message.Parts {
+			part := &message.Parts[j]
+			if partJoinsActivity(*part) {
+				if part.Type == agent.PartReasoning && !ReasoningVisible(*part) {
+					continue
+				}
+				if separate && part.Type == agent.PartTool && part.Status == agent.PartError {
+					flush()
+					activity = []PartRef{{Message: message, Index: j, Part: part}}
+					flush()
+					continue
+				}
+				next := ActivityContext
+				if separate {
+					next = partActivity(*part)
+				}
+				if len(activity) > 0 && next != kind {
+					flush()
+				}
+				if len(activity) == 0 {
+					kind = next
+				}
+				activity = append(activity, PartRef{Message: message, Index: j, Part: part})
+				continue
+			}
+			if part.Type == agent.PartText {
+				if strings.TrimSpace(part.Text) == "" {
+					continue
+				}
+				flush()
+				rows = append(rows, Row{
+					Key:   fmt.Sprintf("%d:text:%d:%d", conv.ID, message.ID, j),
+					Kind:  RowText,
+					Parts: []PartRef{{Message: message, Index: j, Part: part}},
+				})
+				continue
+			}
+			flush()
+			ref := PartRef{Message: message, Index: j, Part: part}
+			rows = append(rows, Row{
+				Key:   ActivityKey(conv, ref),
+				Kind:  RowActivity,
+				Parts: []PartRef{ref},
+			})
+		}
+	}
+	flush()
+	insertCompaction()
+	for i := 0; i+1 < len(rows); i++ {
+		rows[i].Gap = gapAfter(rows[i], rows[i+1])
+	}
+	markCopy(rows)
+	return rows
+}
+
+// ActivityKey names a run of activity by its first part, so the row stays open as calls append to its end.
+func ActivityKey(conv *agent.Conversation, first PartRef) string {
+	return fmt.Sprintf("%d:g%d:%d", conv.ID, first.Message.ID, first.Index)
+}
+
+// ToolGroupCounts counts a group's calls, counting a file read or changed more than once only once.
+func ToolGroupCounts(tools []PartRef) (edits, reads, searches, shells, others int) {
+	edited := map[string]bool{}
+	read := map[string]bool{}
+	for _, tool := range tools {
+		part := tool.Part
+		if part.Type != agent.PartTool {
+			continue
+		}
+		desc := toolpkg.Describe(part.Tool)
+		switch desc.Kind {
+		case toolpkg.KindRead:
+			if path := InputValue(part.Input, "path"); path != "" && desc.Path {
+				read[filepath.Clean(path)] = true
+			} else {
+				reads++
+			}
+		case toolpkg.KindEdit:
+			if path := InputValue(part.Input, "path"); path != "" && desc.Path {
+				edited[filepath.Clean(path)] = true
+			} else {
+				edits++
+			}
+		case toolpkg.KindSearch:
+			searches++
+		case toolpkg.KindShell:
+			shells++
+		default:
+			others++
+		}
+	}
+	edits += len(edited)
+	reads += len(read)
+	return edits, reads, searches, shells, others
+}
+
+// ToolFileNames lists the files a run of calls touched, once each, by name.
+func ToolFileNames(tools []PartRef) []string {
+	seen := map[string]bool{}
+	var names []string
+	for _, tool := range tools {
+		if tool.Part.Type != agent.PartTool {
+			continue
+		}
+		path := InputValue(tool.Part.Input, "path")
+		if path == "" {
+			continue
+		}
+		clean := filepath.Clean(path)
+		if seen[clean] {
+			continue
+		}
+		seen[clean] = true
+		name := filepath.Base(clean)
+		if name == "." || name == string(filepath.Separator) {
+			name = clean
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
+// ReadGroupLabel names the files a run of reads opened, and falls back to a count when there are many.
+func ReadGroupLabel(names []string, text locales.Messages) string {
+	if len(names) == 0 {
+		return text.ToolGroupRead()
+	}
+	if len(names) > 3 {
+		return text.ToolGroupRead() + " " + GroupFiles(len(names), text)
+	}
+	return text.ToolGroupRead() + " " + strings.Join(names, ", ")
+}
+
+// FileGroupLabel names the files a run of changes touched, and falls back to a count when there are many.
+func FileGroupLabel(names []string, text locales.Messages) string {
+	if len(names) == 0 {
+		return text.ToolGroupEdit()
+	}
+	if len(names) > 3 {
+		return text.ToolGroupEdit() + " " + GroupFiles(len(names), text)
+	}
+	return text.ToolGroupEdit() + " " + strings.Join(names, ", ")
+}
+
+// ToolGroupLabel names a group by what it did: "Ran 2 commands · Read 3 files". Changes and commands name it before reads.
+func ToolGroupLabel(tools []PartRef, text locales.Messages) string {
+	edits, reads, searches, shells, others := ToolGroupCounts(tools)
+	var phrases []string
+	if edits > 0 {
+		phrases = append(phrases, text.ToolGroupEdit()+" "+GroupFiles(edits, text))
+	}
+	if shells > 0 {
+		phrases = append(phrases, text.ToolGroupShell()+" "+GroupCommands(shells, text))
+	}
+	if others > 0 {
+		phrases = append(phrases, text.ToolGroupUse()+" "+GroupTools(others, text))
+	}
+	if reads > 0 {
+		phrases = append(phrases, text.ToolGroupRead()+" "+GroupFiles(reads, text))
+	}
+	if searches > 0 {
+		phrases = append(phrases, text.ToolGroupSearch()+" "+GroupTimes(searches, text))
+	}
+	if len(phrases) == 0 {
+		return text.ToolOther()
+	}
+	return strings.Join(phrases, " · ")
+}
+
+// GroupFiles, GroupCommands, GroupTimes and GroupTools pick the singular or plural noun of a group label.
+func GroupFiles(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupFilesOne(n)
+	}
+	return text.ToolGroupFilesOther(n)
+}
+
+func GroupCommands(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupCommandsOne(n)
+	}
+	return text.ToolGroupCommandsOther(n)
+}
+
+func GroupTimes(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupTimesOne(n)
+	}
+	return text.ToolGroupTimesOther(n)
+}
+
+func GroupTools(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupToolsOne(n)
+	}
+	return text.ToolGroupToolsOther(n)
+}
+
+// Text is the text a row shows, which a copy control copies, or empty for a row that shows none.
+func Text(row Row) string {
+	switch row.Kind {
+	case RowText:
+		if len(row.Parts) > 0 {
+			return row.Parts[0].Part.Text
+		}
+	case RowMessage:
+		if row.Message != nil && row.Message.Role == agent.RoleAssistant {
+			return row.Message.Text
+		}
+	}
+	return ""
+}
+
+// ReasoningVisible reports whether a reasoning part has something to show: text, or a thought still coming.
+func ReasoningVisible(part agent.Part) bool {
+	if part.Type != agent.PartReasoning {
+		return false
+	}
+	return strings.TrimSpace(part.Text) != "" ||
+		part.Status == agent.PartRunning ||
+		part.Status == agent.PartStreaming
+}
+
+// MessagePartsVisible reports whether a message has a part worth drawing.
+func MessagePartsVisible(m *agent.Message) bool {
+	for _, part := range m.Parts {
+		switch part.Type {
+		case agent.PartTool:
+			return true
+		case agent.PartText:
+			if strings.TrimSpace(part.Text) != "" {
+				return true
+			}
+		case agent.PartReasoning:
+			if ReasoningVisible(part) {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// MessageVisible reports whether a message draws anything. A streaming message draws its waiting row; a finished empty one would only leave a gap.
+func MessageVisible(m *agent.Message) bool {
+	if m == nil {
+		return false
+	}
+	if m.Err != "" || strings.TrimSpace(m.Text) != "" {
+		return true
+	}
+	if m.Role == agent.RoleAssistant && !m.Done {
+		return true
+	}
+	if len(m.ToolCalls) > 0 {
+		return true
+	}
+	for _, part := range m.Parts {
+		switch part.Type {
+		case agent.PartTool:
+			return true
+		case agent.PartText:
+			if strings.TrimSpace(part.Text) != "" {
+				return true
+			}
+		case agent.PartReasoning:
+			if ReasoningVisible(part) {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// markCopy marks the text its turn ends on, which carries the turn's copy control.
+func markCopy(rows []Row) {
+	last := -1
+	for i := range rows {
+		if row := rows[i]; row.Kind == RowMessage && row.Message != nil && row.Message.Role == agent.RoleUser {
+			if last >= 0 && last == i-1 {
+				rows[last].Copy = true
+			}
+			last = -1
+		}
+		if Text(rows[i]) != "" {
+			last = i
+		}
+	}
+	if last >= 0 && last == len(rows)-1 {
+		rows[last].Copy = true
+	}
+}
+
+// gapAfter is the space below a row: a user's turn stands apart, prose sits a step from activity, and activity runs close.
+func gapAfter(row, next Row) float32 {
+	user := func(r Row) bool {
+		return r.Kind == RowMessage && r.Message != nil && r.Message.Role == agent.RoleUser
+	}
+	switch {
+	case user(next):
+		return GapTurn
+	case user(row) || row.Kind == RowCompaction || next.Kind == RowCompaction:
+		return GapBlock
+	}
+	if line(row) != line(next) {
+		return GapBlock
+	}
+	return GapInline
+}
+
+// line reports whether a row is a line of activity rather than the agent's prose.
+func line(row Row) bool {
+	return row.Kind == RowActivity
+}
+
+// partKind numbers a part type, so the signature mixes a stable value.
+func partKind(kind string) uint8 {
+	switch kind {
+	case agent.PartText:
+		return 1
+	case agent.PartTool:
+		return 2
+	case agent.PartReasoning:
+		return 3
+	}
+	return 4
+}
+
+// partStatus numbers a part status, so the signature mixes a stable value.
+func partStatus(status string) uint8 {
+	switch status {
+	case agent.PartStreaming:
+		return 1
+	case agent.PartRunning:
+		return 2
+	case agent.PartDone:
+		return 3
+	case agent.PartError:
+		return 4
+	}
+	return 5
+}
+
+// partJoinsActivity reports whether a part folds into the run of activity around it. Text and a question stand on their own rows.
+func partJoinsActivity(part agent.Part) bool {
+	switch part.Type {
+	case agent.PartText:
+		return false
+	case agent.PartTool:
+		return part.Tool != "question" || part.Status == agent.PartError
+	}
+	return true
+}
+
+// partActivity says which row a call belongs on in the separate timeline style.
+func partActivity(part agent.Part) ActivityKind {
+	if part.Type != agent.PartTool {
+		return ActivityContext
+	}
+	switch part.Tool {
+	case "read":
+		return ActivityRead
+	case "edit", "write":
+		return ActivityFile
+	}
+	return ActivityContext
+}

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/present"
+	"lingzhu/internal/views"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -45,13 +47,13 @@ func TestTimelineGapsConsistent(t *testing.T) {
 	if math.Abs(float64(tool.H-28)) > 0.5 {
 		t.Errorf("the activity line's hit area is %.1f, want 28", tool.H)
 	}
-	beforeTool := tool.Y + chatRowPad - (text.Y + text.H)
-	afterTool := next.Y - (tool.Y + tool.H - chatRowPad)
-	if math.Abs(float64(beforeTool-chatGapBlock)) > 1 || math.Abs(float64(afterTool-chatGapBlock)) > 1 {
-		t.Errorf("gaps around the activity line: before %.1f, after %.1f, want %.1f", beforeTool, afterTool, chatGapBlock)
+	beforeTool := tool.Y + views.ChatRowPad - (text.Y + text.H)
+	afterTool := next.Y - (tool.Y + tool.H - views.ChatRowPad)
+	if math.Abs(float64(beforeTool-present.GapBlock)) > 1 || math.Abs(float64(afterTool-present.GapBlock)) > 1 {
+		t.Errorf("gaps around the activity line: before %.1f, after %.1f, want %.1f", beforeTool, afterTool, present.GapBlock)
 	}
-	if gap := text.Y - (user.Y + user.H); math.Abs(float64(gap-chatGapBlock)) > 1 {
-		t.Errorf("gap below the user's message %.1f, want %.1f", gap, chatGapBlock)
+	if gap := text.Y - (user.Y + user.H); math.Abs(float64(gap-present.GapBlock)) > 1 {
+		t.Errorf("gap below the user's message %.1f, want %.1f", gap, present.GapBlock)
 	}
 }
 
@@ -110,13 +112,13 @@ func TestReadOutputTrailingLine(t *testing.T) {
 
 // A tool's trailing line break does not draw a blank line under its output.
 func TestTrimToolText(t *testing.T) {
-	if got := trimToolText("1: a\n2: b\n"); got != "1: a\n2: b" {
+	if got := present.TrimToolText("1: a\n2: b\n"); got != "1: a\n2: b" {
 		t.Errorf("trimmed %q", got)
 	}
-	if got := trimToolText("a\r\nb\r\n"); got != "a\nb" {
+	if got := present.TrimToolText("a\r\nb\r\n"); got != "a\nb" {
 		t.Errorf("trimmed %q", got)
 	}
-	if got := trimToolText("a\n\nb\n"); got != "a\n\nb" {
+	if got := present.TrimToolText("a\n\nb\n"); got != "a\n\nb" {
 		t.Errorf("trimmed %q", got)
 	}
 }

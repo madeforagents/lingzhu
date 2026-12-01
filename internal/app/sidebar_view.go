@@ -1,0 +1,25 @@
+package app
+
+import (
+	"lingzhu/internal/views"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// sidebar draws the conversation list: search and a new chat above, the conversations, and settings below.
+func (a *App) sidebar(c *ui.Context) {
+	views.Sidebar(c, views.SidebarProps{
+		Text:          a.text,
+		Chats:         a.chats,
+		Selected:      &a.selected,
+		Error:         a.chatErr,
+		Title:         a.chatTitle,
+		OnSelected:    a.saveSelected,
+		OnSearch:      a.openSearch,
+		OnNewChat:     func() { a.newChat() },
+		OnPreferences: a.openPreferences,
+		OnAppearance:  func() { a.view.appearanceOpen = true },
+		OnSettings:    a.openSettings,
+		OnCloseChat:   a.closeChat,
+	})
+}

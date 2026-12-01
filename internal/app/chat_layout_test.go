@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/views"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -40,7 +41,7 @@ func TestChatColumnAlignment(t *testing.T) {
 	if !ok {
 		t.Fatal("no assistant text")
 	}
-	column := text.X + chatColumnWidth
+	column := text.X + views.ChatColumnWidth
 	for _, want := range []string{"读取 1 个文件", a.text.CompactionDone(), "已完成 npm run dev"} {
 		el, ok := tt.Find(want)
 		if !ok {
@@ -166,9 +167,9 @@ func TestWorkingStatusSitsInItsLane(t *testing.T) {
 	if !ok {
 		t.Fatal("no list")
 	}
-	lane := a.view.chatScroll.lastRow
-	if lane.H != chatLane {
-		t.Errorf("the lane is %.1f tall, not %v", lane.H, chatLane)
+	lane := a.view.chatScroll.LastBox()
+	if lane.H != views.ChatLane {
+		t.Errorf("the lane is %.1f tall, not %v", lane.H, views.ChatLane)
 	}
 	if lane.Y+lane.H+a.view.dockHeight > list.Y+list.H {
 		t.Errorf("the lane ends at %.1f, under the dock at %.1f", lane.Y+lane.H, list.Y+list.H-a.view.dockHeight)
@@ -184,7 +185,7 @@ func TestWorkingStatusSitsInItsLane(t *testing.T) {
 	conv.Compacting = false
 	tt.Frame()
 	tt.Frame()
-	if idle := a.view.chatScroll.lastRow; idle.H != chatLane || idle.Y != lane.Y {
+	if idle := a.view.chatScroll.LastBox(); idle.H != views.ChatLane || idle.Y != lane.Y {
 		t.Errorf("the lane moved when the status left: %+v, was %+v", idle, lane)
 	}
 }
@@ -249,7 +250,7 @@ func TestNoCopyControlBetweenCalls(t *testing.T) {
 	}
 	marked := 0
 	for _, row := range a.rowsFor(conv) {
-		if row.copy {
+		if row.Copy {
 			marked++
 		}
 	}

@@ -1,4 +1,4 @@
-package app
+package views
 
 import (
 	"fmt"
@@ -9,13 +9,14 @@ import (
 )
 
 // compactionRow marks where older messages were summarized, opening to the summary the model keeps in their place.
-func (a *App) compactionRow(c *ui.Context, conv *agent.Conversation) {
+func compactionRow(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 	t := c.Theme()
 	key := fmt.Sprintf("%d:compaction", conv.ID)
-	open := a.view.openPart(key)
+	open := host.OpenPart(key)
+	text := host.Text()
 	ui.Column(c).
 		FillWidth().
-		MaxWidth(chatColumnWidth).
+		MaxWidth(ChatColumnWidth).
 		AlignSelf(ui.Center).
 		Shrink(0).
 		Children(func() {
@@ -28,11 +29,11 @@ func (a *App) compactionRow(c *ui.Context, conv *agent.Conversation) {
 			if row.Hovered() {
 				row.Background(t.SurfaceHover)
 			}
-			row.Label(a.text.CompactionDone())
+			row.Label(text.CompactionDone())
 			row.Children(func() {
-				ui.Text(c, a.text.CompactionDone()).FontSize(12).TextColor(t.TextMuted).Grow(1)
+				ui.Text(c, text.CompactionDone()).FontSize(12).TextColor(t.TextMuted).Grow(1)
 				if conv.ContextTokens > 0 {
-					ui.Text(c, a.text.ContextTokens(conv.ContextTokens)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+					ui.Text(c, text.ContextTokens(conv.ContextTokens)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
 				}
 				toolArrow(c, *open)
 			})

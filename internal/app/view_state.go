@@ -3,11 +3,10 @@ package app
 import (
 	"strconv"
 	"strings"
-	"time"
 
 	"lingzhu/internal/agent"
-	"lingzhu/internal/components"
-	"lingzhu/internal/provider"
+	"lingzhu/internal/present"
+	"lingzhu/internal/views"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -24,99 +23,43 @@ type viewState struct {
 	// scrolls keeps the output scroll of each tool call, so a running call follows its end while the user can still scroll back through it.
 	scrolls map[string]*ui.ScrollState
 
-	// draftSaves holds the pending save of each conversation's draft, so typing writes the database once the user pauses rather than on every key.
-	draftSaves map[uint64]*draftSave
-
-	// jobsOpen shows the panel of running commands above the composer chip, which jobsConv says it belongs to.
-	jobsOpen bool
-	jobsConv uint64
-
 	// rows keeps the last projection of each conversation's messages, with the shape it was made for, so a long conversation is not projected again on every frame.
 	rows map[uint64]*rowsCache
 
 	// chatScroll holds where the message list and its last row showed last frame, to tell how far the end is below the view.
-	chatScroll chatScroll
+	chatScroll views.ChatScroll
 
 	// dockHeight is the space the floating composer and its chips took last frame, which the list reserves at its end.
 	dockHeight float32
-
-	// outputs keeps the full outputs the views read, so a frame does not query the database for each.
-	outputs map[string]string
 
 	// copied names the copy control that just copied, and copiedToken orders the clears so only the newest one wins.
 	copied      string
 	copiedToken uint64
 
-	// searchOpen shows the conversation search dialog. searchQuery is what the field edits, searchSeen the query the results were last built for, and searchIndex the result Enter opens.
-	searchOpen  bool
-	searchQuery string
-	searchSeen  string
-	searchIndex int
-	searchMoved bool
-	searchList  ui.ListState
+	search      searchView
+	settings    settingsView
+	modelPicker modelPickerView
+	background  views.BackgroundState
 
-	settingsOpen bool
-	form         settingsForm
-
-	// advanced shows a custom provider's chat and model list paths.
-	advanced bool
-
-	modelPickerOpen bool
-	modelPickerConv uint64
-	modelPickerRef  provider.Ref
-
-	permissionOpen  bool
-	permission      *permissionPrompt
-	permissionQueue []*permissionPrompt
-
-	questionOpen  bool
-	question      *questionPrompt
-	questionQueue []*questionPrompt
+	permissionOpen bool
+	questionOpen   bool
 
 	appearanceOpen  bool
 	preferencesOpen bool
-	language        string
-}
-
-// settingsForm is the provider settings dialog's values while it is open.
-type settingsForm struct {
-	id         string
-	preset     provider.PresetID
-	name       string
-	baseURL    string
-	chatPath   string
-	modelsPath string
-	key        string
-	keySet     bool
-	models     []provider.Model
-
-	loading       bool
-	err           string
-	isNew         bool
-	confirmDelete bool
-}
-
-// draftSave is a conversation's draft waiting to be written, so typing does not hit the database on every key. generation marks the newest edit; a timer only writes the draft it was started for.
-type draftSave struct {
-	generation uint64
 }
 
 // rowsCache is a conversation's last row projection and the shape it was made for.
 type rowsCache struct {
 	signature uint64
-	rows      []chatRow
+	rows      []present.Row
 }
-
-// draftDelay is how long typing has to pause before the draft is written.
-const draftDelay = 400 * time.Millisecond
 
 // newViewState returns the frame state of a fresh app.
 func newViewState() viewState {
 	return viewState{
-		lists:      map[uint64]*ui.ListState{},
-		draftSaves: map[uint64]*draftSave{},
-		rows:       map[uint64]*rowsCache{},
-		scrolls:    map[string]*ui.ScrollState{},
+		lists:   map[uint64]*ui.ListState{},
+		rows:    map[uint64]*rowsCache{},
+		scrolls: map[string]*ui.ScrollState{},
 	}
 }
 
@@ -134,8 +77,12 @@ func (v *viewState) forget(id uint64) {
 			delete(v.scrolls, key)
 		}
 	}
-	delete(v.draftSaves, id)
 	delete(v.rows, id)
+}
+
+// forgetChatView drops the frame state of a conversation the app closed.
+func (a *App) forgetChatView(id uint64) {
+	a.view.forget(id)
 }
 
 // sync drops what no conversation holds anymore, as the list of a deleted chat.
@@ -169,11 +116,6 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 		parsed, err := strconv.ParseUint(id, 10, 64)
 		if err != nil || !live[parsed] {
 			delete(v.scrolls, key)
-		}
-	}
-	for id := range v.draftSaves {
-		if !live[id] {
-			delete(v.draftSaves, id)
 		}
 	}
 	for id := range v.rows {
@@ -220,32 +162,4 @@ func (v *viewState) scrollFor(key string) *ui.ScrollState {
 		v.scrolls[key] = scroll
 	}
 	return scroll
-}
-
-// View builds the window: its title bar, the conversations beside the chat.
-func (a *App) View(c *ui.Context) {
-	a.view.sync(a.chats)
-	c.SetTheme(components.Theme(c.Theme()))
-	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		components.TitleBar(c, components.TitleBarProps{
-			Title:         "Lingzhu Agent",
-			Window:        a.Win,
-			MinimizeLabel: a.text.WindowMinimize(),
-			MaximizeLabel: a.text.WindowMaximize(),
-			RestoreLabel:  a.text.WindowRestore(),
-			CloseLabel:    a.text.WindowClose(),
-		})
-		ui.Row(c).Grow(1).Children(func() {
-			a.sidebar(c)
-			a.chat(c)
-		})
-		a.searchDialog(c)
-		a.settingsDialog(c)
-		a.modelPickerDialog(c)
-		a.permissionDialog(c)
-		a.questionDialog(c)
-		a.appearanceDialog(c)
-		a.preferencesDialog(c)
-	})
 }

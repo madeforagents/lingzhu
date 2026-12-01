@@ -1,4 +1,4 @@
-package app
+package views
 
 import (
 	"lingzhu/internal/agent"
@@ -7,18 +7,19 @@ import (
 )
 
 // queuedPrompts lists the prompts waiting for the reply to end, above the composer.
-func (a *App) queuedPrompts(c *ui.Context, conv *agent.Conversation) {
+func queuedPrompts(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 	if len(conv.Queued) == 0 {
 		return
 	}
 	t := c.Theme()
-	paused := a.queuePaused(conv)
+	text := host.Text()
+	paused := host.QueuePaused(conv)
 	chatColumn(c, 0, 4, func() {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				title := a.text.QueueTitle(len(conv.Queued))
+				title := text.QueueTitle(len(conv.Queued))
 				if paused {
-					title = a.text.QueuePaused() + " · " + title
+					title = text.QueuePaused() + " · " + title
 				}
 				ui.Text(c, title).FontSize(12).TextColor(t.TextMuted).Grow(1)
 				if paused && !conv.Busy() {
@@ -26,22 +27,22 @@ func (a *App) queuedPrompts(c *ui.Context, conv *agent.Conversation) {
 						Height(22).
 						Padding(0, 8).
 						Radius(6).
-						Label(a.text.QueueSend()).
+						Label(text.QueueSend()).
 						Background(t.Surface)
 					if send.Hovered() {
 						send.Background(t.SurfaceHover)
 					}
 					send.Children(func() {
-						ui.Text(c, a.text.QueueSend()).FontSize(12).TextColor(t.Text)
+						ui.Text(c, text.QueueSend()).FontSize(12).TextColor(t.Text)
 					})
 					if send.Clicked() {
-						a.sendQueued(conv)
+						host.SendQueued(conv)
 					}
 				}
 			})
 			ui.Scroll(c).FillWidth().MaxHeight(160).Children(func() {
 				ui.Column(c).FillWidth().Gap(4).Children(func() {
-					for i, text := range append([]string(nil), conv.Queued...) {
+					for i, queued := range append([]string(nil), conv.Queued...) {
 						index := i
 						row := ui.Row(c).
 							FillWidth().
@@ -51,7 +52,7 @@ func (a *App) queuedPrompts(c *ui.Context, conv *agent.Conversation) {
 							Radius(6).
 							Background(t.Surface)
 						row.Children(func() {
-							ui.Text(c, text).
+							ui.Text(c, queued).
 								FontSize(12).
 								TextColor(t.Text).
 								MaxLines(2).
@@ -60,20 +61,20 @@ func (a *App) queuedPrompts(c *ui.Context, conv *agent.Conversation) {
 								Height(18).
 								Padding(0, 5).
 								Radius(6).
-								Label(a.text.QueueSendNow())
+								Label(text.QueueSendNow())
 							if sendNow.Hovered() {
 								sendNow.Background(t.Text.Alpha(0.08))
 							}
 							sendNow.Children(func() {
-								ui.Text(c, a.text.QueueSendNow()).FontSize(11).TextColor(t.TextMuted)
+								ui.Text(c, text.QueueSendNow()).FontSize(11).TextColor(t.TextMuted)
 							})
 							if sendNow.Clicked() {
-								a.steerQueued(conv, index)
+								host.SteerQueued(conv, index)
 							}
 							remove := ui.ButtonBase(c).
 								Size(18, 18).
 								Radius(6).
-								Label(a.text.QueueRemove())
+								Label(text.QueueRemove())
 							if remove.Hovered() {
 								remove.Background(t.Text.Alpha(0.08))
 							}
@@ -81,7 +82,7 @@ func (a *App) queuedPrompts(c *ui.Context, conv *agent.Conversation) {
 								ui.Text(c, "×").FontSize(12).TextColor(t.TextMuted)
 							})
 							if remove.Clicked() {
-								a.removeQueued(conv, index)
+								host.RemoveQueued(conv, index)
 							}
 						})
 					}

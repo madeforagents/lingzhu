@@ -49,17 +49,17 @@ func (a *App) outputText(id string) string {
 	if a.store == nil || id == "" {
 		return ""
 	}
-	if text, ok := a.view.outputs[id]; ok {
+	if text, ok := a.outputs[id]; ok {
 		return text
 	}
 	text, ok, err := a.store.LoadOutput(id)
 	if err != nil || !ok {
 		return ""
 	}
-	if a.view.outputs == nil {
-		a.view.outputs = map[string]string{}
+	if a.outputs == nil {
+		a.outputs = map[string]string{}
 	}
-	a.view.outputs[id] = text
+	a.outputs[id] = text
 	return text
 }
 
@@ -143,14 +143,14 @@ func (a *App) askPermission(ctx context.Context, req permission.Request) (permis
 	}
 }
 
-// enqueuePermission adds a prompt to the UI queue.
+// enqueuePermission adds a prompt to the queue and shows it when no other prompt holds the dialog.
 func (a *App) enqueuePermission(prompt *permissionPrompt) bool {
 	if a.Win == nil {
 		return false
 	}
 	a.update(func() {
-		a.view.permissionQueue = append(a.view.permissionQueue, prompt)
-		a.showNextPermission()
+		a.permission.Enqueue(prompt)
+		a.showPermission()
 	})
 	return true
 }
@@ -158,44 +158,17 @@ func (a *App) enqueuePermission(prompt *permissionPrompt) bool {
 // removePermission drops a prompt whose call was canceled.
 func (a *App) removePermission(prompt *permissionPrompt) {
 	a.update(func() {
-		if a.view.permission == prompt {
-			a.view.permission = nil
-			a.view.permissionOpen = false
-			a.showNextPermission()
-			return
-		}
-		for i, queued := range a.view.permissionQueue {
-			if queued == prompt {
-				a.view.permissionQueue = append(a.view.permissionQueue[:i], a.view.permissionQueue[i+1:]...)
-				break
-			}
-		}
+		a.permission.Remove(prompt)
+		a.showPermission()
 	})
 }
 
-// showNextPermission opens the next request, if one waits.
-func (a *App) showNextPermission() {
-	if a.view.permission != nil {
-		return
-	}
-	for len(a.view.permissionQueue) > 0 {
-		next := a.view.permissionQueue[0]
-		a.view.permissionQueue = a.view.permissionQueue[1:]
-		a.view.permission = next
-		a.view.permissionOpen = true
-		return
-	}
-	a.view.permissionOpen = false
-}
-
-// decidePermission answers the open request.
+// decidePermission answers the open request and opens the next prompt.
 func (a *App) decidePermission(decision permission.Decision) {
-	prompt := a.view.permission
+	prompt := a.permission.Take()
 	if prompt == nil {
 		return
 	}
-	a.view.permission = nil
-	a.view.permissionOpen = false
+	a.showPermission()
 	prompt.reply <- decision
-	a.showNextPermission()
 }
