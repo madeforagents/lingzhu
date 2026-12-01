@@ -7,12 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// chatRowGap is the vertical space between timeline rows, whether they hold a message or a run of tool calls.
-const chatRowGap float32 = 18
-
 // The message list's padding, and where its content ends above its bottom edge.
 const (
-	chatListPadX      float32 = 24
 	chatListPadTop    float32 = 24
 	chatListPadBottom float32 = 18
 )
@@ -97,7 +93,7 @@ func (a *App) chat(c *ui.Context) {
 			})
 		if draft {
 			ui.Column(c).Grow(1).Center().Children(func() {
-				ui.Column(c).MaxWidth(840).FillWidth().Gap(16).Children(func() {
+				ui.Column(c).FillWidth().Gap(chatGapInline).Children(func() {
 					a.welcome(c)
 					a.draftWorkspace(c, conv)
 					a.composer(c, conv)
@@ -133,30 +129,21 @@ func (a *App) chat(c *ui.Context) {
 				}).
 				Children(func() {
 					ui.List(c, list, len(rows), func(i int) {
-						build := func() {
-							row := rows[i]
-							switch row.kind {
-							case chatRowCompaction:
-								a.compactionRow(c, conv)
-							case chatRowMessage:
-								a.message(c, conv, row.message)
-							case chatRowText:
-								a.messagePart(c, row.parts[0])
-							case chatRowActivity:
-								a.messageActivity(c, conv, row.parts, row.activity)
-							}
+						row := rows[i]
+						last := i == len(rows)-1
+						space := float32(0)
+						if !last {
+							space = row.gap
 						}
-						if i != len(rows)-1 {
-							build()
-							return
+						column := ui.Column(c).FillWidth().Padding(0, 0, space, 0)
+						if last {
+							column.Draw(func(_ *ui.Painter, r ui.Rect) { a.measureLastRow(conv, r, atEnd) })
 						}
-						ui.Column(c).FillWidth().
-							Draw(func(_ *ui.Painter, r ui.Rect) { a.measureLastRow(conv, r, atEnd) }).
-							Children(build)
+						column.Children(func() { a.drawChatRow(c, conv, row) })
 					}).
 						Grow(1).
-						Padding(chatListPadTop, chatListPadX, chatListPadBottom, chatListPadX).
-						Gap(chatRowGap)
+						Padding(chatListPadTop, chatGutter, chatListPadBottom, chatGutter).
+						Gap(0)
 					show := !atEnd && scroll.farFromEnd(conv.ID, len(rows), list)
 					if show {
 						a.jumpToLatest(c, list)
@@ -173,20 +160,29 @@ func (a *App) chat(c *ui.Context) {
 	})
 }
 
-// workingRow keeps one status for the whole reply at the timeline's end.
+// drawChatRow draws one projected row.
+func (a *App) drawChatRow(c *ui.Context, conv *agent.Conversation, row chatRow) {
+	switch row.kind {
+	case chatRowCompaction:
+		a.compactionRow(c, conv)
+	case chatRowMessage:
+		a.message(c, conv, row.message)
+	case chatRowText:
+		a.messagePart(c, row.parts[0])
+	case chatRowActivity:
+		a.messageActivity(c, conv, row.parts, row.activity)
+	}
+}
+
+// workingRow keeps one status for the whole reply at the timeline's end, on the column the messages use.
 func (a *App) workingRow(c *ui.Context, conv *agent.Conversation) {
 	if !conv.Busy() {
 		return
 	}
 	t := c.Theme()
-	ui.Row(c).
-		FillWidth().
-		MaxWidth(760).
-		AlignSelf(ui.Center).
-		Padding(0, 24, 6, 24).
-		Children(func() {
-			ui.Text(c, a.text.Working()).FontSize(11).TextColor(t.TextMuted)
-		})
+	chatColumn(c, 0, chatRowPad, func() {
+		ui.Text(c, a.text.Working()).FontSize(12).TextColor(t.TextMuted)
+	})
 }
 
 // jumpToLatest floats an offer over the list to return to the newest message.
@@ -195,9 +191,9 @@ func (a *App) jumpToLatest(c *ui.Context, list *ui.ListState) {
 	button := ui.ButtonBase(c).
 		Attach(ui.AnchorBottom, ui.AnchorBottom).
 		Bottom(14).
-		Height(26).
-		Padding(0, 12).
-		Radius(13).
+		Height(28).
+		Padding(0, 10).
+		Radius(8).
 		Label(a.text.JumpToLatest())
 	button.Background(t.Surface).Border(1, t.Border)
 	if button.Hovered() {
@@ -283,5 +279,5 @@ func (a *App) composer(c *ui.Context, conv *agent.Conversation) {
 		props.ReasoningAccessLabel = a.text.ReasoningLevel()
 		props.ReasoningMenu = a.reasoningMenu(conv)
 	}
-	components.Composer(c, props)
+	chatColumn(c, 0, 0, func() { components.Composer(c, props) })
 }

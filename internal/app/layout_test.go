@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A tool row sits as far below its text as the next message sits below the tool row.
+// A reply keeps one rhythm: prose, its activity line, and the next prose sit the same distance apart.
 func TestTimelineGapsConsistent(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -42,13 +42,16 @@ func TestTimelineGapsConsistent(t *testing.T) {
 	if !ok {
 		t.Fatal("no next text")
 	}
-	beforeTool := tool.Y - (text.Y + text.H)
-	afterTool := next.Y - (tool.Y + tool.H)
-	if math.Abs(float64(beforeTool-afterTool)) > 1 {
-		t.Errorf("gaps around tool row: before %.1f, after %.1f", beforeTool, afterTool)
+	if math.Abs(float64(tool.H-28)) > 0.5 {
+		t.Errorf("the activity line's hit area is %.1f, want 28", tool.H)
 	}
-	if gap := text.Y - (user.Y + user.H); math.Abs(float64(gap-beforeTool)) > 1 {
-		t.Errorf("gap before message %.1f, around tool row %.1f", gap, beforeTool)
+	beforeTool := tool.Y + chatRowPad - (text.Y + text.H)
+	afterTool := next.Y - (tool.Y + tool.H - chatRowPad)
+	if math.Abs(float64(beforeTool-chatGapBlock)) > 1 || math.Abs(float64(afterTool-chatGapBlock)) > 1 {
+		t.Errorf("gaps around the activity line: before %.1f, after %.1f, want %.1f", beforeTool, afterTool, chatGapBlock)
+	}
+	if gap := text.Y - (user.Y + user.H); math.Abs(float64(gap-chatGapBlock)) > 1 {
+		t.Errorf("gap below the user's message %.1f, want %.1f", gap, chatGapBlock)
 	}
 }
 

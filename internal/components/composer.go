@@ -38,17 +38,15 @@ type ComposerProps struct {
 	QueuePlaceholder string
 }
 
-// Composer draws the floating message card: a borderless field, and below it the model chip and the contrast send or stop button.
+// Composer draws the floating message card: a borderless field, and below it the model chip and the contrast send or stop button. It fills the column its caller gives it.
 func Composer(c *ui.Context, p ComposerProps) {
 	t := c.Theme()
-	ui.Column(c).Padding(8, 20, 16, 20).Children(func() {
+	ui.Column(c).Padding(8, 0, 16, 0).Children(func() {
 		card := ui.Column(c).
 			FillWidth().
-			MaxWidth(840).
-			AlignSelf(ui.Center).
 			Padding(8).
 			Gap(6).
-			Radius(12).
+			Radius(10).
 			Background(t.Background).
 			Border(1, t.Border)
 		if t.Dark {

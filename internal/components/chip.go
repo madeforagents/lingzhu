@@ -24,10 +24,10 @@ func Chip(c *ui.Context, p ChipProps) ui.Element {
 		label = p.Label
 	}
 	chip := ui.ButtonBase(c).
-		Height(26).
-		PaddingX(8).
+		Height(28).
+		PaddingX(10).
 		Gap(6).
-		Radius(7).
+		Radius(8).
 		Label(label)
 	chip.Background(t.Surface)
 	if chip.Hovered() || chip.Pressed() {
@@ -45,7 +45,7 @@ func Chip(c *ui.Context, p ChipProps) ui.Element {
 			text.MaxWidth(p.LabelMaxWidth)
 		}
 		if p.Chevron {
-			ui.Text(c, "▾").FontSize(10).TextColor(t.TextMuted)
+			ui.Text(c, "▾").FontSize(11).TextColor(t.TextMuted)
 		}
 	})
 	if chip.Clicked() && p.OnClick != nil {

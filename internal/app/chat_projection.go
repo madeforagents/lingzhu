@@ -46,6 +46,7 @@ type chatRow struct {
 	key      any
 	kind     chatRowKind
 	activity activityKind
+	gap      float32
 	message  *agent.Message
 	parts    []partRef
 }
@@ -287,7 +288,32 @@ func chatRows(conv *agent.Conversation, separate bool) []chatRow {
 	}
 	flush()
 	insertCompaction()
+	for i := 0; i+1 < len(rows); i++ {
+		rows[i].gap = gapAfter(rows[i], rows[i+1])
+	}
 	return rows
+}
+
+// gapAfter is the space below a row: a user's turn stands apart, prose sits a step from activity, and activity runs close. A row that widens its hit area paints into that space, so its text keeps the gap.
+func gapAfter(row, next chatRow) float32 {
+	user := func(r chatRow) bool {
+		return r.kind == chatRowMessage && r.message != nil && r.message.Role == agent.RoleUser
+	}
+	switch {
+	case user(next):
+		return chatGapTurn
+	case user(row) || row.kind == chatRowCompaction || next.kind == chatRowCompaction:
+		return chatGapBlock
+	}
+	if line(row) != line(next) {
+		return chatGapBlock
+	}
+	return chatGapInline
+}
+
+// line reports whether a row is a line of activity rather than the agent's prose.
+func line(row chatRow) bool {
+	return row.kind == chatRowActivity
 }
 
 // activityKey names a run of activity by its first part, so the row stays open as calls append to its end.

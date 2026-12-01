@@ -23,12 +23,8 @@ func (a *App) backgroundTasks(c *ui.Context, conv *agent.Conversation) {
 		return
 	}
 	t := c.Theme()
-	ui.Row(c).
-		FillWidth().
-		MaxWidth(840).
-		AlignSelf(ui.Center).
-		Padding(0, 20, 6, 20).
-		Children(func() {
+	chatColumn(c, 0, chatRowPad, func() {
+		ui.Row(c).FillWidth().Shrink(0).Children(func() {
 			chip := ui.ButtonBase(c).
 				Height(28).
 				Padding(0, 12).
@@ -50,6 +46,7 @@ func (a *App) backgroundTasks(c *ui.Context, conv *agent.Conversation) {
 			}
 			a.backgroundPanel(c, chip, jobs)
 		})
+	})
 }
 
 // backgroundPanel lists the running commands above the chip and closes on a press outside or Escape.
@@ -100,20 +97,20 @@ func (a *App) backgroundRow(c *ui.Context, record job.Record) {
 				Grow(1)
 			if record.Stopping {
 				ui.Text(c, a.text.BackgroundStopping()).
-					FontSize(10).
+					FontSize(11).
 					TextColor(t.TextMuted).
 					Shrink(0)
 				return
 			}
 			stop := ui.ButtonBase(c).
 				Size(18, 18).
-				Radius(4).
+				Radius(6).
 				Label(a.text.BackgroundStop())
 			if stop.Hovered() {
 				stop.Background(t.Text.Alpha(0.08))
 			}
 			stop.Children(func() {
-				ui.Text(c, "×").FontSize(13).TextColor(t.TextMuted)
+				ui.Text(c, "×").FontSize(12).TextColor(t.TextMuted)
 			})
 			if stop.Clicked() {
 				a.stopBackground(record.ID)
@@ -145,11 +142,8 @@ func (a *App) noticeLine(c *ui.Context, conv *agent.Conversation, m *agent.Messa
 		color = t.Warning
 	}
 	clickable := part.ToolCallID != "" || part.Output != ""
-	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
-		row := ui.Row(c).
-			FillWidth().
-			MinHeight(28).
-			Padding(0, 6).
+	ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Children(func() {
+		row := activityRow(ui.Row(c).FillWidth(), false).
 			AlignItems(ui.Center).
 			Gap(8).
 			Radius(6)
@@ -174,7 +168,7 @@ func (a *App) noticeLine(c *ui.Context, conv *agent.Conversation, m *agent.Messa
 			ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted).Shrink(0)
 			ui.Text(c, part.Input).
 				Font("monospace").
-				FontSize(11).
+				FontSize(12).
 				TextColor(t.TextMuted).
 				MaxLines(1).
 				Grow(1)
@@ -192,7 +186,7 @@ func (a *App) noticeOutput(c *ui.Context, part *agent.Part) {
 	if output == "" && part.OutputPath != "" {
 		output = job.Preview(part.OutputPath)
 	}
-	ui.Column(c).FillWidth().Padding(0, 6).Children(func() {
+	ui.Column(c).FillWidth().Padding(0, 0, chatRowPad, 0).Children(func() {
 		ui.Column(c).
 			FillWidth().
 			Padding(6, 8).
@@ -203,14 +197,14 @@ func (a *App) noticeOutput(c *ui.Context, part *agent.Part) {
 				if output != "" {
 					ui.Text(c, output).
 						Font("monospace").
-						FontSize(11).
+						FontSize(12).
 						TextColor(t.TextMuted).
 						MaxLines(10).
 						Selectable()
 				}
 				if part.OutputPath != "" {
 					ui.Text(c, a.text.ToolOutputSaved(part.OutputPath)).
-						FontSize(10).
+						FontSize(11).
 						TextColor(t.TextMuted).
 						MaxLines(2).
 						Selectable()

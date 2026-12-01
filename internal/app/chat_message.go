@@ -18,13 +18,13 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 			a.noticeLine(c, conv, m, part)
 			return
 		}
-		ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Children(func() {
 			ui.Text(c, m.Text).FontSize(12).TextColor(t.TextMuted).Selectable()
 		})
 		return
 	}
 	if m.Role == agent.RoleUser {
-		ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Children(func() {
 			ui.Row(c).FillWidth().Children(func() {
 				ui.Spacer(c)
 				ui.Text(c, m.Text).
@@ -38,7 +38,7 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 		})
 		return
 	}
-	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Gap(chatRowGap).Children(func() {
+	ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Gap(chatGapInline).Children(func() {
 		if m.Role == agent.RoleAssistant && messagePartsVisible(m) {
 			a.messageParts(c, conv, m)
 		} else {
@@ -63,7 +63,7 @@ func (a *App) message(c *ui.Context, conv *agent.Conversation, m *agent.Message)
 
 // messagePart draws one text part as a row of its own, so text between calls breaks the run around it rather than joining it.
 func (a *App) messagePart(c *ui.Context, part partRef) {
-	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Children(func() {
+	ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Children(func() {
 		if part.part.Status == agent.PartStreaming {
 			markdown.Stream(c, part.part.Text, &a.view.md)
 			return
@@ -90,7 +90,7 @@ func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 			i++
 		case agent.PartReasoning:
 			if reasoningVisible(*part) {
-				a.reasoningRow(c, conv, m, part, i)
+				a.reasoningRow(c, conv, m, part, i, false)
 			}
 			i++
 		case agent.PartTool:
@@ -120,7 +120,7 @@ func (a *App) messageParts(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 }
 
 // reasoningRow draws a step's thinking as a row, open to its text.
-func (a *App) reasoningRow(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int) {
+func (a *App) reasoningRow(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
 	if !reasoningVisible(*part) {
 		return
 	}
@@ -131,10 +131,7 @@ func (a *App) reasoningRow(c *ui.Context, conv *agent.Conversation, m *agent.Mes
 
 	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
 		disclosure := ui.CollapsibleBase(c, open)
-		row := disclosure.Trigger.
-			FillWidth().
-			MinHeight(28).
-			Padding(0, 6).
+		row := activityRow(disclosure.Trigger.FillWidth(), nested).
 			Radius(6).
 			AlignItems(ui.Center).
 			Gap(8).
@@ -186,7 +183,8 @@ func (a *App) reasoningGroup(c *ui.Context, conv *agent.Conversation, parts []pa
 		row := disclosure.Trigger.
 			FillWidth().
 			MinHeight(28).
-			Padding(0, 6).
+			Padding(chatRowPad, 0).
+			Margin(chatRowInset, 0).
 			Radius(6).
 			AlignItems(ui.Center).
 			Gap(8).

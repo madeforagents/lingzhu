@@ -15,15 +15,12 @@ func (a *App) compactionRow(c *ui.Context, conv *agent.Conversation) {
 	open := a.view.openPart(key)
 	ui.Column(c).
 		FillWidth().
-		MaxWidth(760).
+		MaxWidth(chatColumnWidth).
 		AlignSelf(ui.Center).
 		Shrink(0).
 		Children(func() {
 			disclosure := ui.CollapsibleBase(c, open)
-			row := disclosure.Trigger.
-				FillWidth().
-				MinHeight(28).
-				Padding(0, 6).
+			row := activityRow(disclosure.Trigger.FillWidth(), false).
 				Radius(6).
 				AlignItems(ui.Center).
 				Gap(8).
@@ -33,9 +30,9 @@ func (a *App) compactionRow(c *ui.Context, conv *agent.Conversation) {
 			}
 			row.Label(a.text.CompactionDone())
 			row.Children(func() {
-				ui.Text(c, a.text.CompactionDone()).FontSize(11).TextColor(t.TextMuted).Grow(1)
+				ui.Text(c, a.text.CompactionDone()).FontSize(12).TextColor(t.TextMuted).Grow(1)
 				if conv.ContextTokens > 0 {
-					ui.Text(c, a.text.ContextTokens(conv.ContextTokens)).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+					ui.Text(c, a.text.ContextTokens(conv.ContextTokens)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
 				}
 				toolArrow(c, *open)
 			})

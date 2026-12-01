@@ -16,7 +16,7 @@ import (
 
 // messageActivity draws a run of thoughts and calls as a summary line, with thought rows when there are no calls.
 func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []partRef, kind activityKind) {
-	ui.Column(c).FillWidth().MaxWidth(760).AlignSelf(ui.Center).Shrink(0).Children(func() {
+	ui.Column(c).FillWidth().MaxWidth(chatColumnWidth).AlignSelf(ui.Center).Shrink(0).Children(func() {
 		if len(parts) == 0 {
 			return
 		}
@@ -40,7 +40,7 @@ func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []p
 		}
 		if len(parts) == 1 {
 			part := parts[0]
-			a.reasoningRow(c, conv, part.message, part.part, part.index)
+			a.reasoningRow(c, conv, part.message, part.part, part.index, false)
 			return
 		}
 		a.reasoningGroup(c, conv, parts)
@@ -48,7 +48,7 @@ func (a *App) messageActivity(c *ui.Context, conv *agent.Conversation, parts []p
 }
 
 // toolRow draws one tool call as a line of activity, opening to its output, diff or error, as opencode's timeline does.
-func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int) {
+func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
 	t := c.Theme()
 	key := fmt.Sprintf("%d:%d:%d", conv.ID, m.ID, index)
 	label := a.toolLabel(part.Tool)
@@ -63,15 +63,14 @@ func (a *App) toolRow(c *ui.Context, conv *agent.Conversation, m *agent.Message,
 
 	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
 		if !detail {
-			ui.Row(c).FillWidth().MinHeight(28).Padding(0, 6).AlignItems(ui.Center).Gap(8).
+			activityRow(ui.Row(c).FillWidth(), nested).
+				AlignItems(ui.Center).
+				Gap(8).
 				Children(func() { a.toolRowText(c, part, label, summary, false, false) })
 			return
 		}
 		disclosure := ui.CollapsibleBase(c, open)
-		row := disclosure.Trigger.
-			FillWidth().
-			MinHeight(28).
-			Padding(0, 6).
+		row := activityRow(disclosure.Trigger.FillWidth(), nested).
 			Radius(6).
 			AlignItems(ui.Center).
 			Gap(8).
@@ -92,7 +91,7 @@ func (a *App) toolGroup(c *ui.Context, conv *agent.Conversation, tools []partRef
 	}
 	if len(tools) == 1 && tools[0].part.Type == agent.PartTool && tools[0].part.Tool == "question" {
 		tool := tools[0]
-		a.toolRow(c, conv, tool.message, tool.part, tool.index)
+		a.toolRow(c, conv, tool.message, tool.part, tool.index, false)
 		return
 	}
 	a.activityGroup(c, conv, tools, a.toolGroupLabel(tools))
@@ -107,10 +106,7 @@ func (a *App) activityGroup(c *ui.Context, conv *agent.Conversation, tools []par
 
 	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
 		disclosure := ui.CollapsibleBase(c, open)
-		row := disclosure.Trigger.
-			FillWidth().
-			MinHeight(28).
-			Padding(0, 6).
+		row := activityRow(disclosure.Trigger.FillWidth(), false).
 			Radius(6).
 			AlignItems(ui.Center).
 			Gap(8).
@@ -120,7 +116,7 @@ func (a *App) activityGroup(c *ui.Context, conv *agent.Conversation, tools []par
 		}
 		row.Label(label)
 		row.Children(func() {
-			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.Text).MaxLines(1).Grow(1)
+			ui.Text(c, label).FontSize(12).FontWeight(530).TextColor(t.Text).MaxLines(1).Grow(1)
 			a.toolGroupStatus(c, tools)
 			toolArrow(c, *open)
 		})
@@ -181,7 +177,7 @@ func toolFileNames(tools []partRef) []string {
 // toolGroupDetails lists a group's calls and thoughts, each a row of its own.
 func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []partRef) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
+	ui.Column(c).FillWidth().Padding(chatRowPad, 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().
 			Margin(0, 0, 0, 6).
 			Padding(0, 0, 0, 10).
@@ -191,10 +187,10 @@ func (a *App) toolGroupDetails(c *ui.Context, conv *agent.Conversation, tools []
 			Children(func() {
 				for _, tool := range tools {
 					if tool.part.Type == agent.PartReasoning {
-						a.reasoningRow(c, conv, tool.message, tool.part, tool.index)
+						a.reasoningRow(c, conv, tool.message, tool.part, tool.index, true)
 						continue
 					}
-					a.toolRow(c, conv, tool.message, tool.part, tool.index)
+					a.toolRow(c, conv, tool.message, tool.part, tool.index, true)
 				}
 			})
 	})
@@ -219,15 +215,15 @@ func (a *App) toolGroupStatus(c *ui.Context, tools []partRef) {
 		}
 	}
 	if failed {
-		ui.Text(c, a.text.ToolFailed()).FontSize(11).TextColor(t.Danger).Shrink(0)
+		ui.Text(c, a.text.ToolFailed()).FontSize(12).TextColor(t.Danger).Shrink(0)
 		return
 	}
 	if canceled {
-		ui.Text(c, a.text.ToolCanceled()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, a.text.ToolCanceled()).FontSize(12).TextColor(t.TextMuted).Shrink(0)
 		return
 	}
 	if denied {
-		ui.Text(c, a.text.ToolDenied()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, a.text.ToolDenied()).FontSize(12).TextColor(t.TextMuted).Shrink(0)
 	}
 }
 
@@ -288,19 +284,19 @@ func (a *App) groupTools(n int) string {
 // toolRowText is the line a tool call shows: its name, what it touched, how it ended, and the arrow that opens it.
 func (a *App) toolRowText(c *ui.Context, part *agent.Part, label, summary string, expandable, open bool) {
 	t := c.Theme()
-	ui.Text(c, label).FontSize(12).FontWeight(530).TextColor(t.TextMuted).MaxLines(1).Shrink(0)
+	ui.Text(c, label).FontSize(12).FontWeight(530).TextColor(t.Text).MaxLines(1).Shrink(0)
 	if summary == "" {
 		ui.Spacer(c)
 	} else {
-		text := ui.Text(c, summary).FontSize(12).TextColor(t.Text).MaxLines(1).Grow(1)
+		text := ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).MaxLines(1).Grow(1)
 		if part.Tool == "shell" {
-			text.Font("monospace").FontSize(11)
+			text.Font("monospace")
 		}
 	}
 	a.toolRowStatus(c, part, open)
 	a.toolDuration(c, part)
 	if part.Truncated {
-		ui.Text(c, a.text.ToolOutputTruncated()).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, a.text.ToolOutputTruncated()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
 	}
 	if expandable {
 		toolArrow(c, open)
@@ -319,7 +315,7 @@ func (a *App) toolDuration(c *ui.Context, part *agent.Part) {
 	if seconds <= 0 {
 		return
 	}
-	ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(10).TextColor(c.Theme().TextMuted).Shrink(0)
+	ui.Text(c, a.text.ElapsedSeconds(seconds)).FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
 }
 
 // toolArrow draws the chevron that opens a tool row.
@@ -352,16 +348,16 @@ func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 		case agent.ErrorDismissed:
 			label, color = a.text.ToolDismissed(), t.TextMuted
 		}
-		ui.Text(c, label).FontSize(11).TextColor(color).Shrink(0)
+		ui.Text(c, label).FontSize(12).TextColor(color).Shrink(0)
 		return
 	}
 	if part.Tool == "shell" && part.Status == agent.PartDone {
 		if toolpkg.ShellTimedOut(part.Output) {
-			ui.Text(c, a.text.ToolTimeout()).FontSize(10).TextColor(t.Danger).Shrink(0)
+			ui.Text(c, a.text.ToolTimeout()).FontSize(11).TextColor(t.Danger).Shrink(0)
 			return
 		}
 		if code, ok := toolpkg.ShellExit(part.Output); ok && code != 0 {
-			ui.Text(c, a.text.ToolExit(code)).FontSize(10).TextColor(t.Danger).Shrink(0)
+			ui.Text(c, a.text.ToolExit(code)).FontSize(11).TextColor(t.Danger).Shrink(0)
 			return
 		}
 	}
@@ -370,10 +366,10 @@ func (a *App) toolRowStatus(c *ui.Context, part *agent.Part, open bool) {
 	}
 	_, additions, deletions := toolpkg.DiffStats(part.Diff)
 	if additions > 0 {
-		ui.Text(c, "+"+strconv.Itoa(additions)).FontSize(10).TextColor(t.Success).Shrink(0)
+		ui.Text(c, "+"+strconv.Itoa(additions)).FontSize(11).TextColor(t.Success).Shrink(0)
 	}
 	if deletions > 0 {
-		ui.Text(c, "−"+strconv.Itoa(deletions)).FontSize(10).TextColor(t.Danger).Shrink(0)
+		ui.Text(c, "−"+strconv.Itoa(deletions)).FontSize(11).TextColor(t.Danger).Shrink(0)
 	}
 }
 
@@ -412,17 +408,17 @@ func (a *App) toolDiff(c *ui.Context, part *agent.Part, summary string) {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Gap(0).Shrink(1).Children(func() {
 				if directory != "" && directory != "." {
-					ui.Text(c, directory+"/").FontSize(10).TextColor(t.TextMuted).MaxLines(1)
+					ui.Text(c, directory+"/").FontSize(11).TextColor(t.TextMuted).MaxLines(1)
 				}
-				ui.Text(c, filepath.Base(path)).FontSize(11).FontWeight(530).MaxLines(1)
+				ui.Text(c, filepath.Base(path)).FontSize(12).FontWeight(530).MaxLines(1)
 			})
 			ui.Spacer(c)
 			ui.Row(c).Gap(4).Shrink(0).Children(func() {
 				if additions > 0 {
-					ui.Text(c, "+"+strconv.Itoa(additions)).FontSize(10).TextColor(t.Success)
+					ui.Text(c, "+"+strconv.Itoa(additions)).FontSize(11).TextColor(t.Success)
 				}
 				if deletions > 0 {
-					ui.Text(c, "−"+strconv.Itoa(deletions)).FontSize(10).TextColor(t.Danger)
+					ui.Text(c, "−"+strconv.Itoa(deletions)).FontSize(11).TextColor(t.Danger)
 				}
 			})
 		})
@@ -437,7 +433,7 @@ func (a *App) toolDiff(c *ui.Context, part *agent.Part, summary string) {
 					case strings.HasPrefix(line, "-"):
 						color = t.Danger
 					}
-					ui.Text(c, line).Font("monospace").FontSize(11).TextColor(color).MaxLines(1).Selectable()
+					ui.Text(c, line).Font("monospace").FontSize(12).TextColor(color).MaxLines(1).Selectable()
 				}
 			})
 		})
@@ -450,7 +446,7 @@ func (a *App) toolOutput(c *ui.Context, part *agent.Part, key string) {
 	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Gap(6).Children(func() {
 		if command := toolInputValue(part.Input, "command"); command != "" {
 			command = strings.ReplaceAll(command, "\r\n", "\n")
-			ui.Text(c, command).Font("monospace").FontSize(11).MaxLines(8).Selectable()
+			ui.Text(c, command).Font("monospace").FontSize(12).MaxLines(8).Selectable()
 			ui.Box(c).FillWidth().Height(1).Background(t.Border)
 		}
 		scroll := a.view.scrollFor(key)
@@ -460,11 +456,11 @@ func (a *App) toolOutput(c *ui.Context, part *agent.Part, key string) {
 			}
 		}
 		ui.Scroll(c).TrackScroll(scroll).MaxHeight(240).Children(func() {
-			ui.Text(c, trimToolText(part.Output)).Font("monospace").FontSize(11).TextColor(t.TextMuted).Selectable()
+			ui.Text(c, trimToolText(part.Output)).Font("monospace").FontSize(12).TextColor(t.TextMuted).Selectable()
 		})
 		if part.OutputPath != "" {
 			ui.Text(c, a.text.ToolOutputSaved(part.OutputPath)).
-				FontSize(10).
+				FontSize(11).
 				TextColor(t.TextMuted).
 				MaxLines(2).
 				Selectable()
@@ -482,7 +478,7 @@ func (a *App) toolError(c *ui.Context, part *agent.Part) {
 	}
 	ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
 		ui.Scroll(c).MaxHeight(200).Children(func() {
-			ui.Text(c, trimToolText(part.Error)).Font("monospace").FontSize(11).TextColor(color).Selectable()
+			ui.Text(c, trimToolText(part.Error)).Font("monospace").FontSize(12).TextColor(color).Selectable()
 		})
 	})
 }
