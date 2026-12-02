@@ -174,7 +174,11 @@
   },
   "queuePaused": "队列已暂停",
   "queueSend": "发送下一条",
-  "queueSendNow": "立即发送",
+  "queueSendNow": "打断并发送",
+  "@queueSendNow": {
+    "description": "The action that stops the current reply and sends one queued prompt immediately."
+  },
+  "queueSteerHint": "停止当前回复并发送这条消息",
   "queueRemove": "移除",
   "queuePlaceholder": "回复中，回车加入队列…",
   "queueLabel": "加入队列",
@@ -188,6 +192,7 @@
     }
   },
   "questionOther": "其他答案…",
+  "questionMultiple": "可多选",
   "questionNext": "下一步",
   "questionSubmit": "提交",
   "questionSkip": "跳过",

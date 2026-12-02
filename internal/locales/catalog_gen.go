@@ -1022,14 +1022,30 @@ func (msgs Messages) QueueSend() string {
 	return Catalog.Format(msgs.locale, "queueSend", nil)
 }
 
-// QueueSendNow says "立即发送"
+// QueueSendNow says "打断并发送"
 // in the language the app shows.
+//
+// The action that stops the current reply and sends one queued prompt
+// immediately.
 func QueueSendNow() string { return In(i18n.Locale()).QueueSendNow() }
 
-// QueueSendNow says "立即发送"
+// QueueSendNow says "打断并发送"
 // in the language of msgs.
+//
+// The action that stops the current reply and sends one queued prompt
+// immediately.
 func (msgs Messages) QueueSendNow() string {
 	return Catalog.Format(msgs.locale, "queueSendNow", nil)
+}
+
+// QueueSteerHint says "停止当前回复并发送这条消息"
+// in the language the app shows.
+func QueueSteerHint() string { return In(i18n.Locale()).QueueSteerHint() }
+
+// QueueSteerHint says "停止当前回复并发送这条消息"
+// in the language of msgs.
+func (msgs Messages) QueueSteerHint() string {
+	return Catalog.Format(msgs.locale, "queueSteerHint", nil)
 }
 
 // QueueRemove says "移除"
@@ -1096,6 +1112,16 @@ func QuestionOther() string { return In(i18n.Locale()).QuestionOther() }
 // in the language of msgs.
 func (msgs Messages) QuestionOther() string {
 	return Catalog.Format(msgs.locale, "questionOther", nil)
+}
+
+// QuestionMultiple says "可多选"
+// in the language the app shows.
+func QuestionMultiple() string { return In(i18n.Locale()).QuestionMultiple() }
+
+// QuestionMultiple says "可多选"
+// in the language of msgs.
+func (msgs Messages) QuestionMultiple() string {
+	return Catalog.Format(msgs.locale, "questionMultiple", nil)
 }
 
 // QuestionNext says "下一步"

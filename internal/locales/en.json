@@ -159,7 +159,11 @@
   },
   "queuePaused": "Queue paused",
   "queueSend": "Send next",
-  "queueSendNow": "Send now",
+  "queueSendNow": "Interrupt & send",
+  "@queueSendNow": {
+    "description": "The action that stops the current reply and sends one queued prompt immediately."
+  },
+  "queueSteerHint": "Stop the current reply and send this message",
   "queueRemove": "Remove",
   "queuePlaceholder": "Reply in progress; press Enter to queue…",
   "queueLabel": "Queue message",
@@ -173,6 +177,7 @@
     }
   },
   "questionOther": "Another answer…",
+  "questionMultiple": "Multiple selection",
   "questionNext": "Next",
   "questionSubmit": "Submit",
   "questionSkip": "Skip",
