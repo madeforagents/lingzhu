@@ -91,6 +91,46 @@ func TestToolLoop(t *testing.T) {
 	}
 }
 
+// A reply may run more than 24 tool rounds and still finish normally.
+func TestToolLoopHasNoStepLimit(t *testing.T) {
+	const rounds = 25
+	conv := NewConversation(1)
+	model := &longToolLoopModel{rounds: rounds}
+	tools := &loopTools{}
+	if !conv.Send("keep going", SendOptions{Model: model, Tools: tools}) {
+		t.Fatal("Send refused a message")
+	}
+	if model.calls != rounds+1 {
+		t.Fatalf("model calls %d, want %d", model.calls, rounds+1)
+	}
+	if len(tools.calls) != rounds {
+		t.Fatalf("tool calls %d, want %d", len(tools.calls), rounds)
+	}
+	last := conv.Messages[len(conv.Messages)-1]
+	if !last.Done || last.Err != "" || last.Text != "done" {
+		t.Fatalf("final reply %+v", last)
+	}
+}
+
+type longToolLoopModel struct {
+	calls  int
+	rounds int
+}
+
+func (m *longToolLoopModel) Stream(_ context.Context, _ []Message, _ []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	ch := make(chan Chunk, 3)
+	if m.calls <= m.rounds {
+		id := fmt.Sprintf("call_%d", m.calls)
+		ch <- Chunk{ToolCall: &ToolCallDelta{Index: 0, ID: id, Name: "read"}}
+		ch <- Chunk{ToolCall: &ToolCallDelta{Index: 0, Arguments: `{"path":"a.go"}`}}
+	} else {
+		ch <- Chunk{Text: "done"}
+	}
+	close(ch)
+	return ch, nil
+}
+
 // A tool input is visible while its arguments stream, then settles into the executed call.
 func TestToolInputStreamsBeforeExecution(t *testing.T) {
 	conv := NewConversation(1)

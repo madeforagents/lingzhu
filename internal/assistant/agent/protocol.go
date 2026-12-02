@@ -129,7 +129,7 @@ var ErrDismissed = errors.New("the user dismissed the prompt")
 // ErrContextOverflow marks a request a provider refused because it is longer than the model's context window.
 var ErrContextOverflow = errors.New("context window exceeded")
 
-// ErrToolLimit says a reply stopped after too many tool calls.
+// ErrToolLimit is kept for replies saved before the tool-step limit was removed.
 const ErrToolLimit = "tool call limit reached"
 
 // TokenUsage is what a provider reported for one model call. Input is the provider's prompt count; the cache fields break out the cached part.

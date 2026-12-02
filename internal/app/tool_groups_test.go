@@ -60,6 +60,52 @@ func TestToolGroupCountsFilesOnce(t *testing.T) {
 	}
 }
 
+// A streamed path does not inflate the file count before its arguments are complete.
+func TestToolGroupStreamingPathDoesNotInflateFileCount(t *testing.T) {
+	a := New()
+	conv := a.current()
+	reply := &agent.Message{ID: 1, Role: agent.RoleAssistant, Parts: []agent.Part{
+		{Type: agent.PartTool, Status: agent.PartDone, Tool: "edit", Input: `{"path":"a.go"}`},
+		{Type: agent.PartTool, Status: agent.PartStreaming, Tool: "edit", Input: `{"path":`},
+	}}
+	conv.Messages = []*agent.Message{reply}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText("编辑 1 个文件") {
+		t.Fatalf("partial path inflated the group label: %q", tt.Texts())
+	}
+
+	reply.Parts[1].Input = `{"path":"a.go"}`
+	tt.Frame()
+	if !tt.HasText("编辑 1 个文件") {
+		t.Fatalf("the same file counted twice: %q", tt.Texts())
+	}
+
+	reply.Parts[1].Input = `{"path":"b.go"}`
+	tt.Frame()
+	if !tt.HasText("编辑 2 个文件") {
+		t.Fatalf("a newly known file did not grow the group label: %q", tt.Texts())
+	}
+}
+
+// A streamed edit with no known path names the action without claiming a file count.
+func TestToolGroupStreamingPathWithoutKnownFile(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant,
+		Parts: []agent.Part{{Type: agent.PartTool, Status: agent.PartStreaming, Tool: "edit", Input: `{"path":`}},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText("编辑") {
+		t.Fatalf("no edit action in %q", tt.Texts())
+	}
+	if tt.HasText("编辑 1 个文件") {
+		t.Fatalf("an unknown path claimed a file: %q", tt.Texts())
+	}
+}
+
 // An empty text part draws nothing, so it does not split a group.
 func TestToolGroupAcrossEmptyText(t *testing.T) {
 	a := New()

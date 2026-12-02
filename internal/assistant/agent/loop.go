@@ -10,9 +10,6 @@ import (
 	"lingzhu/internal/assistant/permission"
 )
 
-// maxToolSteps bounds a reply that keeps calling tools.
-const maxToolSteps = 24
-
 // run streams one reply, runs its calls at once, asks again after tools, and clears running before OnFinish.
 func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	if opts.OnFinish != nil {
@@ -47,7 +44,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		addNotice(change)
 	}
 	prompt := systemPrompt(conv.Workspace, defs, instructions.Text)
-	for step := 0; step < maxToolSteps; step++ {
+	for step := 0; ; step++ {
 		if ctx.Err() != nil {
 			return
 		}
@@ -363,18 +360,6 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		reply.Finish()
 		emitMessage(opts, position, reply)
 		post(func() {})
-		if step == maxToolSteps-1 {
-			last, lastPosition := addReply(conv, opts)
-			last.Err = ErrToolLimit
-			if last.Meta != nil {
-				last.Meta.Finish = "error"
-				last.Meta.Error = &MessageError{Kind: "tool_limit", Message: ErrToolLimit}
-			}
-			last.Finish()
-			emitMessage(opts, lastPosition, last)
-			post(func() {})
-			return
-		}
 	}
 }
 

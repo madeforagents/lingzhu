@@ -275,7 +275,7 @@ func CallKeys(conv *agent.Conversation, rows []Row, callID string) (rowIndex int
 	return 0, "", "", false
 }
 
-// ToolGroupCounts counts a group's calls, counting a file read or changed more than once only once.
+// ToolGroupCounts counts a group's known files and other calls; a call without a readable path does not claim another file.
 func ToolGroupCounts(tools []PartRef) (edits, reads, searches, shells, others int) {
 	edited := map[string]bool{}
 	read := map[string]bool{}
@@ -289,14 +289,10 @@ func ToolGroupCounts(tools []PartRef) (edits, reads, searches, shells, others in
 		case toolpkg.KindRead:
 			if path := InputValue(part.Input, "path"); path != "" && desc.Path {
 				read[filepath.Clean(path)] = true
-			} else {
-				reads++
 			}
 		case toolpkg.KindEdit:
 			if path := InputValue(part.Input, "path"); path != "" && desc.Path {
 				edited[filepath.Clean(path)] = true
-			} else {
-				edits++
 			}
 		case toolpkg.KindSearch:
 			searches++
@@ -365,6 +361,8 @@ func ToolGroupLabel(tools []PartRef, text locales.Messages) string {
 	var phrases []string
 	if edits > 0 {
 		phrases = append(phrases, text.ToolGroupEdit()+" "+GroupFiles(edits, text))
+	} else if toolGroupHasKind(tools, toolpkg.KindEdit) {
+		phrases = append(phrases, text.ToolGroupEdit())
 	}
 	if shells > 0 {
 		phrases = append(phrases, text.ToolGroupShell()+" "+GroupCommands(shells, text))
@@ -374,6 +372,8 @@ func ToolGroupLabel(tools []PartRef, text locales.Messages) string {
 	}
 	if reads > 0 {
 		phrases = append(phrases, text.ToolGroupRead()+" "+GroupFiles(reads, text))
+	} else if toolGroupHasKind(tools, toolpkg.KindRead) {
+		phrases = append(phrases, text.ToolGroupRead())
 	}
 	if searches > 0 {
 		phrases = append(phrases, text.ToolGroupSearch()+" "+GroupTimes(searches, text))
@@ -382,6 +382,16 @@ func ToolGroupLabel(tools []PartRef, text locales.Messages) string {
 		return text.ToolOther()
 	}
 	return strings.Join(phrases, " · ")
+}
+
+// toolGroupHasKind reports whether a group contains a call of kind, even when its path is not known yet.
+func toolGroupHasKind(tools []PartRef, kind toolpkg.Kind) bool {
+	for _, tool := range tools {
+		if tool.Part.Type == agent.PartTool && toolpkg.Describe(tool.Part.Tool).Kind == kind {
+			return true
+		}
+	}
+	return false
 }
 
 // GroupFiles, GroupCommands, GroupTimes and GroupTools pick the singular or plural noun of a group label.
