@@ -13,7 +13,7 @@ import (
 )
 
 // message builds one turn: the user's in a quiet bubble on the right, the assistant's as Markdown, streaming while it comes.
-func message(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Message, copyable bool) {
+func message(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Message, copyable, footer bool) {
 	t := c.Theme()
 	if m.Role == agent.RoleNotice {
 		if part := m.NoticePart(); part != nil {
@@ -53,8 +53,8 @@ func message(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Me
 			} else {
 				markdown.Stream(c, m.Text, host.Markdown())
 			}
-			if copyable {
-				copyFooter(c, host, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), m.Text, !m.Done)
+			if footer {
+				copyFooter(c, host, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), m.Text, !copyable || !m.Done)
 			}
 		}
 		if m.Err != "" {
@@ -71,19 +71,19 @@ func message(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Me
 }
 
 // messagePart draws one text part as a row of its own, so text between calls breaks the run around it rather than joining it.
-func messagePart(c *ui.Context, host ChatHost, conv *agent.Conversation, part present.PartRef, copyable bool) {
+func messagePart(c *ui.Context, host ChatHost, conv *agent.Conversation, part present.PartRef, copyable, footer bool) {
 	key := fmt.Sprintf("%d:%d:%d", conv.ID, part.Message.ID, part.Index)
 	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Children(func() {
 		if part.Part.Status == agent.PartStreaming {
 			markdown.Stream(c, part.Part.Text, host.Markdown())
-			if copyable {
+			if footer {
 				copyFooter(c, host, key, part.Part.Text, true)
 			}
 			return
 		}
 		markdown.View(c, part.Part.Text, host.Markdown())
-		if copyable {
-			copyFooter(c, host, key, part.Part.Text, false)
+		if footer {
+			copyFooter(c, host, key, part.Part.Text, !copyable)
 		}
 	})
 }

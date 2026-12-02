@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/present"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -373,5 +374,247 @@ func TestTimelineStylePersists(t *testing.T) {
 	b.loadTimelineStyle()
 	if b.timelineStyle != timelineSeparate {
 		t.Errorf("timeline style %q after reopen", b.timelineStyle)
+	}
+}
+
+// A call coming after the last text takes the room the timeline kept for it, so the text above does not move.
+func TestToolCallKeepsTheTimeline(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	for i := 0; i < 12; i++ {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
+		)
+	}
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 100, Role: agent.RoleUser, Text: "ANCHOR", Done: true})
+	reply := &agent.Message{ID: 101, Role: agent.RoleAssistant, Parts: []agent.Part{
+		{Type: agent.PartText, Text: "先看看。", Status: agent.PartStreaming},
+	}}
+	conv.Messages = append(conv.Messages, reply)
+
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	before, ok := tt.Find("ANCHOR")
+	if !ok {
+		t.Fatalf("no anchor in %q", tt.Texts())
+	}
+	reply.Parts[0].Status = agent.PartDone
+	reply.Parts = append(reply.Parts, agent.Part{
+		Type: agent.PartTool, Status: agent.PartRunning, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`,
+	})
+	tt.Frame()
+	after, ok := tt.Find("ANCHOR")
+	if !ok {
+		t.Fatalf("no anchor after the call in %q", tt.Texts())
+	}
+	if delta := after.Y - before.Y; delta > 0.5 || delta < -0.5 {
+		t.Errorf("the timeline moved %.2f when the call came", delta)
+	}
+}
+
+// A call after earlier text keeps the prose gap, even when more text follows later in the turn.
+func TestCallAfterEarlierTextKeepsItsGap(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "first", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+		}},
+		{ID: 3, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "second", Status: agent.PartDone},
+		}},
+	}
+	label := ""
+	for _, row := range a.rowsFor(conv) {
+		if row.Kind == present.RowActivity {
+			label = present.ToolGroupLabel(row.Parts, a.text)
+		}
+	}
+	if label == "" {
+		t.Fatalf("no call summary in %d rows", len(a.rowsFor(conv)))
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	first, ok := tt.Find("first")
+	if !ok {
+		t.Fatalf("no earlier text in %q", tt.Texts())
+	}
+	summary, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("no %q in %q", label, tt.Texts())
+	}
+	if gap := summary.Y - (first.Y + first.H); gap < 12 {
+		t.Errorf("the call summary starts %.1f below the earlier text", gap)
+	}
+}
+
+// The assistant's first row keeps the turn gap below the user's message.
+func TestAssistantStartsBelowTheUser(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "ANCHOR", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "想想", Status: agent.PartRunning},
+		}},
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	user, ok := tt.Find("ANCHOR")
+	if !ok {
+		t.Fatalf("no user message in %q", tt.Texts())
+	}
+	reply, ok := tt.Find(a.text.ReasoningDone())
+	if !ok {
+		t.Fatalf("no assistant row in %q", tt.Texts())
+	}
+	if gap := reply.Y - (user.Y + user.H); gap < 12 {
+		t.Errorf("the assistant starts %.1f below the user message", gap)
+	}
+}
+
+// A call's summary stays put while the next reply waits and begins, so the text after it is what moves the list.
+func TestToolSummaryKeepsTheTimeline(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	for i := 0; i < 12; i++ {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
+		)
+	}
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 100, Role: agent.RoleUser, Text: "ANCHOR", Done: true})
+	reply := &agent.Message{ID: 101, Role: agent.RoleAssistant, Done: false, Parts: []agent.Part{
+		{Type: agent.PartText, Text: "先看看。", Status: agent.PartDone},
+		{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+	}}
+	conv.Messages = append(conv.Messages, reply)
+	label := ""
+	for _, row := range a.rowsFor(conv) {
+		if row.Kind == present.RowActivity && len(row.Parts) > 0 && row.Parts[0].Part.Type == agent.PartTool {
+			label = present.ToolGroupLabel(row.Parts, a.text)
+		}
+	}
+	if label == "" {
+		t.Fatalf("no call summary in %d rows", len(a.rowsFor(conv)))
+	}
+
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	before, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("no %q in %q", label, tt.Texts())
+	}
+	beforeText, ok := tt.Find("先看看。")
+	if !ok {
+		t.Fatalf("no text before the call in %q", tt.Texts())
+	}
+	if gap := before.Y - (beforeText.Y + beforeText.H); gap < 12 {
+		t.Errorf("the call summary starts %.1f below the text", gap)
+	}
+	at := func(name string) {
+		tt.Frame()
+		for _, probe := range []struct {
+			what   string
+			text   string
+			before ui.Rect
+		}{
+			{"summary", label, before},
+			{"text", "先看看。", beforeText},
+		} {
+			box, ok := tt.Find(probe.text)
+			if !ok {
+				t.Fatalf("no %q after %s in %q", probe.text, name, tt.Texts())
+			}
+			if delta := box.Y - probe.before.Y; delta > 0.5 || delta < -0.5 {
+				t.Errorf("the %s moved %.2f when %s", probe.what, delta, name)
+			}
+		}
+	}
+
+	next := &agent.Message{ID: 102, Role: agent.RoleAssistant}
+	conv.Messages = append(conv.Messages, next)
+	at("the next reply waited")
+	next.Parts = []agent.Part{{Type: agent.PartReasoning, Text: "再想想", Status: agent.PartStreaming}}
+	at("the next reply began")
+}
+
+// The working status coming and going keeps the lane, so the reply above it does not move.
+func TestWorkingStatusKeepsTheTimeline(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	for i := 0; i < 12; i++ {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
+		)
+	}
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 100, Role: agent.RoleUser, Text: "ANCHOR", Done: true})
+	reply := &agent.Message{ID: 101, Role: agent.RoleAssistant, Parts: []agent.Part{
+		{Type: agent.PartText, Text: "答案", Status: agent.PartStreaming},
+		{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+	}}
+	conv.Messages = append(conv.Messages, reply)
+
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	before, ok := tt.Find("ANCHOR")
+	if !ok {
+		t.Fatalf("no anchor in %q", tt.Texts())
+	}
+	laneBefore := a.view.chatScroll.LastBox()
+
+	reply.Parts[0].Status = agent.PartDone
+	reply.Done = true
+	tt.Frame()
+	after, ok := tt.Find("ANCHOR")
+	if !ok {
+		t.Fatalf("no anchor after the reply in %q", tt.Texts())
+	}
+	if delta := after.Y - before.Y; delta > 0.5 || delta < -0.5 {
+		t.Errorf("the timeline moved %.2f when the reply ended", delta)
+	}
+	if lane := a.view.chatScroll.LastBox(); lane.Y != laneBefore.Y || lane.H != laneBefore.H {
+		t.Errorf("the lane moved from %+v to %+v", laneBefore, lane)
+	}
+}
+
+// The first call after a message takes the room kept below it, so the message does not move.
+func TestFirstCallKeepsTheTimeline(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	for i := 0; i < 12; i++ {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
+		)
+	}
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 100, Role: agent.RoleUser, Text: "ANCHOR", Done: true})
+	reply := &agent.Message{ID: 101, Role: agent.RoleAssistant}
+	conv.Messages = append(conv.Messages, reply)
+
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	before, ok := tt.Find("ANCHOR")
+	if !ok {
+		t.Fatalf("no anchor in %q", tt.Texts())
+	}
+	reply.Parts = []agent.Part{{Type: agent.PartReasoning, Text: "想想", Status: agent.PartStreaming}}
+	tt.Frame()
+	after, ok := tt.Find("ANCHOR")
+	if !ok {
+		t.Fatalf("no anchor after the call in %q", tt.Texts())
+	}
+	if delta := after.Y - before.Y; delta > 0.5 || delta < -0.5 {
+		t.Errorf("the timeline moved %.2f when the call came", delta)
 	}
 }

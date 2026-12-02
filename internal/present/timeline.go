@@ -57,6 +57,7 @@ type Row struct {
 	Activity ActivityKind
 	Gap      float32
 	Copy     bool
+	Footer   bool
 	Message  *agent.Message
 	Parts    []PartRef
 }
@@ -206,7 +207,7 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 	for i := 0; i+1 < len(rows); i++ {
 		rows[i].Gap = gapAfter(rows[i], rows[i+1])
 	}
-	markCopy(rows)
+	markCopy(rows, conv.Busy())
 	return rows
 }
 
@@ -432,13 +433,14 @@ func MessageVisible(m *agent.Message) bool {
 	return false
 }
 
-// markCopy marks the text its turn ends on, which carries the turn's copy control.
-func markCopy(rows []Row) {
+// markCopy marks the text a turn ends on, which carries the turn's copy control once the turn is done.
+func markCopy(rows []Row, running bool) {
 	last := -1
 	for i := range rows {
 		if row := rows[i]; row.Kind == RowMessage && row.Message != nil && row.Message.Role == agent.RoleUser {
-			if last >= 0 && last == i-1 {
-				rows[last].Copy = true
+			if last >= 0 {
+				rows[last].Footer = true
+				rows[last].Copy = last == i-1
 			}
 			last = -1
 		}
@@ -446,7 +448,8 @@ func markCopy(rows []Row) {
 			last = i
 		}
 	}
-	if last >= 0 && last == len(rows)-1 {
+	if last >= 0 && !running && last == len(rows)-1 {
+		rows[last].Footer = true
 		rows[last].Copy = true
 	}
 }

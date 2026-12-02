@@ -96,6 +96,50 @@ func TestCopyFooterPosition(t *testing.T) {
 	}
 }
 
+// The text before a call keeps no copy footer: the call's gap separates it.
+func TestNoFooterBeforeCall(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "checking", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+		}},
+	}}
+	for _, row := range Rows(conv, false) {
+		if row.Footer {
+			t.Errorf("footer under %q before a call", Text(row))
+		}
+	}
+}
+
+// Only the text the turn ends on keeps the footer.
+func TestFooterOnlyOnLastText(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "first", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+			{Type: agent.PartText, Text: "second", Status: agent.PartDone},
+		}},
+	}}
+	footer := 0
+	for _, row := range Rows(conv, false) {
+		if !row.Footer {
+			continue
+		}
+		footer++
+		if got := Text(row); got != "second" {
+			t.Errorf("footer under %q, want second", got)
+		}
+		if !row.Copy {
+			t.Error("the turn's last text shows no copy control")
+		}
+	}
+	if footer != 1 {
+		t.Errorf("%d footers, want 1", footer)
+	}
+}
+
 // The separate style lists reads and file changes on rows of their own.
 func TestRowsTimelineSeparate(t *testing.T) {
 	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{{

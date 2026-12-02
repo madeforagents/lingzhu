@@ -1,6 +1,8 @@
 package views
 
 import (
+	"strings"
+
 	"lingzhu/internal/agent"
 	"lingzhu/internal/components"
 	"lingzhu/internal/job"
@@ -95,6 +97,18 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 		scroll := host.Scroll()
 		*scroll = ChatScroll{screenRows: prev.screenRows, screenConv: prev.screenConv}
 		pad := chatListPadBottom + host.DockHeight() + chatTail
+		lastRow := -1
+		for i := len(rows) - 1; i >= 0; i-- {
+			if pendingRow(rows[i]) {
+				continue
+			}
+			lastRow = i
+			break
+		}
+		var reserve float32
+		if lastRow >= 0 && rows[lastRow].Kind != present.RowActivity {
+			reserve = chatActivityHeight
+		}
 		list.Key = func(i int) any {
 			if i >= len(rows) {
 				return "lane"
@@ -125,7 +139,13 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 						column := ui.Column(c).FillWidth()
 						if i < len(rows) {
 							space := rows[i].Gap
-							if i >= len(rows)-1 {
+							switch {
+							case i >= len(rows)-1:
+								space = 0
+								if rows[i].Kind != present.RowActivity && !pendingRow(rows[i]) && (userRow(rows[i]) || status) {
+									space = present.GapBlock
+								}
+							case pendingRow(rows[i+1]) && rows[i].Kind == present.RowActivity:
 								space = 0
 							}
 							column.Padding(0, 0, space, 0)
@@ -138,7 +158,7 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 							})
 						}
 						if i >= len(rows) {
-							column.Children(func() { statusLane(c, host, status) })
+							column.Children(func() { statusLane(c, host, status, reserve) })
 							return
 						}
 						column.Children(func() { drawChatRow(c, host, conv, rows[i]) })
@@ -209,29 +229,41 @@ func chatFade(c *ui.Context, host ChatHost) {
 		AccessHidden(true)
 }
 
+// userRow reports whether a row is the user's own message.
+func userRow(row present.Row) bool {
+	return row.Kind == present.RowMessage && row.Message != nil && row.Message.Role == agent.RoleUser
+}
+
+// pendingRow reports whether a row is a reply that has shown nothing yet, which a call may take over without moving the list.
+func pendingRow(row present.Row) bool {
+	m := row.Message
+	return row.Kind == present.RowMessage && m != nil && m.Role == agent.RoleAssistant && !m.Done &&
+		strings.TrimSpace(m.Text) == "" && !present.MessagePartsVisible(m)
+}
+
 // drawChatRow draws one projected row.
 func drawChatRow(c *ui.Context, host ChatHost, conv *agent.Conversation, row present.Row) {
 	switch row.Kind {
 	case present.RowCompaction:
 		compactionRow(c, host, conv)
 	case present.RowMessage:
-		message(c, host, conv, row.Message, row.Copy)
+		message(c, host, conv, row.Message, row.Copy, row.Footer)
 	case present.RowText:
-		messagePart(c, host, conv, row.Parts[0], row.Copy)
+		messagePart(c, host, conv, row.Parts[0], row.Copy, row.Footer)
 	case present.RowActivity:
 		messageActivity(c, host, conv, row.Parts, row.Activity)
 	}
 }
 
-// statusLane draws the reply's status in the lane the timeline keeps below its last row.
-func statusLane(c *ui.Context, host ChatHost, busy bool) {
+// statusLane draws the reply's status in the lane the timeline keeps below its last row, with room for a call that may follow.
+func statusLane(c *ui.Context, host ChatHost, busy bool, reserve float32) {
 	t := c.Theme()
 	lane := ui.Column(c).
 		FillWidth().
 		MaxWidth(ChatColumnWidth).
 		AlignSelf(ui.Center).
-		Height(ChatLane).
-		Padding(chatLanePad, 0, 0, 0)
+		Height(ChatLane+reserve).
+		Padding(chatLanePad+reserve, 0, 0, 0)
 	if !busy {
 		return
 	}

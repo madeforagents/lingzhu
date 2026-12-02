@@ -42,6 +42,9 @@ const (
 // chatCopyGap is the space between a block of text and the copy control under it.
 const chatCopyGap float32 = 6
 
+// chatActivityHeight is the room an activity line takes in the list, after its hit area borrows back the row padding.
+const chatActivityHeight float32 = 28 + 2*chatRowInset
+
 // activityRow is the clickable line of a timeline row: it keeps its padding, and borrows it back from the gaps unless it sits inside an open group.
 func activityRow(row ui.Element, nested bool) ui.Element {
 	row.MinHeight(28).Padding(ChatRowPad, 0)
