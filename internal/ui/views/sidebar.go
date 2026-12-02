@@ -124,19 +124,27 @@ func conversationItem(c *ui.Context, props SidebarProps, conv *agent.Conversatio
 	}
 	if item.Hovered() {
 		item.Children(func() {
-			ui.Spacer(c)
+			background := t.SurfaceHover
+			if chosen {
+				background = t.Surface.Mix(t.Text, 0.07)
+			}
 			remove := ui.ButtonBase(c).
-				Size(18, 18).
+				Absolute().
+				End(6).
+				Top(6).
+				Size(16, 16).
 				Radius(4).
-				Label(props.Text.CloseChat())
+				Background(background).
+				Label(props.Text.CloseChat()).
+				Tooltip(props.Text.CloseChat())
 			if remove.Hovered() {
-				remove.Background(t.Text.Alpha(0.08))
+				remove.Background(background.Mix(t.Text, 0.08))
 			}
 			remove.Children(func() {
 				ui.Text(c, "×").FontSize(13).TextColor(t.TextMuted)
 			})
-			if remove.Clicked() && props.OnCloseChat != nil {
-				props.OnCloseChat(conv.ID)
+			if props.OnCloseChat != nil {
+				remove.OnClick(func() { props.OnCloseChat(conv.ID) })
 			}
 		})
 	}
