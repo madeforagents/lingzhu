@@ -39,6 +39,7 @@ type ChatHost interface {
 	Queue(*agent.Conversation, string) bool
 	Stop(*agent.Conversation)
 	OpenModelPicker(*agent.Conversation)
+	OpenApp(*agent.Conversation) components.OpenAppProps
 	SaveDraft(*agent.Conversation)
 	HasReasoning(*agent.Conversation) bool
 	ReasoningLabel(*agent.Conversation) string
@@ -63,13 +64,26 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 		ui.Row(c).
 			Height(48).
 			PaddingX(20).
+			Gap(8).
 			AlignItems(ui.Center).
 			Children(func() {
 				ui.Text(c, host.Title(conv)).
 					FontSize(13).
 					FontWeight(530).
 					MaxLines(1).
-					Grow(1)
+					Grow(1).
+					Shrink(1)
+				openApp := host.OpenApp(conv)
+				if openApp.Error != "" {
+					ui.Text(c, openApp.Error).
+						FontSize(11).
+						TextColor(c.Theme().Danger).
+						MaxLines(1).
+						MaxWidth(260).
+						Shrink(1).
+						Role(ui.RoleAlert)
+				}
+				components.OpenAppButton(c, openApp)
 			})
 		if draft {
 			ui.Column(c).Grow(1).Center().Children(func() {

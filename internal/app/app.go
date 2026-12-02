@@ -14,6 +14,7 @@ import (
 	"lingzhu/internal/storage/store"
 	"lingzhu/internal/workspace/instructions"
 	"lingzhu/internal/workspace/job"
+	"lingzhu/internal/workspace/openapp"
 	"lingzhu/internal/workspace/tool"
 
 	"github.com/egoist/mygo"
@@ -63,6 +64,8 @@ type App struct {
 	text           locales.Messages
 	language       string
 	lister         modelLister
+	// openAppLaunch starts a desktop application for a workspace; tests replace it.
+	openAppLaunch func(openapp.App, string) error
 	// modelTimer refreshes the providers' model lists periodically.
 	modelTimer *time.Timer
 	// catalog holds the catalog's reasoning metadata, and catalogTimer refreshes it. catalogETag, catalogDigest and catalogUpdatedAt decide whether a fetched body is new.
@@ -89,6 +92,7 @@ func New() *App {
 		keys:           map[string]string{},
 		providerStatus: map[string]providerStatus{},
 		lister:         newLister(),
+		openAppLaunch:  openapp.Open,
 		catalogFetch:   fetchCatalog,
 		drafts:         map[uint64]*draftSave{},
 		outputs:        map[string]string{},

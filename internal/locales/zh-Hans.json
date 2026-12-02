@@ -71,6 +71,26 @@
   "advanced": "高级",
   "noWorkspace": "未选择工作区",
   "chooseWorkspace": "选择工作区",
+  "openAppVSCode": "VS Code",
+  "openAppExplorer": "文件资源管理器",
+  "openAppFinder": "访达",
+  "openAppFiles": "文件管理器",
+  "openAppPowerShell": "PowerShell",
+  "openAppAction": "在 {app} 中打开",
+  "@openAppAction": {
+    "description": "The chat header's button that opens the workspace in an application.",
+    "placeholders": {
+      "app": { "type": "String", "example": "VS Code" }
+    }
+  },
+  "openAppMenu": "打开方式",
+  "errOpenApp": "无法在 {app} 中打开。",
+  "@errOpenApp": {
+    "description": "The chat header's message when an application fails to open the workspace.",
+    "placeholders": {
+      "app": { "type": "String", "example": "VS Code" }
+    }
+  },
   "instructionsUpdated": "项目指令已更新：{files}",
   "@instructionsUpdated": {
     "description": "A timeline notice naming the instruction files that changed.",

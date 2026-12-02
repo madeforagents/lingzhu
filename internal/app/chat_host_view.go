@@ -120,6 +120,11 @@ func (h *chatHost) Stop(conv *agent.Conversation) { h.a.stop(conv) }
 // OpenModelPicker shows the conversation's model choices.
 func (h *chatHost) OpenModelPicker(conv *agent.Conversation) { h.a.openModelPicker(conv) }
 
+// OpenApp builds the header's open-in-app control.
+func (h *chatHost) OpenApp(conv *agent.Conversation) components.OpenAppProps {
+	return h.a.openAppProps(conv)
+}
+
 // SaveDraft saves the conversation's composer draft.
 func (h *chatHost) SaveDraft(conv *agent.Conversation) { h.a.saveDraftText(conv) }
 

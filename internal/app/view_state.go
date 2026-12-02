@@ -7,6 +7,7 @@ import (
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/ui/views"
+	"lingzhu/internal/workspace/openapp"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -39,6 +40,7 @@ type viewState struct {
 	search      searchView
 	settings    settingsView
 	modelPicker modelPickerView
+	openApp     openAppView
 	background  views.BackgroundState
 
 	appearanceOpen  bool
@@ -57,6 +59,7 @@ func newViewState() viewState {
 		lists:   map[uint64]*ui.ListState{},
 		rows:    map[uint64]*rowsCache{},
 		scrolls: map[string]*ui.ScrollState{},
+		openApp: openAppView{current: openapp.VSCode},
 	}
 }
 

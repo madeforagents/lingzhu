@@ -538,6 +538,96 @@ func (msgs Messages) ChooseWorkspace() string {
 	return Catalog.Format(msgs.locale, "chooseWorkspace", nil)
 }
 
+// OpenAppVSCode says "VS Code"
+// in the language the app shows.
+func OpenAppVSCode() string { return In(i18n.Locale()).OpenAppVSCode() }
+
+// OpenAppVSCode says "VS Code"
+// in the language of msgs.
+func (msgs Messages) OpenAppVSCode() string {
+	return Catalog.Format(msgs.locale, "openAppVSCode", nil)
+}
+
+// OpenAppExplorer says "文件资源管理器"
+// in the language the app shows.
+func OpenAppExplorer() string { return In(i18n.Locale()).OpenAppExplorer() }
+
+// OpenAppExplorer says "文件资源管理器"
+// in the language of msgs.
+func (msgs Messages) OpenAppExplorer() string {
+	return Catalog.Format(msgs.locale, "openAppExplorer", nil)
+}
+
+// OpenAppFinder says "访达"
+// in the language the app shows.
+func OpenAppFinder() string { return In(i18n.Locale()).OpenAppFinder() }
+
+// OpenAppFinder says "访达"
+// in the language of msgs.
+func (msgs Messages) OpenAppFinder() string {
+	return Catalog.Format(msgs.locale, "openAppFinder", nil)
+}
+
+// OpenAppFiles says "文件管理器"
+// in the language the app shows.
+func OpenAppFiles() string { return In(i18n.Locale()).OpenAppFiles() }
+
+// OpenAppFiles says "文件管理器"
+// in the language of msgs.
+func (msgs Messages) OpenAppFiles() string {
+	return Catalog.Format(msgs.locale, "openAppFiles", nil)
+}
+
+// OpenAppPowerShell says "PowerShell"
+// in the language the app shows.
+func OpenAppPowerShell() string { return In(i18n.Locale()).OpenAppPowerShell() }
+
+// OpenAppPowerShell says "PowerShell"
+// in the language of msgs.
+func (msgs Messages) OpenAppPowerShell() string {
+	return Catalog.Format(msgs.locale, "openAppPowerShell", nil)
+}
+
+// OpenAppAction says "在 {app} 中打开"
+// in the language the app shows.
+//
+// The chat header's button that opens the workspace in an application.
+func OpenAppAction(app string) string { return In(i18n.Locale()).OpenAppAction(app) }
+
+// OpenAppAction says "在 {app} 中打开"
+// in the language of msgs.
+//
+// The chat header's button that opens the workspace in an application.
+func (msgs Messages) OpenAppAction(app string) string {
+	return Catalog.Format(msgs.locale, "openAppAction", map[string]any{"app": app})
+}
+
+// OpenAppMenu says "打开方式"
+// in the language the app shows.
+func OpenAppMenu() string { return In(i18n.Locale()).OpenAppMenu() }
+
+// OpenAppMenu says "打开方式"
+// in the language of msgs.
+func (msgs Messages) OpenAppMenu() string {
+	return Catalog.Format(msgs.locale, "openAppMenu", nil)
+}
+
+// ErrOpenApp says "无法在 {app} 中打开。"
+// in the language the app shows.
+//
+// The chat header's message when an application fails to open the
+// workspace.
+func ErrOpenApp(app string) string { return In(i18n.Locale()).ErrOpenApp(app) }
+
+// ErrOpenApp says "无法在 {app} 中打开。"
+// in the language of msgs.
+//
+// The chat header's message when an application fails to open the
+// workspace.
+func (msgs Messages) ErrOpenApp(app string) string {
+	return Catalog.Format(msgs.locale, "errOpenApp", map[string]any{"app": app})
+}
+
 // InstructionsUpdated says "项目指令已更新：{files}"
 // in the language the app shows.
 //

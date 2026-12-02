@@ -56,6 +56,26 @@
   "advanced": "Advanced",
   "noWorkspace": "No workspace",
   "chooseWorkspace": "Choose workspace",
+  "openAppVSCode": "VS Code",
+  "openAppExplorer": "File Explorer",
+  "openAppFinder": "Finder",
+  "openAppFiles": "Files",
+  "openAppPowerShell": "PowerShell",
+  "openAppAction": "Open in {app}",
+  "@openAppAction": {
+    "description": "The chat header's button that opens the workspace in an application.",
+    "placeholders": {
+      "app": { "type": "String", "example": "VS Code" }
+    }
+  },
+  "openAppMenu": "Open with",
+  "errOpenApp": "Could not open in {app}.",
+  "@errOpenApp": {
+    "description": "The chat header's message when an application fails to open the workspace.",
+    "placeholders": {
+      "app": { "type": "String", "example": "VS Code" }
+    }
+  },
   "instructionsUpdated": "Project instructions updated: {files}",
   "@instructionsUpdated": {
     "description": "A timeline notice naming the instruction files that changed.",
