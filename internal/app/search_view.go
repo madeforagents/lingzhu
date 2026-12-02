@@ -1,10 +1,7 @@
 package app
 
 import (
-	"time"
-
 	"lingzhu/internal/assistant/agent"
-	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/ui/views"
 
 	"github.com/egoist/mygo/ui"
@@ -46,16 +43,6 @@ func (a *App) closeSearch() {
 func (a *App) chooseSearchResult(conv *agent.Conversation) {
 	a.selectChat(conv)
 	a.closeSearch()
-}
-
-// searchResults lists the conversations matching the search field.
-func (a *App) searchResults() []*agent.Conversation {
-	return viewmodel.SearchResults(a.chats, a.view.search.query, a.text)
-}
-
-// relativeTime says how long ago t was in the interface's language.
-func (a *App) relativeTime(t time.Time) string {
-	return viewmodel.RelativeTime(t, time.Now(), a.text)
 }
 
 // searchDialog draws the conversation search dialog.

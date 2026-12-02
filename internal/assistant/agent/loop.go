@@ -64,7 +64,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		}
 		textPart := -1
 		reasoningPart := -1
-		pending := map[int]*pendingCall{}
+		var pending map[int]*pendingCall
 		var (
 			reply       *Message
 			position    int

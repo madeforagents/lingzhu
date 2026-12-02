@@ -58,12 +58,9 @@ func TestQueuePauseKeepsSteer(t *testing.T) {
 	if !q.Steer(conv, 0) {
 		t.Fatal("steer refused")
 	}
-	if q.SteerPrompt(conv.ID) != "later" {
-		t.Fatalf("steer %q", q.SteerPrompt(conv.ID))
-	}
 	q.PauseHeld(conv)
-	if len(conv.Queued) != 1 || conv.Queued[0] != "later" || q.SteerPrompt(conv.ID) != "" {
-		t.Fatalf("after pause: queue %v steer %q", conv.Queued, q.SteerPrompt(conv.ID))
+	if len(conv.Queued) != 1 || conv.Queued[0] != "later" {
+		t.Fatalf("after pause: queue %v", conv.Queued)
 	}
 	conv.Messages[0].Done = true
 	q.Resume(conv.ID)

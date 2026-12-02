@@ -17,6 +17,7 @@ import (
 	"lingzhu/internal/assistant/llm"
 	"lingzhu/internal/assistant/provider"
 	"lingzhu/internal/storage/store"
+	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/workspace/tool"
 
 	"github.com/egoist/mygo"
@@ -856,7 +857,7 @@ func TestCloseChat(t *testing.T) {
 		t.Errorf("no empty view in %q", tt.Texts())
 	}
 	a.view.search.query = "第一个"
-	results := a.searchResults()
+	results := viewmodel.SearchResults(a.chats, a.view.search.query, a.text)
 	if len(results) != 1 || results[0] != first {
 		t.Fatalf("search results %+v", results)
 	}
@@ -1037,7 +1038,7 @@ func TestCloseLastSavedChat(t *testing.T) {
 		t.Errorf("saved conversations after close: %+v", stored.Conversations)
 	}
 	a.view.search.query = "只有一个"
-	results := a.searchResults()
+	results := viewmodel.SearchResults(a.chats, a.view.search.query, a.text)
 	if len(results) != 1 || results[0] != closed {
 		t.Fatalf("search results %+v", results)
 	}

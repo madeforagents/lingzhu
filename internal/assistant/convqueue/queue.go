@@ -74,11 +74,6 @@ func (q *Queue) Clear(id uint64) {
 	delete(q.notices, id)
 }
 
-// SteerPrompt is the prompt waiting to resume an interrupted reply.
-func (q *Queue) SteerPrompt(id uint64) string {
-	return q.steer[id]
-}
-
 // AddNotice holds a background result until the conversation is free.
 func (q *Queue) AddNotice(id uint64, notice Notice) {
 	q.notices[id] = append(q.notices[id], notice)

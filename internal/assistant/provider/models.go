@@ -178,17 +178,6 @@ func defaultOutput(p PresetID) int {
 	}
 }
 
-// NewModel makes a model with the preset's conservative defaults, for a model the provider's list did not include.
-func NewModel(preset PresetID, id string) Model {
-	return Model{
-		ID:            id,
-		Name:          id,
-		ContextWindow: defaultContext(preset),
-		MaxOutput:     defaultOutput(preset),
-		Tools:         true,
-	}
-}
-
 // isChatModel filters embeddings, images and speech out of OpenAI's full model list.
 func isChatModel(id string) bool {
 	l := strings.ToLower(id)
