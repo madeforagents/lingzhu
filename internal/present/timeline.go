@@ -76,6 +76,9 @@ func Signature(conv *agent.Conversation, separate bool) uint64 {
 	if separate {
 		mix(9)
 	}
+	if conv.Busy() {
+		mix(6)
+	}
 	mix(uint64(len(conv.Summary)))
 	mix(conv.SummaryCutoff)
 	for _, m := range conv.Messages {
@@ -207,8 +210,26 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 	for i := 0; i+1 < len(rows); i++ {
 		rows[i].Gap = gapAfter(rows[i], rows[i+1])
 	}
-	markCopy(rows, conv.Busy())
+	running := conv.Busy()
+	settleLast(rows, running)
+	markCopy(rows, running)
 	return rows
+}
+
+// settleLast keeps the last row's prose gap while the turn may still add a call below it, so the call takes that room instead of moving the text.
+func settleLast(rows []Row, running bool) {
+	n := len(rows)
+	if n == 0 {
+		return
+	}
+	if rows[n-1].Kind != RowActivity && (userRow(rows[n-1]) || running) {
+		rows[n-1].Gap = GapBlock
+	}
+}
+
+// userRow reports whether a row is the user's own message.
+func userRow(row Row) bool {
+	return row.Kind == RowMessage && row.Message != nil && row.Message.Role == agent.RoleUser
 }
 
 // ActivityKey names a run of activity by its first part, so the row stays open as calls append to its end.
@@ -400,15 +421,12 @@ func MessagePartsVisible(m *agent.Message) bool {
 	return false
 }
 
-// MessageVisible reports whether a message draws anything. A streaming message draws its waiting row; a finished empty one would only leave a gap.
+// MessageVisible reports whether a message draws anything; an empty one would only leave a gap.
 func MessageVisible(m *agent.Message) bool {
 	if m == nil {
 		return false
 	}
 	if m.Err != "" || strings.TrimSpace(m.Text) != "" {
-		return true
-	}
-	if m.Role == agent.RoleAssistant && !m.Done {
 		return true
 	}
 	if len(m.ToolCalls) > 0 {
@@ -437,10 +455,10 @@ func MessageVisible(m *agent.Message) bool {
 func markCopy(rows []Row, running bool) {
 	last := -1
 	for i := range rows {
-		if row := rows[i]; row.Kind == RowMessage && row.Message != nil && row.Message.Role == agent.RoleUser {
-			if last >= 0 {
+		if userRow(rows[i]) {
+			if last >= 0 && last == i-1 {
 				rows[last].Footer = true
-				rows[last].Copy = last == i-1
+				rows[last].Copy = true
 			}
 			last = -1
 		}
@@ -456,13 +474,10 @@ func markCopy(rows []Row, running bool) {
 
 // gapAfter is the space below a row: a user's turn stands apart, prose sits a step from activity, and activity runs close.
 func gapAfter(row, next Row) float32 {
-	user := func(r Row) bool {
-		return r.Kind == RowMessage && r.Message != nil && r.Message.Role == agent.RoleUser
-	}
 	switch {
-	case user(next):
+	case userRow(next):
 		return GapTurn
-	case user(row) || row.Kind == RowCompaction || next.Kind == RowCompaction:
+	case userRow(row) || row.Kind == RowCompaction || next.Kind == RowCompaction:
 		return GapBlock
 	}
 	if line(row) != line(next) {

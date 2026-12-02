@@ -112,6 +112,47 @@ func TestNoFooterBeforeCall(t *testing.T) {
 	}
 }
 
+// A turn ending on a call shows no footer before the next user message.
+func TestNoFooterBeforeCallThenUser(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "checking", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+		}},
+		{ID: 3, Role: agent.RoleUser, Text: "next", Done: true},
+		{ID: 4, Role: agent.RoleAssistant, Text: "answer", Done: true},
+	}}
+	for _, row := range Rows(conv, false) {
+		if Text(row) == "checking" && row.Footer {
+			t.Error("a turn ending on a call kept a footer")
+		}
+	}
+}
+
+// A turn ending on text keeps its copy control before the next user message.
+func TestCopyBeforeNextUser(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Text: "answer", Done: true},
+		{ID: 3, Role: agent.RoleUser, Text: "next", Done: true},
+		{ID: 4, Role: agent.RoleAssistant, Text: "later", Done: true},
+	}}
+	marked := 0
+	for _, row := range Rows(conv, false) {
+		if Text(row) != "answer" {
+			continue
+		}
+		marked++
+		if !row.Footer || !row.Copy {
+			t.Errorf("the answer has footer %v copy %v", row.Footer, row.Copy)
+		}
+	}
+	if marked != 1 {
+		t.Errorf("%d answer rows, want 1", marked)
+	}
+}
+
 // Only the text the turn ends on keeps the footer.
 func TestFooterOnlyOnLastText(t *testing.T) {
 	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
@@ -209,6 +250,31 @@ func TestEmptyReasoningHidden(t *testing.T) {
 	rows := Rows(conv, false)
 	if len(rows) != 1 || rows[0].Kind != RowActivity || len(rows[0].Parts) != 2 {
 		t.Fatalf("rows %+v", rows)
+	}
+}
+
+// An empty reply draws no row, so it cannot leave a gap.
+func TestEmptyReplyHidden(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{{ID: 1, Role: agent.RoleAssistant}}}
+	if rows := Rows(conv, false); len(rows) != 0 {
+		t.Fatalf("%d rows for an empty reply: %+v", len(rows), rows)
+	}
+}
+
+// The last row keeps the prose gap while the turn may still add a call below it.
+func TestLastRowGapFollowsTheTurn(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Text: "answer", Done: false},
+	}}
+	rows := Rows(conv, false)
+	if got := rows[len(rows)-1].Gap; got != GapBlock {
+		t.Errorf("the streaming reply keeps %.0f below it, want %.0f", got, GapBlock)
+	}
+	conv.Messages[1].Done = true
+	rows = Rows(conv, false)
+	if got := rows[len(rows)-1].Gap; got != 0 {
+		t.Errorf("the finished reply keeps %.0f below it, want 0", got)
 	}
 }
 

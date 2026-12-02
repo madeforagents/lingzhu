@@ -1,8 +1,6 @@
 package views
 
 import (
-	"strings"
-
 	"lingzhu/internal/agent"
 	"lingzhu/internal/components"
 	"lingzhu/internal/job"
@@ -90,23 +88,15 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 		rows := host.Rows(conv)
 		status := conv.Busy()
 		count := len(rows)
-		if count > 0 {
+		if count > 0 || status {
 			count++
 		}
 		prev := *host.Scroll()
 		scroll := host.Scroll()
 		*scroll = ChatScroll{screenRows: prev.screenRows, screenConv: prev.screenConv}
 		pad := chatListPadBottom + host.DockHeight() + chatTail
-		lastRow := -1
-		for i := len(rows) - 1; i >= 0; i-- {
-			if pendingRow(rows[i]) {
-				continue
-			}
-			lastRow = i
-			break
-		}
 		var reserve float32
-		if lastRow >= 0 && rows[lastRow].Kind != present.RowActivity {
+		if n := len(rows); n > 0 && rows[n-1].Kind != present.RowActivity {
 			reserve = chatActivityHeight
 		}
 		list.Key = func(i int) any {
@@ -138,17 +128,7 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 						last := i == count-1
 						column := ui.Column(c).FillWidth()
 						if i < len(rows) {
-							space := rows[i].Gap
-							switch {
-							case i >= len(rows)-1:
-								space = 0
-								if rows[i].Kind != present.RowActivity && !pendingRow(rows[i]) && (userRow(rows[i]) || status) {
-									space = present.GapBlock
-								}
-							case pendingRow(rows[i+1]) && rows[i].Kind == present.RowActivity:
-								space = 0
-							}
-							column.Padding(0, 0, space, 0)
+							column.Padding(0, 0, rows[i].Gap, 0)
 						}
 						if last {
 							column.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -227,18 +207,6 @@ func chatFade(c *ui.Context, host ChatHost) {
 		Gradient(t.Background.Alpha(0), t.Background, 180).
 		IgnoreInput(true).
 		AccessHidden(true)
-}
-
-// userRow reports whether a row is the user's own message.
-func userRow(row present.Row) bool {
-	return row.Kind == present.RowMessage && row.Message != nil && row.Message.Role == agent.RoleUser
-}
-
-// pendingRow reports whether a row is a reply that has shown nothing yet, which a call may take over without moving the list.
-func pendingRow(row present.Row) bool {
-	m := row.Message
-	return row.Kind == present.RowMessage && m != nil && m.Role == agent.RoleAssistant && !m.Done &&
-		strings.TrimSpace(m.Text) == "" && !present.MessagePartsVisible(m)
 }
 
 // drawChatRow draws one projected row.

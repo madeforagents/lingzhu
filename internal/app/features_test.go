@@ -453,6 +453,66 @@ func TestCallAfterEarlierTextKeepsItsGap(t *testing.T) {
 	}
 }
 
+// A reply that failed after a call still draws its text, the call, and the error.
+func TestErrorAfterCallKeepsParts(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Err: agent.ErrToolLimit, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "checking", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+		}},
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	group := a.text.ToolGroupRead() + " " + a.text.ToolGroupFilesOne(1)
+	for _, want := range []string{"checking", group, a.text.ToolLimit()} {
+		if !tt.HasText(want) {
+			t.Errorf("no %q in %q", want, tt.Texts())
+		}
+	}
+}
+
+// A call before the next turn keeps its gap too, rather than borrowing the turn above it.
+func TestCallBeforeNextTurnKeepsItsGap(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "first", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+		}},
+		{ID: 3, Role: agent.RoleUser, Text: "next", Done: true},
+		{ID: 4, Role: agent.RoleAssistant, Text: "answer", Done: true},
+	}
+	label := ""
+	for _, row := range a.rowsFor(conv) {
+		if row.Kind == present.RowActivity {
+			label = present.ToolGroupLabel(row.Parts, a.text)
+		}
+	}
+	if label == "" {
+		t.Fatalf("no call summary in %d rows", len(a.rowsFor(conv)))
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	first, ok := tt.Find("first")
+	if !ok {
+		t.Fatalf("no earlier text in %q", tt.Texts())
+	}
+	summary, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("no %q in %q", label, tt.Texts())
+	}
+	if gap := summary.Y - (first.Y + first.H); gap < 12 {
+		t.Errorf("the call summary starts %.1f below the earlier text", gap)
+	}
+}
+
 // The assistant's first row keeps the turn gap below the user's message.
 func TestAssistantStartsBelowTheUser(t *testing.T) {
 	a := New()
