@@ -307,16 +307,16 @@ func TestToolErrorRow(t *testing.T) {
 
 // toolSummary names a call's subject on one line, whatever the tool.
 func TestToolSummary(t *testing.T) {
-	if got := present.ToolSummary("shell", "{\"command\":\"go test\\n./...\"}"); got != "go test ./..." {
+	if got := viewmodel.ToolSummary("shell", "{\"command\":\"go test\\n./...\"}"); got != "go test ./..." {
 		t.Errorf("command summary %q", got)
 	}
-	if got := present.ToolSummary("read", `{"path":"main.go","pattern":"x"}`); got != "main.go" {
+	if got := viewmodel.ToolSummary("read", `{"path":"main.go","pattern":"x"}`); got != "main.go" {
 		t.Errorf("path summary %q", got)
 	}
-	if got := present.ToolSummary("grep", `{"path":"internal","pattern":"func main"}`); got != "func main" {
+	if got := viewmodel.ToolSummary("grep", `{"path":"internal","pattern":"func main"}`); got != "func main" {
 		t.Errorf("grep summary %q", got)
 	}
-	if got := present.ToolSummary("read", `not json`); got != "" {
+	if got := viewmodel.ToolSummary("read", `not json`); got != "" {
 		t.Errorf("bad input summary %q", got)
 	}
 }
@@ -558,7 +558,7 @@ func TestToolGroupAcrossMessagesTextBreak(t *testing.T) {
 	}
 	runs := 0
 	for _, row := range a.rowsFor(conv) {
-		if row.Kind != present.RowActivity {
+		if row.Kind != viewmodel.RowActivity {
 			continue
 		}
 		runs++

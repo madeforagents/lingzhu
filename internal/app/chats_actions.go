@@ -159,7 +159,7 @@ func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.Sen
 
 // chatTitle is what the sidebar and the chat header call a conversation: its first message, or a new chat until it has one.
 func (a *App) chatTitle(conv *agent.Conversation) string {
-	return present.ChatTitle(conv, a.text)
+	return viewmodel.ChatTitle(conv, a.text)
 }
 
 // stop ends the reply that is streaming in conv and holds its queue until the user sends again.

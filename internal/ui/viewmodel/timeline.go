@@ -1,5 +1,5 @@
-// Package present builds the view models the window draws, without importing the UI.
-package present
+// Package viewmodel builds the view models the window draws, without importing the UI.
+package viewmodel
 
 import (
 	"fmt"

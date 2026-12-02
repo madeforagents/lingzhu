@@ -4,8 +4,8 @@ import "lingzhu/internal/ui/viewmodel"
 
 // Timeline styles: grouped folds a run of calls into one activity row, and separate lists reads and file changes on rows of their own.
 const (
-	timelineGrouped  = present.TimelineGrouped
-	timelineSeparate = present.TimelineSeparate
+	timelineGrouped  = viewmodel.TimelineGrouped
+	timelineSeparate = viewmodel.TimelineSeparate
 )
 
 // loadTimelineStyle reads how the timeline shows tool calls.

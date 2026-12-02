@@ -1,4 +1,4 @@
-package session
+package convqueue
 
 import (
 	"go/parser"
@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The session package stays free of the UI and of the app's composition root.
+// The convqueue package stays free of the UI and of the app's composition root.
 func TestNoUIOrAppImports(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {

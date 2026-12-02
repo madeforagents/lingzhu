@@ -24,7 +24,7 @@ func (a *App) Text() locales.Messages { return a.text }
 func (a *App) Title(conv *agent.Conversation) string { return a.chatTitle(conv) }
 
 // Rows projects a conversation into timeline rows.
-func (a *App) Rows(conv *agent.Conversation) []present.Row { return a.rowsFor(conv) }
+func (a *App) Rows(conv *agent.Conversation) []viewmodel.Row { return a.rowsFor(conv) }
 
 // List returns a conversation's message list.
 func (a *App) List(id uint64) *ui.ListState { return a.view.listFor(id) }
@@ -62,7 +62,7 @@ func (a *App) RevealCall(conv *agent.Conversation, callID string) bool {
 		return false
 	}
 	for i, row := range a.rowsFor(conv) {
-		if row.Kind != present.RowActivity {
+		if row.Kind != viewmodel.RowActivity {
 			continue
 		}
 		for _, ref := range row.Parts {

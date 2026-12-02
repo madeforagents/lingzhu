@@ -15,7 +15,7 @@ import (
 )
 
 // messageActivity draws a run of thoughts and calls as a summary line, with thought rows when there are no calls.
-func messageActivity(c *ui.Context, host ChatHost, conv *agent.Conversation, parts []present.PartRef, kind present.ActivityKind) {
+func messageActivity(c *ui.Context, host ChatHost, conv *agent.Conversation, parts []viewmodel.PartRef, kind viewmodel.ActivityKind) {
 	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Shrink(0).Children(func() {
 		if len(parts) == 0 {
 			return
@@ -29,9 +29,9 @@ func messageActivity(c *ui.Context, host ChatHost, conv *agent.Conversation, par
 		}
 		if calls {
 			switch kind {
-			case present.ActivityRead:
+			case viewmodel.ActivityRead:
 				activityGroup(c, host, conv, parts, readGroupLabel(host, parts))
-			case present.ActivityFile:
+			case viewmodel.ActivityFile:
 				activityGroup(c, host, conv, parts, fileGroupLabel(host, parts))
 			default:
 				toolGroup(c, host, conv, parts)
@@ -51,8 +51,8 @@ func messageActivity(c *ui.Context, host ChatHost, conv *agent.Conversation, par
 func toolRow(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
 	t := c.Theme()
 	key := fmt.Sprintf("%d:%d:%d", conv.ID, m.ID, index)
-	label := present.ToolLabel(part.Tool, host.Text())
-	summary := present.ToolSummary(part.Tool, part.Input)
+	label := viewmodel.ToolLabel(part.Tool, host.Text())
+	summary := viewmodel.ToolSummary(part.Tool, part.Input)
 	name := label
 	if summary != "" {
 		name += " " + summary
@@ -182,7 +182,7 @@ func toolRowStatus(c *ui.Context, host ChatHost, part *agent.Part, open bool) {
 func toolOutput(c *ui.Context, host ChatHost, part *agent.Part, key string) {
 	t := c.Theme()
 	components.Panel(c, func() {
-		if command := present.InputValue(part.Input, "command"); command != "" {
+		if command := viewmodel.InputValue(part.Input, "command"); command != "" {
 			command = strings.ReplaceAll(command, "\r\n", "\n")
 			ui.Text(c, command).Font("monospace").FontSize(12).MaxLines(8).Selectable()
 			ui.Box(c).FillWidth().Height(1).Background(t.Border)
@@ -194,7 +194,7 @@ func toolOutput(c *ui.Context, host ChatHost, part *agent.Part, key string) {
 			}
 		}
 		ui.Scroll(c).TrackScroll(scroll).MaxHeight(240).Children(func() {
-			ui.Text(c, present.TrimToolText(part.Output)).Font("monospace").FontSize(12).TextColor(t.TextMuted).Selectable()
+			ui.Text(c, viewmodel.TrimToolText(part.Output)).Font("monospace").FontSize(12).TextColor(t.TextMuted).Selectable()
 		})
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			if part.OutputID != "" {
@@ -207,7 +207,7 @@ func toolOutput(c *ui.Context, host ChatHost, part *agent.Part, key string) {
 			} else {
 				ui.Spacer(c)
 			}
-			copier := host.Copier("output:"+key, present.TrimToolText(part.Output))
+			copier := host.Copier("output:"+key, viewmodel.TrimToolText(part.Output))
 			if part.OutputID != "" {
 				copier = host.CopierOutput("output:"+key, part.OutputID)
 			}
@@ -226,7 +226,7 @@ func toolError(c *ui.Context, host ChatHost, part *agent.Part) {
 	}
 	components.Panel(c, func() {
 		ui.Scroll(c).MaxHeight(200).Children(func() {
-			ui.Text(c, present.TrimToolText(part.Error)).Font("monospace").FontSize(12).TextColor(color).Selectable()
+			ui.Text(c, viewmodel.TrimToolText(part.Error)).Font("monospace").FontSize(12).TextColor(color).Selectable()
 		})
 	})
 }

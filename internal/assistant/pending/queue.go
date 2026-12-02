@@ -1,5 +1,5 @@
-// Package prompt holds requests waiting for the user, one at a time.
-package prompt
+// Package pending holds requests waiting for the user, one at a time.
+package pending
 
 // Queue keeps one request open and the rest waiting. It is touched on the UI thread only.
 type Queue[T any] struct {

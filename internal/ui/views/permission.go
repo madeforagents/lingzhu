@@ -34,7 +34,7 @@ func PermissionDialog(c *ui.Context, props PermissionProps) {
 		t := c.Theme()
 		ui.Column(c).Width(460).Gap(12).Children(func() {
 			ui.Text(c, props.Text.PermissionTitle()).FontSize(18).Bold()
-			ui.Text(c, present.PermissionAction(prompt.Action, props.Text)).FontSize(13)
+			ui.Text(c, viewmodel.PermissionAction(prompt.Action, props.Text)).FontSize(13)
 			if len(prompt.Resources) > 0 {
 				ui.Column(c).
 					FillWidth().

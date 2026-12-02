@@ -10,7 +10,7 @@ import (
 
 // saveProviderKey stores a provider's key and keeps it in memory.
 func (a *App) saveProviderKey(id, key string) bool {
-	if err := settings.SaveKey(id, key); err != nil {
+	if err := credentials.SaveKey(id, key); err != nil {
 		a.settingsErr = a.text.ErrSaveKey() + err.Error()
 		return false
 	}
@@ -34,7 +34,7 @@ func (a *App) storeProvider(cfg provider.Config) bool {
 
 // deleteProvider forgets a provider's key and configuration.
 func (a *App) deleteProvider(id string) bool {
-	if err := settings.DeleteKey(id); err != nil {
+	if err := credentials.DeleteKey(id); err != nil {
 		a.settingsErr = a.text.ErrDeleteKey() + err.Error()
 		return false
 	}

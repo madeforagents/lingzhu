@@ -6,17 +6,17 @@ import (
 )
 
 // rowsFor projects the chosen conversation into list rows in the timeline style the user chose.
-func (a *App) rowsFor(conv *agent.Conversation) []present.Row {
-	return a.view.rowsFor(conv, a.timelineStyle == present.TimelineSeparate)
+func (a *App) rowsFor(conv *agent.Conversation) []viewmodel.Row {
+	return a.view.rowsFor(conv, a.timelineStyle == viewmodel.TimelineSeparate)
 }
 
 // rowsFor projects conv's messages into list rows, reusing the last projection while their shape has not changed.
-func (v *viewState) rowsFor(conv *agent.Conversation, separate bool) []present.Row {
-	signature := present.Signature(conv, separate)
+func (v *viewState) rowsFor(conv *agent.Conversation, separate bool) []viewmodel.Row {
+	signature := viewmodel.Signature(conv, separate)
 	if cached, ok := v.rows[conv.ID]; ok && cached.signature == signature {
 		return cached.rows
 	}
-	rows := present.Rows(conv, separate)
+	rows := viewmodel.Rows(conv, separate)
 	v.rows[conv.ID] = &rowsCache{signature: signature, rows: rows}
 	return rows
 }

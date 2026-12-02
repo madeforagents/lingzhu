@@ -37,7 +37,7 @@ func (a *App) backgroundDone(record job.Record) {
 			return
 		}
 		linked := a.finishBackgroundCall(conv, record)
-		text := present.BackgroundNotice(record, !linked, a.text)
+		text := viewmodel.BackgroundNotice(record, !linked, a.text)
 		card := a.backgroundCard(record, !linked)
 		if record.Status == job.Canceled {
 			if conv.Busy() {
@@ -50,11 +50,11 @@ func (a *App) backgroundDone(record job.Record) {
 			return
 		}
 		if conv.Busy() {
-			a.queues.AddNotice(conv.ID, session.Notice{Text: text, Card: card})
+			a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
 			return
 		}
 		if !a.wake(conv, text, card) {
-			a.queues.AddNotice(conv.ID, session.Notice{Text: text, Card: card})
+			a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
 		}
 	})
 }
@@ -93,7 +93,7 @@ func backgroundCallOutput(record job.Record) string {
 func (a *App) backgroundCard(record job.Record, withOutput bool) *agent.NoticeCard {
 	card := &agent.NoticeCard{
 		Kind:    agent.NoticeBackground,
-		Title:   present.BackgroundLabel(record, a.text),
+		Title:   viewmodel.BackgroundLabel(record, a.text),
 		Command: record.Command,
 		ID:      record.OutputID,
 		CallID:  record.CallID,

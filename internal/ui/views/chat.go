@@ -15,7 +15,7 @@ import (
 type ChatHost interface {
 	Text() locales.Messages
 	Title(*agent.Conversation) string
-	Rows(*agent.Conversation) []present.Row
+	Rows(*agent.Conversation) []viewmodel.Row
 	List(uint64) *ui.ListState
 	Scroll() *ChatScroll
 	DockHeight() float32
@@ -96,7 +96,7 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 		*scroll = ChatScroll{screenRows: prev.screenRows, screenConv: prev.screenConv}
 		pad := chatListPadBottom + host.DockHeight() + chatTail
 		var reserve float32
-		if n := len(rows); n > 0 && rows[n-1].Kind != present.RowActivity {
+		if n := len(rows); n > 0 && rows[n-1].Kind != viewmodel.RowActivity {
 			reserve = chatActivityHeight
 		}
 		list.Key = func(i int) any {
@@ -210,15 +210,15 @@ func chatFade(c *ui.Context, host ChatHost) {
 }
 
 // drawChatRow draws one projected row.
-func drawChatRow(c *ui.Context, host ChatHost, conv *agent.Conversation, row present.Row) {
+func drawChatRow(c *ui.Context, host ChatHost, conv *agent.Conversation, row viewmodel.Row) {
 	switch row.Kind {
-	case present.RowCompaction:
+	case viewmodel.RowCompaction:
 		compactionRow(c, host, conv)
-	case present.RowMessage:
+	case viewmodel.RowMessage:
 		message(c, host, conv, row.Message, row.Copy, row.Footer)
-	case present.RowText:
+	case viewmodel.RowText:
 		messagePart(c, host, conv, row.Parts[0], row.Copy, row.Footer)
-	case present.RowActivity:
+	case viewmodel.RowActivity:
 		messageActivity(c, host, conv, row.Parts, row.Activity)
 	}
 }

@@ -11,7 +11,7 @@ import (
 )
 
 // toolGroup draws thoughts and calls as one activity line; a lone question keeps its own row.
-func toolGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []present.PartRef) {
+func toolGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef) {
 	if len(tools) == 0 {
 		return
 	}
@@ -20,11 +20,11 @@ func toolGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []p
 		toolRow(c, host, conv, tool.Message, tool.Part, tool.Index, false)
 		return
 	}
-	activityGroup(c, host, conv, tools, present.ToolGroupLabel(tools, host.Text()))
+	activityGroup(c, host, conv, tools, viewmodel.ToolGroupLabel(tools, host.Text()))
 }
 
 // activityGroup draws a run of calls as one line with label, opening to the calls and thoughts it holds.
-func activityGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []present.PartRef, label string) {
+func activityGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef, label string) {
 	t := c.Theme()
 	first := tools[0]
 	key := fmt.Sprintf("%d:g%d:%d", conv.ID, first.Message.ID, first.Index)
@@ -51,17 +51,17 @@ func activityGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools
 }
 
 // readGroupLabel names the files a run of reads opened, and falls back to a count when there are many.
-func readGroupLabel(host ChatHost, tools []present.PartRef) string {
-	return present.ReadGroupLabel(present.ToolFileNames(tools), host.Text())
+func readGroupLabel(host ChatHost, tools []viewmodel.PartRef) string {
+	return viewmodel.ReadGroupLabel(viewmodel.ToolFileNames(tools), host.Text())
 }
 
 // fileGroupLabel names the files a run of changes touched, and falls back to a count when there are many.
-func fileGroupLabel(host ChatHost, tools []present.PartRef) string {
-	return present.FileGroupLabel(present.ToolFileNames(tools), host.Text())
+func fileGroupLabel(host ChatHost, tools []viewmodel.PartRef) string {
+	return viewmodel.FileGroupLabel(viewmodel.ToolFileNames(tools), host.Text())
 }
 
 // toolGroupDetails lists a group's calls and thoughts, each a row of its own.
-func toolGroupDetails(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []present.PartRef) {
+func toolGroupDetails(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Padding(ChatRowPad, 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().
@@ -83,7 +83,7 @@ func toolGroupDetails(c *ui.Context, host ChatHost, conv *agent.Conversation, to
 }
 
 // toolGroupStatus says whether a group failed, or was stopped or denied.
-func toolGroupStatus(c *ui.Context, host ChatHost, tools []present.PartRef) {
+func toolGroupStatus(c *ui.Context, host ChatHost, tools []viewmodel.PartRef) {
 	failed, canceled, denied := false, false, false
 	for _, tool := range tools {
 		part := tool.Part

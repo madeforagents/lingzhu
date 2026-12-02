@@ -1,4 +1,4 @@
-package present
+package viewmodel
 
 import (
 	"testing"

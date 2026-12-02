@@ -431,8 +431,8 @@ func TestCallAfterEarlierTextKeepsItsGap(t *testing.T) {
 	}
 	label := ""
 	for _, row := range a.rowsFor(conv) {
-		if row.Kind == present.RowActivity {
-			label = present.ToolGroupLabel(row.Parts, a.text)
+		if row.Kind == viewmodel.RowActivity {
+			label = viewmodel.ToolGroupLabel(row.Parts, a.text)
 		}
 	}
 	if label == "" {
@@ -491,8 +491,8 @@ func TestCallBeforeNextTurnKeepsItsGap(t *testing.T) {
 	}
 	label := ""
 	for _, row := range a.rowsFor(conv) {
-		if row.Kind == present.RowActivity {
-			label = present.ToolGroupLabel(row.Parts, a.text)
+		if row.Kind == viewmodel.RowActivity {
+			label = viewmodel.ToolGroupLabel(row.Parts, a.text)
 		}
 	}
 	if label == "" {
@@ -558,8 +558,8 @@ func TestToolSummaryKeepsTheTimeline(t *testing.T) {
 	conv.Messages = append(conv.Messages, reply)
 	label := ""
 	for _, row := range a.rowsFor(conv) {
-		if row.Kind == present.RowActivity && len(row.Parts) > 0 && row.Parts[0].Part.Type == agent.PartTool {
-			label = present.ToolGroupLabel(row.Parts, a.text)
+		if row.Kind == viewmodel.RowActivity && len(row.Parts) > 0 && row.Parts[0].Part.Type == agent.PartTool {
+			label = viewmodel.ToolGroupLabel(row.Parts, a.text)
 		}
 	}
 	if label == "" {

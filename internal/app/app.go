@@ -38,12 +38,12 @@ type App struct {
 	rulesMu    sync.Mutex
 	savedRules []permission.Rule
 	// queues holds queued prompts, steers and background notices by conversation.
-	queues *session.Queue
+	queues *convqueue.Queue
 	// jobs runs shell commands in the background and reports each one to its conversation.
 	jobs *job.Manager
 	// permission and question hold the requests waiting for the user, one at a time.
-	permission prompt.Queue[permissionPrompt]
-	question   prompt.Queue[questionPrompt]
+	permission pending.Queue[permissionPrompt]
+	question   pending.Queue[questionPrompt]
 	// drafts holds each conversation's pending draft write.
 	drafts map[uint64]*draftSave
 	// outputs caches the full tool outputs the views read, so a frame does not query the database for each.
@@ -93,7 +93,7 @@ func New() *App {
 		outputs:       map[string]string{},
 		timelineStyle: timelineGrouped,
 	}
-	a.queues = session.NewQueue(a.send, a.wake, a.saveChats, a.conversation, func() bool { return a.closed })
+	a.queues = convqueue.NewQueue(a.send, a.wake, a.saveChats, a.conversation, func() bool { return a.closed })
 	a.jobs = job.NewManager(nil, a.backgroundDone)
 	a.useLanguage("")
 	a.newChat()
@@ -143,7 +143,7 @@ func (a *App) loadProviderState() {
 	a.providers = providers
 	a.loadLastModel()
 	for _, cfg := range providers {
-		key, err := settings.LoadKey(cfg.ID)
+		key, err := credentials.LoadKey(cfg.ID)
 		if err != nil {
 			a.loadErr = a.text.ErrLoadKey() + err.Error()
 			continue

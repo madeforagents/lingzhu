@@ -13,7 +13,7 @@ const (
 )
 
 // The vertical space between rows inside a block of activity.
-const chatGapInline = present.GapInline
+const chatGapInline = viewmodel.GapInline
 
 // ChatRowPad is the space a row's hit area adds above and below its text, and chatRowInset takes it back so rows keep the gaps.
 const (

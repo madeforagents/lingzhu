@@ -37,7 +37,7 @@ func SearchDialog(c *ui.Context, props SearchProps) {
 		}
 	}
 	results := func() []*agent.Conversation {
-		return present.SearchResults(props.Chats, *props.Query, props.Text)
+		return viewmodel.SearchResults(props.Chats, *props.Query, props.Text)
 	}
 	t := c.Theme()
 	w, h := c.Size()
@@ -154,7 +154,7 @@ func SearchDialog(c *ui.Context, props SearchProps) {
 // searchResultRow draws one match as OpenCode's compact row: its title and when it last changed.
 func searchResultRow(c *ui.Context, props SearchProps, conv *agent.Conversation, i int) {
 	t := c.Theme()
-	title := present.ChatTitle(conv, props.Text)
+	title := viewmodel.ChatTitle(conv, props.Text)
 	row := ui.ButtonBase(c).
 		FillWidth().
 		Height(32).
@@ -185,7 +185,7 @@ func searchResultRow(c *ui.Context, props SearchProps, conv *agent.Conversation,
 					FontSize(10).
 					TextColor(t.TextMuted)
 			}
-			if meta := present.RelativeTime(conv.UpdatedAt, time.Now(), props.Text); meta != "" {
+			if meta := viewmodel.RelativeTime(conv.UpdatedAt, time.Now(), props.Text); meta != "" {
 				ui.Text(c, meta).
 					FontSize(11).
 					TextColor(t.TextMuted)

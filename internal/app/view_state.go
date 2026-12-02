@@ -51,7 +51,7 @@ type viewState struct {
 // rowsCache is a conversation's last row projection and the shape it was made for.
 type rowsCache struct {
 	signature uint64
-	rows      []present.Row
+	rows      []viewmodel.Row
 }
 
 // newViewState returns the frame state of a fresh app.

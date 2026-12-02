@@ -1,5 +1,5 @@
-// Package session keeps the prompts a conversation holds while a reply runs.
-package session
+// Package convqueue keeps the prompts a conversation holds while a reply runs.
+package convqueue
 
 import (
 	"strings"

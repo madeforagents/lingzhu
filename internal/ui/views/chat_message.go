@@ -45,7 +45,7 @@ func message(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Me
 		return
 	}
 	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Gap(chatGapInline).Children(func() {
-		if m.Role == agent.RoleAssistant && present.MessagePartsVisible(m) {
+		if m.Role == agent.RoleAssistant && viewmodel.MessagePartsVisible(m) {
 			messageParts(c, host, conv, m)
 		} else {
 			if m.Done {
@@ -71,7 +71,7 @@ func message(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Me
 }
 
 // messagePart draws one text part as a row of its own, so text between calls breaks the run around it rather than joining it.
-func messagePart(c *ui.Context, host ChatHost, conv *agent.Conversation, part present.PartRef, copyable, footer bool) {
+func messagePart(c *ui.Context, host ChatHost, conv *agent.Conversation, part viewmodel.PartRef, copyable, footer bool) {
 	key := fmt.Sprintf("%d:%d:%d", conv.ID, part.Message.ID, part.Index)
 	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Children(func() {
 		if part.Part.Status == agent.PartStreaming {
@@ -114,17 +114,17 @@ func messageParts(c *ui.Context, host ChatHost, conv *agent.Conversation, m *age
 			}
 			i++
 		case agent.PartReasoning:
-			if present.ReasoningVisible(*part) {
+			if viewmodel.ReasoningVisible(*part) {
 				reasoningRow(c, host, conv, m, part, i, false)
 			}
 			i++
 		case agent.PartTool:
-			refs := make([]present.PartRef, 0, 4)
+			refs := make([]viewmodel.PartRef, 0, 4)
 			j := i
 			for j < len(m.Parts) {
 				next := &m.Parts[j]
 				if next.Type == agent.PartTool {
-					refs = append(refs, present.PartRef{Message: m, Index: j, Part: next})
+					refs = append(refs, viewmodel.PartRef{Message: m, Index: j, Part: next})
 					j++
 					continue
 				}
@@ -146,7 +146,7 @@ func messageParts(c *ui.Context, host ChatHost, conv *agent.Conversation, m *age
 
 // reasoningRow draws a step's thinking as a row, open to its text.
 func reasoningRow(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
-	if !present.ReasoningVisible(*part) {
+	if !viewmodel.ReasoningVisible(*part) {
 		return
 	}
 	t := c.Theme()
@@ -193,7 +193,7 @@ func reasoningDetails(c *ui.Context, part *agent.Part) {
 }
 
 // reasoningGroup draws thoughts one after another as one row, opening to each of them.
-func reasoningGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, parts []present.PartRef) {
+func reasoningGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, parts []viewmodel.PartRef) {
 	if len(parts) == 0 {
 		return
 	}
@@ -227,7 +227,7 @@ func reasoningGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, part
 }
 
 // reasoningGroupDetails shows each thought of a run, a paragraph apart.
-func reasoningGroupDetails(c *ui.Context, parts []present.PartRef) {
+func reasoningGroupDetails(c *ui.Context, parts []viewmodel.PartRef) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().

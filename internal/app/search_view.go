@@ -50,12 +50,12 @@ func (a *App) chooseSearchResult(conv *agent.Conversation) {
 
 // searchResults lists the conversations matching the search field.
 func (a *App) searchResults() []*agent.Conversation {
-	return present.SearchResults(a.chats, a.view.search.query, a.text)
+	return viewmodel.SearchResults(a.chats, a.view.search.query, a.text)
 }
 
 // relativeTime says how long ago t was in the interface's language.
 func (a *App) relativeTime(t time.Time) string {
-	return present.RelativeTime(t, time.Now(), a.text)
+	return viewmodel.RelativeTime(t, time.Now(), a.text)
 }
 
 // searchDialog draws the conversation search dialog.
