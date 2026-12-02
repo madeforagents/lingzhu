@@ -57,6 +57,21 @@ func TestToolCard(t *testing.T) {
 	}
 }
 
+// A tool call is visible while its input is still streaming.
+func TestToolStreamingInput(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant,
+		Parts: []agent.Part{{Type: agent.PartTool, Status: agent.PartStreaming, Tool: "read", Input: `{"path"`}},
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.ToolRead()) || !tt.HasText(a.text.ToolStreaming()) {
+		t.Fatalf("no streaming tool row in %q", tt.Texts())
+	}
+}
+
 // A diff part counts its changes on its row and shows the diff when opened.
 func TestToolDiff(t *testing.T) {
 	a := New()

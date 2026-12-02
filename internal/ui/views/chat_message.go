@@ -45,28 +45,29 @@ func message(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Me
 		return
 	}
 	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Gap(chatGapInline).Children(func() {
-		if m.Role == agent.RoleAssistant && viewmodel.MessagePartsVisible(m) {
-			messageParts(c, host, conv, m)
+		var body ui.Element
+		if m.Done {
+			body = markdown.View(c, m.Text, host.Markdown())
 		} else {
-			if m.Done {
-				markdown.View(c, m.Text, host.Markdown())
-			} else {
-				markdown.Stream(c, m.Text, host.Markdown())
-			}
-			if footer {
-				copyFooter(c, host, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), m.Text, !copyable || !m.Done)
-			}
+			body = markdown.Stream(c, m.Text, host.Markdown())
 		}
-		if m.Err != "" {
-			text := m.Err
-			if text == agent.ErrToolLimit {
-				text = host.Text().ToolLimit()
-			}
-			ui.Text(c, text).
-				FontSize(12).
-				TextColor(t.Danger).
-				Selectable()
+		if footer {
+			copyFooter(c, host, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), m.Text, !copyable || !m.Done || !markdown.Revealed(body))
 		}
+	})
+}
+
+// messageError draws the stable error row that follows a failed reply's content.
+func messageError(c *ui.Context, host ChatHost, m *agent.Message) {
+	if m == nil || m.Err == "" {
+		return
+	}
+	text := m.Err
+	if text == agent.ErrToolLimit {
+		text = host.Text().ToolLimit()
+	}
+	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Children(func() {
+		ui.Text(c, text).FontSize(12).TextColor(c.Theme().Danger).Selectable()
 	})
 }
 
@@ -74,16 +75,14 @@ func message(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Me
 func messagePart(c *ui.Context, host ChatHost, conv *agent.Conversation, part viewmodel.PartRef, copyable, footer bool) {
 	key := fmt.Sprintf("%d:%d:%d", conv.ID, part.Message.ID, part.Index)
 	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Children(func() {
+		var body ui.Element
 		if part.Part.Status == agent.PartStreaming {
-			markdown.Stream(c, part.Part.Text, host.Markdown())
-			if footer {
-				copyFooter(c, host, key, part.Part.Text, true)
-			}
-			return
+			body = markdown.Stream(c, part.Part.Text, host.Markdown())
+		} else {
+			body = markdown.View(c, part.Part.Text, host.Markdown())
 		}
-		markdown.View(c, part.Part.Text, host.Markdown())
 		if footer {
-			copyFooter(c, host, key, part.Part.Text, !copyable)
+			copyFooter(c, host, key, part.Part.Text, !copyable || part.Part.Status == agent.PartStreaming || !markdown.Revealed(body))
 		}
 	})
 }
@@ -95,53 +94,6 @@ func copyFooter(c *ui.Context, host ChatHost, key, text string, waiting bool) {
 			components.CopyButton(c, host.Copier(key, text))
 		}
 	})
-}
-
-// messageParts draws an assistant turn's parts in order, folding a run of calls into one activity line.
-func messageParts(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Message) {
-	for i := 0; i < len(m.Parts); {
-		part := &m.Parts[i]
-		switch part.Type {
-		case agent.PartText:
-			if part.Text == "" {
-				i++
-				continue
-			}
-			if part.Status == agent.PartStreaming {
-				markdown.Stream(c, part.Text, host.Markdown())
-			} else {
-				markdown.View(c, part.Text, host.Markdown())
-			}
-			i++
-		case agent.PartReasoning:
-			if viewmodel.ReasoningVisible(*part) {
-				reasoningRow(c, host, conv, m, part, i, false)
-			}
-			i++
-		case agent.PartTool:
-			refs := make([]viewmodel.PartRef, 0, 4)
-			j := i
-			for j < len(m.Parts) {
-				next := &m.Parts[j]
-				if next.Type == agent.PartTool {
-					refs = append(refs, viewmodel.PartRef{Message: m, Index: j, Part: next})
-					j++
-					continue
-				}
-				if next.Type == agent.PartText && next.Text == "" {
-					j++
-					continue
-				}
-				break
-			}
-			if len(refs) > 0 {
-				toolGroup(c, host, conv, refs)
-			}
-			i = j
-		default:
-			i++
-		}
-	}
 }
 
 // reasoningRow draws a step's thinking as a row, open to its text.
@@ -169,6 +121,7 @@ func reasoningRow(c *ui.Context, host ChatHost, conv *agent.Conversation, m *age
 			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.TextMuted).MaxLines(1).Grow(1)
 			toolArrow(c, *open)
 		})
+		holdPlaceOnChange(host, conv.ID, disclosure.Trigger)
 		disclosure.Panel(func() { reasoningDetails(c, part, nested) }).FillWidth()
 	})
 }
@@ -222,6 +175,7 @@ func reasoningGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, part
 			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.TextMuted).MaxLines(1).Grow(1)
 			toolArrow(c, *open)
 		})
+		holdPlaceOnChange(host, conv.ID, disclosure.Trigger)
 		disclosure.Panel(func() { reasoningGroupDetails(c, parts) }).FillWidth()
 	})
 }

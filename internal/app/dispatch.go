@@ -1,18 +1,59 @@
 package app
 
+import (
+	"sync"
+	"time"
+)
+
 // postFor returns how a conversation's replies reach the view. Nothing reaches a closed app, so a reply that lands after the window went away cannot touch the state.
 func (a *App) postFor() func(func()) {
 	update := a.post()
 	if update == nil {
 		return nil
 	}
-	return func(f func()) {
+	return coalescePost(func(f func()) {
 		update(func() {
 			if a.closed {
 				return
 			}
 			f()
 		})
+	}, 16*time.Millisecond)
+}
+
+// coalescePost batches a burst of callbacks into one update on the UI thread.
+func coalescePost(update func(func()), delay time.Duration) func(func()) {
+	var mu sync.Mutex
+	var pending []func()
+	var timer *time.Timer
+	var flushing bool
+	var flush func()
+	flush = func() {
+		mu.Lock()
+		batch := pending
+		pending = nil
+		timer = nil
+		flushing = true
+		mu.Unlock()
+		update(func() {
+			for _, callback := range batch {
+				callback()
+			}
+		})
+		mu.Lock()
+		flushing = false
+		if len(pending) > 0 {
+			timer = time.AfterFunc(delay, flush)
+		}
+		mu.Unlock()
+	}
+	return func(f func()) {
+		mu.Lock()
+		pending = append(pending, f)
+		if timer == nil && !flushing {
+			timer = time.AfterFunc(delay, flush)
+		}
+		mu.Unlock()
 	}
 }
 

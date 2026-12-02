@@ -8,7 +8,7 @@ import (
 )
 
 // authorizeTool checks a tool request and asks the user when the rules do.
-func (a *App) authorizeTool(ctx context.Context, req permission.Request) error {
+func (a *App) authorizeTool(ctx context.Context, convID uint64, req permission.Request) error {
 	a.rulesMu.Lock()
 	saved := append([]permission.Rule(nil), a.savedRules...)
 	a.rulesMu.Unlock()
@@ -19,7 +19,7 @@ func (a *App) authorizeTool(ctx context.Context, req permission.Request) error {
 	case permission.Deny:
 		return permission.ErrDenied
 	}
-	decision, err := a.askPermission(ctx, req)
+	decision, err := a.askPermission(ctx, convID, req)
 	if err != nil {
 		return err
 	}
@@ -50,6 +50,7 @@ func (a *App) rememberRules(rules []permission.Rule) {
 
 // permissionPrompt is one request waiting for the user's answer.
 type permissionPrompt struct {
+	convID    uint64
 	action    string
 	resources []string
 	save      []string
@@ -57,11 +58,12 @@ type permissionPrompt struct {
 }
 
 // askPermission shows a request and waits for its answer.
-func (a *App) askPermission(ctx context.Context, req permission.Request) (permission.Decision, error) {
+func (a *App) askPermission(ctx context.Context, convID uint64, req permission.Request) (permission.Decision, error) {
 	if a.permissionAnswer != nil {
 		return a.permissionAnswer(req), nil
 	}
 	prompt := &permissionPrompt{
+		convID:    convID,
 		action:    req.Action,
 		resources: append([]string(nil), req.Resources...),
 		save:      append([]string(nil), req.Save...),

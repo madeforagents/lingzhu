@@ -179,7 +179,7 @@ func TestToolGroupAcrossMessagesWithReasoning(t *testing.T) {
 	}
 }
 
-// A closed group whose thought still streams leaves the working status to the header.
+// A closed group whose thought still streams leaves the thinking status to the header.
 func TestToolGroupThinking(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -195,7 +195,7 @@ func TestToolGroupThinking(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText("读取 2 个文件") || !tt.HasText(a.text.Working()) {
+	if !tt.HasText("读取 2 个文件") || !tt.HasText(a.text.Thinking()) {
 		t.Fatalf("no working group in %q", tt.Texts())
 	}
 }

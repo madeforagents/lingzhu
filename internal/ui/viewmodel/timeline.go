@@ -17,7 +17,7 @@ const (
 	TimelineSeparate = "separate"
 )
 
-// RowKind says what a row holds: a whole message, one text part, a run of activity, or the summary divider.
+// RowKind says what a row holds: a whole message, one text part, a run of activity, the summary divider, or a model error.
 type RowKind uint8
 
 const (
@@ -25,6 +25,7 @@ const (
 	RowText
 	RowActivity
 	RowCompaction
+	RowError
 )
 
 // ActivityKind says what a run of activity holds: calls and thoughts folded together, reads alone, or file changes alone.
@@ -73,6 +74,12 @@ func Signature(conv *agent.Conversation, separate bool) uint64 {
 		h ^= value
 		h *= prime64
 	}
+	mixString := func(value string) {
+		for i := 0; i < len(value); i++ {
+			mix(uint64(value[i]))
+		}
+		mix(0)
+	}
 	if separate {
 		mix(9)
 	}
@@ -97,11 +104,10 @@ func Signature(conv *agent.Conversation, separate bool) uint64 {
 		for i := range m.Parts {
 			part := &m.Parts[i]
 			mix(uint64(partKind(part.Type)))
+			mix(uint64(partStatus(part.Status)))
+			mixString(part.Tool)
 			if part.Text != "" {
 				mix(3)
-			}
-			if part.Type == agent.PartReasoning || part.Tool == "question" {
-				mix(uint64(partStatus(part.Status)))
 			}
 			if part.Tool == "question" {
 				mix(5)
@@ -154,9 +160,14 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 		if !MessageVisible(message) {
 			continue
 		}
-		if message.Role != agent.RoleAssistant || message.Err != "" || !MessagePartsVisible(message) {
+		if message.Role != agent.RoleAssistant || !MessagePartsVisible(message) {
 			flush()
-			rows = append(rows, Row{Key: message.ID, Kind: RowMessage, Message: message})
+			if message.Role != agent.RoleAssistant || strings.TrimSpace(message.Text) != "" {
+				rows = append(rows, Row{Key: message.ID, Kind: RowMessage, Message: message})
+			}
+			if message.Role == agent.RoleAssistant && message.Err != "" {
+				rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: message})
+			}
 			continue
 		}
 		for j := range message.Parts {
@@ -203,6 +214,10 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 				Kind:  RowActivity,
 				Parts: []PartRef{ref},
 			})
+		}
+		if message.Err != "" {
+			flush()
+			rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: message})
 		}
 	}
 	flush()
@@ -477,22 +492,28 @@ func MessageVisible(m *agent.Message) bool {
 // markCopy marks the text a turn ends on, which carries the turn's copy control once the turn is done.
 func markCopy(rows []Row, running bool) {
 	last := -1
+	mark := func(end int, settled bool) {
+		if last < 0 || !settled {
+			return
+		}
+		for i := last + 1; i < end; i++ {
+			if rows[i].Kind != RowError {
+				return
+			}
+		}
+		rows[last].Footer = true
+		rows[last].Copy = true
+	}
 	for i := range rows {
 		if userRow(rows[i]) {
-			if last >= 0 && last == i-1 {
-				rows[last].Footer = true
-				rows[last].Copy = true
-			}
+			mark(i, true)
 			last = -1
 		}
 		if Text(rows[i]) != "" {
 			last = i
 		}
 	}
-	if last >= 0 && !running && last == len(rows)-1 {
-		rows[last].Footer = true
-		rows[last].Copy = true
-	}
+	mark(len(rows), !running)
 }
 
 // gapAfter keeps assistant rows evenly spaced, with a wider boundary before a user's turn.

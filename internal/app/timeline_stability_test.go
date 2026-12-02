@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/viewmodel"
@@ -37,6 +38,7 @@ func TestToolCallKeepsTheTimeline(t *testing.T) {
 		Type: agent.PartTool, Status: agent.PartRunning, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`,
 	})
 	tt.Frame()
+	tt.Advance(600 * time.Millisecond)
 	after, ok := tt.Find("ANCHOR")
 	if !ok {
 		t.Fatalf("no anchor after the call in %q", tt.Texts())
@@ -302,6 +304,7 @@ func TestFirstCallKeepsTheTimeline(t *testing.T) {
 	}
 	reply.Parts = []agent.Part{{Type: agent.PartReasoning, Text: "想想", Status: agent.PartStreaming}}
 	tt.Frame()
+	tt.Advance(600 * time.Millisecond)
 	after, ok := tt.Find("ANCHOR")
 	if !ok {
 		t.Fatalf("no anchor after the call in %q", tt.Texts())

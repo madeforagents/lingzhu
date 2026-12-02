@@ -360,6 +360,7 @@ func TestMessageMetaRoundTrip(t *testing.T) {
 				Tokens:          &agent.TokenUsage{Input: 10, Output: 2, Reasoning: 1, CacheRead: 3},
 				Native:          json.RawMessage(`{"field":"reasoning_content","details":[{"type":"reasoning.text","text":"think","signature":"sig"}],"opaque":"opaque"}`),
 				Error:           &agent.MessageError{Kind: "status", Status: "401", Body: "bad key", Message: "bad key"},
+				Retry:           &agent.MessageRetry{Attempt: 2, Message: "retry"},
 				CreatedAt:       100,
 				FirstTokenAt:    120,
 				CompletedAt:     200,
@@ -407,6 +408,9 @@ func TestMessageMetaRoundTrip(t *testing.T) {
 	}
 	if meta.Error == nil || meta.Error.Kind != "status" || meta.Error.Status != "401" || meta.Error.Body != "bad key" {
 		t.Errorf("error %+v", meta.Error)
+	}
+	if meta.Retry == nil || meta.Retry.Attempt != 2 || meta.Retry.Message != "retry" {
+		t.Errorf("retry %+v", meta.Retry)
 	}
 	if meta.CreatedAt != 100 || meta.FirstTokenAt != 120 || meta.CompletedAt != 200 {
 		t.Errorf("times %+v", meta)

@@ -47,6 +47,13 @@ const chatCopyGap float32 = 6
 // chatActivityHeight is the room an activity line takes in the list, after its hit area borrows back the row padding.
 const chatActivityHeight float32 = 28 + 2*chatRowInset
 
+// holdPlaceOnChange keeps the list anchored for the layout that opens or closes a disclosure.
+func holdPlaceOnChange(host ChatHost, convID uint64, trigger ui.Element) {
+	if trigger.Changed() {
+		host.HoldPlace(convID)
+	}
+}
+
 // activityRow is the clickable line of a timeline row: it keeps its padding, and borrows it back from the gaps unless it sits inside an open group.
 func activityRow(row ui.Element, nested bool) ui.Element {
 	row.MinHeight(28).Padding(ChatRowPad, 0)

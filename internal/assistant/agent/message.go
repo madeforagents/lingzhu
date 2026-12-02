@@ -40,13 +40,35 @@ func (m *Message) Finish() {
 func (m *Message) StopTools() {
 	now := time.Now().UnixMilli()
 	for i := range m.Parts {
-		if m.Parts[i].Type == PartTool && m.Parts[i].Status == PartRunning {
-			m.Parts[i].Status = PartError
-			m.Parts[i].Error = context.Canceled.Error()
-			m.Parts[i].ErrorKind = ErrorCanceled
-			if m.Parts[i].CompletedAt == 0 {
-				m.Parts[i].CompletedAt = now
-			}
+		if m.Parts[i].Type != PartTool {
+			continue
+		}
+		if m.Parts[i].Status != PartRunning && m.Parts[i].Status != PartStreaming {
+			continue
+		}
+		m.Parts[i].Status = PartError
+		m.Parts[i].Error = context.Canceled.Error()
+		m.Parts[i].ErrorKind = ErrorCanceled
+		if m.Parts[i].CompletedAt == 0 {
+			m.Parts[i].CompletedAt = now
+		}
+	}
+}
+
+// FailTools marks streamed tool inputs that never ran because the model failed.
+func (m *Message) FailTools(message string) {
+	if message == "" {
+		return
+	}
+	now := time.Now().UnixMilli()
+	for i := range m.Parts {
+		if m.Parts[i].Type != PartTool || m.Parts[i].Status != PartStreaming {
+			continue
+		}
+		m.Parts[i].Status = PartError
+		m.Parts[i].Error = message
+		if m.Parts[i].CompletedAt == 0 {
+			m.Parts[i].CompletedAt = now
 		}
 	}
 }
@@ -84,6 +106,9 @@ func ToolCallsFromParts(parts []Part) []ToolCall {
 		if part.Type != PartTool || part.ToolCallID == "" {
 			continue
 		}
+		if part.Status == PartStreaming || (!part.Dispatched && part.Status == PartError && part.StartedAt == 0) {
+			continue
+		}
 		calls = append(calls, ToolCall{
 			ID:        part.ToolCallID,
 			Name:      part.Tool,
@@ -117,10 +142,38 @@ func (conv *Conversation) Normalize() {
 	conv.Compacting = false
 	conv.running = false
 	for _, m := range conv.Messages {
+		if m.Role == RoleAssistant && !m.Done && m.Err == "" {
+			if m.Meta == nil {
+				m.Meta = &MessageMeta{}
+			}
+			m.Meta.Retry = nil
+			if m.Meta.Error == nil {
+				m.Meta.Error = &MessageError{Kind: ErrorCanceled, Message: context.Canceled.Error()}
+			}
+		}
 		m.Done = true
 		for i := range m.Parts {
-			if m.Parts[i].Status == PartRunning || m.Parts[i].Status == PartStreaming {
-				m.Parts[i].Status = PartDone
+			switch m.Parts[i].Status {
+			case PartRunning:
+				if m.Parts[i].Type == PartTool {
+					m.Parts[i].Dispatched = true
+					m.Parts[i].Status = PartError
+					m.Parts[i].Error = context.Canceled.Error()
+					m.Parts[i].ErrorKind = ErrorCanceled
+					if m.Parts[i].CompletedAt == 0 {
+						m.Parts[i].CompletedAt = time.Now().UnixMilli()
+					}
+				} else {
+					m.Parts[i].Status = PartDone
+				}
+			case PartStreaming:
+				if m.Parts[i].Type == PartTool {
+					m.Parts[i].Status = PartError
+					m.Parts[i].Error = context.Canceled.Error()
+					m.Parts[i].ErrorKind = ErrorCanceled
+				} else {
+					m.Parts[i].Status = PartDone
+				}
 			}
 		}
 		m.SyncParts()

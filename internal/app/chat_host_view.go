@@ -29,8 +29,14 @@ func (h *chatHost) Title(conv *agent.Conversation) string { return h.a.chatTitle
 // Rows projects a conversation into timeline rows.
 func (h *chatHost) Rows(conv *agent.Conversation) []viewmodel.Row { return h.a.rowsFor(conv) }
 
+// TurnView returns the timeline phase for a conversation.
+func (h *chatHost) TurnView(conv *agent.Conversation) viewmodel.TurnView { return h.a.turnView(conv) }
+
 // List returns a conversation's message list.
 func (h *chatHost) List(id uint64) *ui.ListState { return h.a.view.listFor(id) }
+
+// HoldPlace keeps the list anchored for the next layout.
+func (h *chatHost) HoldPlace(id uint64) { h.a.view.listFor(id).HoldPlace() }
 
 // Scroll returns the timeline's scroll measurement.
 func (h *chatHost) Scroll() *views.ChatScroll { return &h.a.view.chatScroll }

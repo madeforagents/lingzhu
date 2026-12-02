@@ -16,7 +16,9 @@ type ChatHost interface {
 	Text() locales.Messages
 	Title(*agent.Conversation) string
 	Rows(*agent.Conversation) []viewmodel.Row
+	TurnView(*agent.Conversation) viewmodel.TurnView
 	List(uint64) *ui.ListState
+	HoldPlace(uint64)
 	Scroll() *ChatScroll
 	DockHeight() float32
 	SetDockHeight(float32)
@@ -86,9 +88,9 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 		}
 		list := host.List(conv.ID)
 		rows := host.Rows(conv)
-		status := conv.Busy()
+		turn := host.TurnView(conv)
 		count := len(rows)
-		if count > 0 || status {
+		if count > 0 || turn.Live {
 			count++
 		}
 		prev := *host.Scroll()
@@ -106,6 +108,7 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 			return rows[i].Key
 		}
 		list.FollowEnd = true
+		list.FollowAnimation = &ui.Smooth
 		atEnd := list.AtEnd()
 		if atEnd {
 			if first, last := list.Visible(); last >= first {
@@ -138,13 +141,14 @@ func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 							})
 						}
 						if i >= len(rows) {
-							column.Children(func() { statusLane(c, host, status, reserve) })
+							column.Children(func() { statusLane(c, host, turn, reserve) })
 							return
 						}
 						column.Children(func() { drawChatRow(c, host, conv, rows[i]) })
 					}).
 						Grow(1).
 						Padding(chatListPadTop, chatGutter, pad, chatGutter).
+						ScrollbarInsets(0, 0, pad, 0).
 						Gap(0)
 					chatFade(c, host)
 					show := !atEnd && prev.farFromEnd(conv.ID, count, list)
@@ -216,6 +220,8 @@ func drawChatRow(c *ui.Context, host ChatHost, conv *agent.Conversation, row vie
 		compactionRow(c, host, conv)
 	case viewmodel.RowMessage:
 		message(c, host, conv, row.Message, row.Copy, row.Footer)
+	case viewmodel.RowError:
+		messageError(c, host, row.Message)
 	case viewmodel.RowText:
 		messagePart(c, host, conv, row.Parts[0], row.Copy, row.Footer)
 	case viewmodel.RowActivity:
@@ -224,7 +230,7 @@ func drawChatRow(c *ui.Context, host ChatHost, conv *agent.Conversation, row vie
 }
 
 // statusLane draws the reply's status in the lane the timeline keeps below its last row, with room for a call that may follow.
-func statusLane(c *ui.Context, host ChatHost, busy bool, reserve float32) {
+func statusLane(c *ui.Context, host ChatHost, turn viewmodel.TurnView, reserve float32) {
 	t := c.Theme()
 	lane := ui.Column(c).
 		FillWidth().
@@ -232,16 +238,21 @@ func statusLane(c *ui.Context, host ChatHost, busy bool, reserve float32) {
 		AlignSelf(ui.Center).
 		Height(ChatLane+reserve).
 		Padding(chatLanePad+reserve, 0, 0, 0)
-	if !busy {
+	label := turn.Status(host.Text())
+	if label == "" {
 		return
 	}
-	lane.Role(ui.RoleStatus).Label(host.Text().Working())
+	lane.Role(ui.RoleStatus).Label(label)
 	lane.Children(func() {
-		components.Shimmer(c, components.ShimmerProps{
-			Text: host.Text().Working(),
-			Base: t.TextMuted,
-			Peak: t.Text,
-		}).FontSize(13).FontWeight(530).AccessHidden(true)
+		if turn.Live {
+			components.Shimmer(c, components.ShimmerProps{
+				Text: label,
+				Base: t.TextMuted,
+				Peak: t.Text,
+			}).FontSize(13).FontWeight(530).AccessHidden(true)
+			return
+		}
+		ui.Text(c, label).FontSize(12).TextColor(t.TextMuted)
 	})
 }
 

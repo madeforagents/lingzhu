@@ -67,7 +67,7 @@ func TestToolLoop(t *testing.T) {
 	if !step.Done || len(step.ToolCalls) != 1 || len(step.Parts) != 2 {
 		t.Fatalf("first step %+v", step)
 	}
-	if step.Parts[1].Status != PartDone || step.Parts[1].Output != "file contents" {
+	if step.Parts[1].Status != PartDone || step.Parts[1].Output != "file contents" || !step.Parts[1].Dispatched {
 		t.Errorf("tool part %+v", step.Parts[1])
 	}
 	if got := conv.Messages[2].Text; got != "done" {
@@ -89,6 +89,90 @@ func TestToolLoop(t *testing.T) {
 	if len(model.tools[0]) != 1 || model.tools[0][0].Name != "read" {
 		t.Errorf("tools %+v", model.tools[0])
 	}
+}
+
+// A tool input is visible while its arguments stream, then settles into the executed call.
+func TestToolInputStreamsBeforeExecution(t *testing.T) {
+	conv := NewConversation(1)
+	tools := &loopTools{}
+	seen := false
+	done := make(chan struct{})
+	if !conv.Send("read", SendOptions{
+		Model: &streamingToolModel{},
+		Tools: tools,
+		Post: func(f func()) {
+			f()
+			if len(conv.Messages) < 2 {
+				return
+			}
+			for _, part := range conv.Messages[1].Parts {
+				if part.Type == PartTool && part.Status == PartStreaming && part.Input == `{"path":` {
+					seen = true
+				}
+			}
+		},
+		OnFinish: func() { close(done) },
+	}) {
+		t.Fatal("Send refused a message")
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the reply did not finish")
+	}
+	if !seen {
+		t.Fatal("streaming tool input did not reach the view")
+	}
+	part := conv.Messages[1].Parts[0]
+	if part.Status != PartDone || part.Input != `{"path":"a.go"}` || len(tools.calls) != 1 {
+		t.Fatalf("tool part %+v, calls %+v", part, tools.calls)
+	}
+}
+
+// A failed streamed tool input never becomes a tool call in later requests.
+func TestFailedToolInputIsNotDispatched(t *testing.T) {
+	conv := NewConversation(1)
+	if !conv.Send("read", SendOptions{Model: failedToolInputModel{}, Tools: &loopTools{}}) {
+		t.Fatal("Send refused a message")
+	}
+	reply := conv.Messages[1]
+	if reply.Err == "" || len(reply.ToolCalls) != 0 {
+		t.Fatalf("failed reply %+v", reply)
+	}
+	for _, message := range conv.history("") {
+		if message.Role == RoleTool {
+			t.Fatalf("ghost tool result in history: %+v", message)
+		}
+	}
+}
+
+type failedToolInputModel struct{}
+
+func (failedToolInputModel) Stream(context.Context, []Message, []ToolDef) (<-chan Chunk, error) {
+	ch := make(chan Chunk, 2)
+	ch <- Chunk{ToolCall: &ToolCallDelta{Index: 0, ID: "ghost", Name: "read", Arguments: `{"path"`}}
+	ch <- Chunk{Err: fmt.Errorf("model failed")}
+	close(ch)
+	return ch, nil
+}
+
+type streamingToolModel struct {
+	calls int
+}
+
+func (m *streamingToolModel) Stream(context.Context, []Message, []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	ch := make(chan Chunk, 3)
+	if m.calls > 1 {
+		ch <- Chunk{Text: "done"}
+		close(ch)
+		return ch, nil
+	}
+	ch <- Chunk{ToolCall: &ToolCallDelta{Index: 0, ID: "call_1", Name: "read"}}
+	ch <- Chunk{ToolCall: &ToolCallDelta{Index: 0, Arguments: `{"path":`}}
+	ch <- Chunk{ToolCall: &ToolCallDelta{Index: 0, Arguments: `"a.go"}`}}
+	close(ch)
+	return ch, nil
 }
 
 // Parts are the record: Text and ToolCalls follow them, and a message that only has text gains a text part for it.
@@ -127,7 +211,8 @@ func TestNormalize(t *testing.T) {
 		{ID: 1, Role: RoleUser, Text: "hi", Done: true},
 		{ID: 2, Role: RoleAssistant, Done: false, Parts: []Part{
 			{Type: PartText, Text: "part", Status: PartStreaming},
-			{Type: PartTool, Status: PartRunning, Tool: "read"},
+			{Type: PartTool, Status: PartRunning, ToolCallID: "running", Tool: "read"},
+			{Type: PartTool, Status: PartStreaming, ToolCallID: "streaming", Tool: "read", Input: `{"path"`},
 		}},
 		{ID: 3, Role: RoleAssistant},
 	}}
@@ -136,8 +221,20 @@ func TestNormalize(t *testing.T) {
 		t.Fatalf("%d messages", len(conv.Messages))
 	}
 	reply := conv.Messages[1]
-	if !reply.Done || reply.Parts[0].Status != PartDone || reply.Parts[1].Status != PartDone {
+	if !reply.Done || reply.Parts[0].Status != PartDone {
 		t.Errorf("reply %+v", reply)
+	}
+	if reply.Parts[1].Status != PartError || reply.Parts[1].ErrorKind != ErrorCanceled || !reply.Parts[1].Dispatched {
+		t.Errorf("running tool %+v", reply.Parts[1])
+	}
+	if reply.Parts[2].Status != PartError || reply.Parts[2].ErrorKind != ErrorCanceled || reply.Parts[2].Dispatched {
+		t.Errorf("streamed tool %+v", reply.Parts[2])
+	}
+	if reply.Meta == nil || reply.Meta.Error == nil || reply.Meta.Error.Kind != ErrorCanceled {
+		t.Errorf("recovered outcome %+v", reply.Meta)
+	}
+	if len(reply.ToolCalls) != 1 || reply.ToolCalls[0].ID != "running" {
+		t.Errorf("recovered tool calls %+v", reply.ToolCalls)
 	}
 	if conv.Messages[0].Text != "hi" || len(conv.Messages[0].Parts) != 1 {
 		t.Errorf("user message %+v", conv.Messages[0])
@@ -557,9 +654,15 @@ func TestSendRetriesAfterContextOverflow(t *testing.T) {
 		{ID: 4, Role: RoleAssistant, Text: long, Done: true},
 	}
 	model := &overflowModel{}
+	var retries []int
 	if !conv.Send("next", SendOptions{
 		Model: model,
 		Tools: &loopTools{},
+		OnMessage: func(_ int, message *Message) {
+			if message.Meta != nil && message.Meta.Retry != nil {
+				retries = append(retries, message.Meta.Retry.Attempt)
+			}
+		},
 	}) {
 		t.Fatal("send refused")
 	}
@@ -568,6 +671,9 @@ func TestSendRetriesAfterContextOverflow(t *testing.T) {
 	}
 	if model.mainCalls != 2 {
 		t.Fatalf("main calls %d", model.mainCalls)
+	}
+	if len(retries) == 0 || retries[0] != 1 {
+		t.Errorf("retry attempts %v", retries)
 	}
 	last := conv.Messages[len(conv.Messages)-1]
 	if last.Text != "done" || !last.Done || last.Err != "" {

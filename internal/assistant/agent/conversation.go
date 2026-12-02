@@ -179,11 +179,22 @@ func (conv *Conversation) Wake(text string, opts SendOptions) bool {
 
 // Stop ends the reply that is streaming.
 func (conv *Conversation) Stop() {
+	active := conv.Streaming()
 	n := len(conv.Messages)
 	if n > 0 && conv.Messages[n-1].Role == RoleAssistant {
-		conv.Messages[n-1].Finish()
-		conv.Messages[n-1].StopTools()
-		conv.Messages[n-1].PartsDone()
+		reply := conv.Messages[n-1]
+		reply.Finish()
+		reply.StopTools()
+		reply.PartsDone()
+		if active {
+			if reply.Meta == nil {
+				reply.Meta = &MessageMeta{}
+			}
+			reply.Meta.Retry = nil
+			if reply.Meta.Error == nil {
+				reply.Meta.Error = &MessageError{Kind: ErrorCanceled, Message: context.Canceled.Error()}
+			}
+		}
 	}
 	if conv.cancel != nil {
 		conv.cancel()

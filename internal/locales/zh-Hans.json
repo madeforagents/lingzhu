@@ -87,6 +87,17 @@
   "errLoadWorkspaces": "无法读取最近的工作区：",
   "errSaveWorkspaces": "无法保存最近的工作区：",
   "working": "工作中",
+  "thinking": "思考中…",
+  "retrying": "正在重试（第 {n} 次）…",
+  "@retrying": {
+    "description": "The timeline status while a refused request is compacted and tried again.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "compacting": "正在压缩上下文…",
+  "toolStreaming": "输入中",
+  "toolRunning": "进行中",
   "toolFailed": "失败",
   "toolCanceled": "已停止",
   "toolDenied": "已拒绝",

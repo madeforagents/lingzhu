@@ -57,9 +57,11 @@ type ToolCallDelta struct {
 
 // Part is one piece of a message: text, reasoning or a tool call with its result.
 type Part struct {
-	Type       string `json:"type"`
-	Text       string `json:"text,omitempty"`
-	Status     string `json:"status,omitempty"`
+	Type   string `json:"type"`
+	Text   string `json:"text,omitempty"`
+	Status string `json:"status,omitempty"`
+	// Dispatched says the call left the model stream and became a real tool call.
+	Dispatched bool   `json:"dispatched,omitempty"`
 	ToolCallID string `json:"tool_call_id,omitempty"`
 	Tool       string `json:"tool,omitempty"`
 	Input      string `json:"input,omitempty"`
@@ -147,6 +149,12 @@ type MessageError struct {
 	Message string `json:"message,omitempty"`
 }
 
+// MessageRetry says that a refused request is being compacted and tried again.
+type MessageRetry struct {
+	Attempt int    `json:"attempt,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
 // ReasoningNative is provider-owned reasoning data kept for replay: the scalar field it arrived in, structured details and opaque state.
 type ReasoningNative struct {
 	Field   string          `json:"field,omitempty"`
@@ -168,6 +176,7 @@ type MessageMeta struct {
 	Cost            float64         `json:"cost,omitempty"`
 	Native          json.RawMessage `json:"native,omitempty"`
 	Error           *MessageError   `json:"error,omitempty"`
+	Retry           *MessageRetry   `json:"retry,omitempty"`
 	CreatedAt       int64           `json:"created_at,omitempty"`
 	FirstTokenAt    int64           `json:"first_token_at,omitempty"`
 	CompletedAt     int64           `json:"completed_at,omitempty"`

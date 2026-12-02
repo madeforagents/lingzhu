@@ -109,6 +109,9 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				if ctx.Err() == nil && overflow < len(overflowShrinkPercents) && errors.Is(err, ErrContextOverflow) {
 					modelStep.Fail(err)
 					emitStep(opts, modelStep)
+					noteRetry(reply, overflow+1, err, opts)
+					emitMessage(opts, position, reply)
+					post(func() {})
 					if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), post) {
 						overflow++
 						continue
@@ -118,6 +121,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					reply.Err = sayError(opts, err)
 					finishWithError(reply, err)
 					modelStep.Fail(err)
+					reply.FailTools(reply.Err)
 					reply.PartsDone()
 					emitStep(opts, modelStep)
 					emitMessage(opts, position, reply)
@@ -125,8 +129,18 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				} else {
 					modelStep.Cancel(ctx.Err())
 					emitStep(opts, modelStep)
+					reply.StopTools()
+					finishCanceled(reply, ctx.Err())
+					reply.PartsDone()
+					emitMessage(opts, position, reply)
+					post(func() {})
 				}
 				return
+			}
+			if reply.Meta != nil && reply.Meta.Retry != nil {
+				reply.Meta.Retry = nil
+				emitMessage(opts, position, reply)
+				post(func() {})
 			}
 			retryStream = false
 			for chunk := range ch {
@@ -134,6 +148,9 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					if ctx.Err() == nil && overflow < len(overflowShrinkPercents) && errors.Is(chunk.Err, ErrContextOverflow) && noReplyContent(reply) {
 						modelStep.Fail(chunk.Err)
 						emitStep(opts, modelStep)
+						noteRetry(reply, overflow+1, chunk.Err, opts)
+						emitMessage(opts, position, reply)
+						post(func() {})
 						if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), post) {
 							overflow++
 							retryStream = true
@@ -144,6 +161,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 						reply.Err = sayError(opts, chunk.Err)
 						finishWithError(reply, chunk.Err)
 						modelStep.Fail(chunk.Err)
+						reply.FailTools(reply.Err)
 						reply.PartsDone()
 						emitStep(opts, modelStep)
 						emitMessage(opts, position, reply)
@@ -161,6 +179,10 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				if chunk.Reasoning != "" {
 					noteFirstToken(reply, modelStep)
 					if reasoningPart < 0 {
+						if textPart >= 0 {
+							reply.Parts[textPart].Status = PartDone
+							textPart = -1
+						}
 						reply.Parts = append(reply.Parts, Part{Type: PartReasoning, Status: PartStreaming})
 						reasoningPart = len(reply.Parts) - 1
 						emitMessage(opts, position, reply)
@@ -171,6 +193,10 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				if chunk.Text != "" {
 					noteFirstToken(reply, modelStep)
 					if textPart < 0 {
+						if reasoningPart >= 0 {
+							reply.Parts[reasoningPart].Status = PartDone
+							reasoningPart = -1
+						}
 						reply.Parts = append(reply.Parts, Part{Type: PartText, Status: PartStreaming})
 						textPart = len(reply.Parts) - 1
 						emitMessage(opts, position, reply)
@@ -183,10 +209,34 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					noteFirstToken(reply, modelStep)
 					call := pending[chunk.ToolCall.Index]
 					if call == nil {
-						call = &pendingCall{}
+						call = &pendingCall{part: -1}
 						pending[chunk.ToolCall.Index] = call
 					}
 					call.add(chunk.ToolCall)
+					if call.part < 0 {
+						reply.Parts = append(reply.Parts, Part{
+							Type:       PartTool,
+							Status:     PartStreaming,
+							ToolCallID: call.id.String(),
+							Tool:       call.name.String(),
+							Input:      call.arguments.String(),
+						})
+						call.part = len(reply.Parts) - 1
+						if textPart >= 0 {
+							reply.Parts[textPart].Status = PartDone
+						}
+						if reasoningPart >= 0 {
+							reply.Parts[reasoningPart].Status = PartDone
+						}
+						textPart = -1
+						reasoningPart = -1
+						emitMessage(opts, position, reply)
+					}
+					part := &reply.Parts[call.part]
+					part.ToolCallID = call.id.String()
+					part.Tool = call.name.String()
+					part.Input = call.arguments.String()
+					post(func() {})
 				}
 			}
 			if retryStream {
@@ -195,6 +245,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			if ctx.Err() != nil {
 				modelStep.Cancel(ctx.Err())
 				emitStep(opts, modelStep)
+				reply.StopTools()
 				finishCanceled(reply, ctx.Err())
 				reply.PartsDone()
 				emitMessage(opts, position, reply)
@@ -218,24 +269,22 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			post(func() {})
 			return
 		}
-		first := len(reply.Parts)
 		started := time.Now().UnixMilli()
 		for _, call := range calls {
-			reply.Parts = append(reply.Parts, Part{
-				Type:       PartTool,
-				Status:     PartRunning,
-				ToolCallID: call.ID,
-				Tool:       call.Name,
-				Input:      call.Arguments,
-				StartedAt:  started,
-			})
+			part := &reply.Parts[call.part]
+			part.Status = PartRunning
+			part.Dispatched = true
+			part.ToolCallID = call.ID
+			part.Tool = call.Name
+			part.Input = call.Arguments
+			part.StartedAt = started
 		}
 		emitMessage(opts, position, reply)
 		post(func() {})
 		if opts.Tools == nil {
 			now := time.Now().UnixMilli()
-			for i := range calls {
-				part := &reply.Parts[first+i]
+			for _, call := range calls {
+				part := &reply.Parts[call.part]
 				part.Status = PartError
 				part.Error = "no tools are available"
 				part.ErrorKind = ErrorNoTools
@@ -256,14 +305,14 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					})
 					result, err := opts.Tools.Execute(callCtx, call)
 					results <- toolOutcome{index: index, result: result, err: err}
-				}(index, call)
+				}(index, call.ToolCall)
 			}
 			var lastPost time.Time
 			var outcome toolOutcome
 			for settled := 0; settled < len(calls); {
 				select {
 				case update := <-updates:
-					part := &reply.Parts[first+update.index]
+					part := &reply.Parts[calls[update.index].part]
 					if part.Status != PartRunning {
 						continue
 					}
@@ -280,13 +329,13 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				case outcome = <-results:
 					settled++
 					if ctx.Err() != nil {
-						cancelRunningParts(reply, first, len(calls), ctx.Err())
+						cancelRunningParts(reply, ctx.Err())
 						finishCanceled(reply, ctx.Err())
 						emitMessage(opts, position, reply)
 						post(func() {})
 						return
 					}
-					part := &reply.Parts[first+outcome.index]
+					part := &reply.Parts[calls[outcome.index].part]
 					if outcome.err != nil {
 						part.Status = PartError
 						part.Error = outcome.err.Error()
@@ -302,7 +351,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					emitMessage(opts, position, reply)
 					post(func() {})
 				case <-ctx.Done():
-					cancelRunningParts(reply, first, len(calls), ctx.Err())
+					cancelRunningParts(reply, ctx.Err())
 					finishCanceled(reply, ctx.Err())
 					emitMessage(opts, position, reply)
 					post(func() {})
@@ -377,6 +426,14 @@ func emitStep(opts SendOptions, step *Step) {
 	}
 }
 
+// noteRetry records that a refused request is being compacted and tried again.
+func noteRetry(m *Message, attempt int, err error, opts SendOptions) {
+	if m.Meta == nil {
+		return
+	}
+	m.Meta.Retry = &MessageRetry{Attempt: attempt, Message: sayError(opts, err)}
+}
+
 // noteFirstToken records when the provider first sent content for a reply.
 func noteFirstToken(m *Message, step *Step) {
 	now := time.Now().UnixMilli()
@@ -449,6 +506,7 @@ type modelError interface {
 func finishWithError(m *Message, err error) {
 	if m.Meta != nil {
 		m.Meta.Error = messageErrorOf(err)
+		m.Meta.Retry = nil
 		if m.Meta.Finish == "" {
 			m.Meta.Finish = "error"
 		}
@@ -469,6 +527,7 @@ func messageErrorOf(err error) *MessageError {
 func finishCanceled(m *Message, err error) {
 	if m.Meta != nil {
 		m.Meta.Error = &MessageError{Kind: ErrorCanceled, Message: err.Error()}
+		m.Meta.Retry = nil
 	}
 	m.Finish()
 }
@@ -511,11 +570,11 @@ type toolOutcome struct {
 }
 
 // cancelRunningParts marks the calls still running when a stop settles, so a reply stopped mid-step leaves no part that looks busy.
-func cancelRunningParts(m *Message, first, count int, err error) {
+func cancelRunningParts(m *Message, err error) {
 	now := time.Now().UnixMilli()
-	for i := 0; i < count; i++ {
-		part := &m.Parts[first+i]
-		if part.Status != PartRunning {
+	for i := range m.Parts {
+		part := &m.Parts[i]
+		if part.Type != PartTool || part.Status != PartRunning {
 			continue
 		}
 		part.Status = PartError
@@ -528,6 +587,7 @@ func cancelRunningParts(m *Message, first, count int, err error) {
 // pendingCall assembles the pieces of a streamed tool call.
 type pendingCall struct {
 	id, name, arguments strings.Builder
+	part                int
 }
 
 func (p *pendingCall) add(delta *ToolCallDelta) {
@@ -543,8 +603,14 @@ func (p *pendingCall) add(delta *ToolCallDelta) {
 	}
 }
 
+// readyCall is an assembled tool call and the message part already showing it.
+type readyCall struct {
+	ToolCall
+	part int
+}
+
 // orderedCalls returns the assembled calls in the order the model made them.
-func orderedCalls(pending map[int]*pendingCall) []ToolCall {
+func orderedCalls(pending map[int]*pendingCall) []readyCall {
 	if len(pending) == 0 {
 		return nil
 	}
@@ -554,7 +620,7 @@ func orderedCalls(pending map[int]*pendingCall) []ToolCall {
 			maxIndex = index
 		}
 	}
-	calls := make([]ToolCall, 0, len(pending))
+	calls := make([]readyCall, 0, len(pending))
 	for index := 0; index <= maxIndex; index++ {
 		call := pending[index]
 		if call == nil {
@@ -569,7 +635,7 @@ func orderedCalls(pending map[int]*pendingCall) []ToolCall {
 		if arguments == "" {
 			arguments = "{}"
 		}
-		calls = append(calls, ToolCall{ID: id, Name: name, Arguments: arguments})
+		calls = append(calls, readyCall{ToolCall: ToolCall{ID: id, Name: name, Arguments: arguments}, part: call.part})
 	}
 	return calls
 }

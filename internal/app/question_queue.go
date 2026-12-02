@@ -14,6 +14,7 @@ var errQuestionDismissed = agent.ErrDismissed
 
 // questionPrompt is one question tool call waiting for the user. selected and custom hold an answer per question.
 type questionPrompt struct {
+	convID    uint64
 	questions []tool.QuestionPrompt
 	index     int
 	selected  [][]int
@@ -37,11 +38,12 @@ func newQuestionPrompt(questions []tool.QuestionPrompt) *questionPrompt {
 }
 
 // askQuestions shows the question tool's prompts and waits for the answers.
-func (a *App) askQuestions(ctx context.Context, questions []tool.QuestionPrompt) ([][]string, error) {
+func (a *App) askQuestions(ctx context.Context, convID uint64, questions []tool.QuestionPrompt) ([][]string, error) {
 	if a.questionAnswer != nil {
 		return a.questionAnswer(questions)
 	}
 	prompt := newQuestionPrompt(questions)
+	prompt.convID = convID
 	if !a.enqueueQuestion(prompt) {
 		return nil, errors.New("no window for a question")
 	}

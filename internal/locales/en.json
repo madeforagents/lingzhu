@@ -72,6 +72,17 @@
   "errLoadWorkspaces": "Could not read recent workspaces: ",
   "errSaveWorkspaces": "Could not save recent workspaces: ",
   "working": "Working",
+  "thinking": "Thinking…",
+  "retrying": "Retrying ({n})…",
+  "@retrying": {
+    "description": "The timeline status while a refused request is compacted and tried again.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "compacting": "Compacting context…",
+  "toolStreaming": "writing",
+  "toolRunning": "running",
   "toolFailed": "Failed",
   "toolCanceled": "Stopped",
   "toolDenied": "Denied",

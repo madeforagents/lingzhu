@@ -22,13 +22,13 @@ func TestAuthorizeToolAlways(t *testing.T) {
 		Resources: []string{"/away/file"},
 		Save:      []string{"/away/file"},
 	}
-	if err := a.authorizeTool(context.Background(), req); err != nil {
+	if err := a.authorizeTool(context.Background(), a.current().ID, req); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.savedRules) != 1 || a.savedRules[0].Resource != "/away/file" {
 		t.Errorf("saved rules %+v", a.savedRules)
 	}
-	if err := a.authorizeTool(context.Background(), req); err != nil {
+	if err := a.authorizeTool(context.Background(), a.current().ID, req); err != nil {
 		t.Fatal(err)
 	}
 	if asks != 1 {
@@ -48,7 +48,7 @@ func TestAuthorizeToolAllowsShell(t *testing.T) {
 		Resources: []string{"go test ./..."},
 		Save:      []string{"go test ./..."},
 	}
-	if err := a.authorizeTool(context.Background(), req); err != nil {
+	if err := a.authorizeTool(context.Background(), a.current().ID, req); err != nil {
 		t.Fatal(err)
 	}
 }

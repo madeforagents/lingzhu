@@ -53,12 +53,45 @@ func TestStop(t *testing.T) {
 	conv := NewConversation(1)
 	conv.add(RoleUser, "问题", true)
 	reply := conv.add(RoleAssistant, "部分回答", false)
+	reply.Parts = []Part{{Type: PartTool, Status: PartStreaming, Tool: "read", Input: `{"path"`}}
 	conv.Stop()
 	if conv.Streaming() {
 		t.Error("the reply still streams after Stop")
 	}
 	if reply.Text != "部分回答" {
 		t.Errorf("text %q after Stop", reply.Text)
+	}
+	if reply.Parts[0].Status != PartError || reply.Parts[0].ErrorKind != ErrorCanceled {
+		t.Errorf("streamed tool %+v after Stop", reply.Parts[0])
+	}
+	if reply.Meta == nil || reply.Meta.Error == nil || reply.Meta.Error.Kind != ErrorCanceled {
+		t.Errorf("stop outcome %+v", reply.Meta)
+	}
+}
+
+// Stopping an idle conversation does not rewrite a completed reply as interrupted.
+func TestStopIdleKeepsSuccess(t *testing.T) {
+	conv := NewConversation(1)
+	conv.add(RoleUser, "问题", true)
+	reply := conv.add(RoleAssistant, "回答", true)
+	reply.Meta = &MessageMeta{}
+	conv.running = true
+	conv.Stop()
+	if reply.Meta.Error != nil {
+		t.Errorf("idle stop outcome %+v", reply.Meta.Error)
+	}
+}
+
+// Tool history keeps dispatched and legacy settled calls, but not streamed inputs that never ran.
+func TestToolCallsFromPartsSkipsGhosts(t *testing.T) {
+	calls := ToolCallsFromParts([]Part{
+		{Type: PartTool, Status: PartStreaming, ToolCallID: "streaming", Tool: "read"},
+		{Type: PartTool, Status: PartError, ToolCallID: "failed", Tool: "read"},
+		{Type: PartTool, Status: PartError, ToolCallID: "ran", Tool: "read", StartedAt: 1},
+		{Type: PartTool, Status: PartDone, ToolCallID: "legacy", Tool: "read"},
+	})
+	if len(calls) != 2 || calls[0].ID != "ran" || calls[1].ID != "legacy" {
+		t.Errorf("tool calls %+v", calls)
 	}
 }
 

@@ -44,6 +44,7 @@ func activityGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools
 			toolGroupStatus(c, host, tools)
 			toolArrow(c, *open)
 		})
+		holdPlaceOnChange(host, conv.ID, disclosure.Trigger)
 		disclosure.Panel(func() { toolGroupDetails(c, host, conv, tools) }).FillWidth()
 	})
 }
@@ -83,18 +84,26 @@ func toolGroupDetails(c *ui.Context, host ChatHost, conv *agent.Conversation, to
 // toolGroupStatus says whether a group failed, or was stopped or denied.
 func toolGroupStatus(c *ui.Context, host ChatHost, tools []viewmodel.PartRef) {
 	failed, canceled, denied := false, false, false
+	streaming, running := false, false
 	for _, tool := range tools {
 		part := tool.Part
-		if part.Type != agent.PartTool || part.Status != agent.PartError {
+		if part.Type != agent.PartTool {
 			continue
 		}
-		switch part.ErrorKind {
-		case agent.ErrorCanceled, agent.ErrorDismissed:
-			canceled = true
-		case agent.ErrorDenied:
-			denied = true
-		default:
-			failed = true
+		switch part.Status {
+		case agent.PartStreaming:
+			streaming = true
+		case agent.PartRunning:
+			running = true
+		case agent.PartError:
+			switch part.ErrorKind {
+			case agent.ErrorCanceled, agent.ErrorDismissed:
+				canceled = true
+			case agent.ErrorDenied:
+				denied = true
+			default:
+				failed = true
+			}
 		}
 	}
 	text := host.Text()
@@ -108,5 +117,15 @@ func toolGroupStatus(c *ui.Context, host ChatHost, tools []viewmodel.PartRef) {
 	}
 	if denied {
 		components.Badge(c, components.BadgeProps{Label: text.ToolDenied(), Tone: components.BadgeNeutral})
+		return
+	}
+	label := ""
+	if streaming {
+		label = text.ToolStreaming()
+	} else if running {
+		label = text.ToolRunning()
+	}
+	if label != "" {
+		ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
 	}
 }

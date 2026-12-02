@@ -81,6 +81,7 @@ func toolRow(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Me
 		}
 		row.Label(name)
 		row.Children(func() { toolRowText(c, host, part, label, summary, true, *open) })
+		holdPlaceOnChange(host, conv.ID, disclosure.Trigger)
 		disclosure.Panel(func() { toolDetails(c, host, part, summary, key, nested) }).FillWidth()
 	})
 }
@@ -142,6 +143,12 @@ func toolRowStatus(c *ui.Context, host ChatHost, part *agent.Part, open bool) {
 	t := c.Theme()
 	text := host.Text()
 	switch part.Status {
+	case agent.PartStreaming:
+		ui.Text(c, text.ToolStreaming()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		return
+	case agent.PartRunning:
+		ui.Text(c, text.ToolRunning()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		return
 	case agent.PartError:
 		label, tone := text.ToolFailed(), components.BadgeDanger
 		switch part.ErrorKind {

@@ -37,6 +37,7 @@ func compactionRow(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 				}
 				toolArrow(c, *open)
 			})
+			holdPlaceOnChange(host, conv.ID, disclosure.Trigger)
 			disclosure.Panel(func() {
 				ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
 					ui.Scroll(c).MaxHeight(320).Children(func() {

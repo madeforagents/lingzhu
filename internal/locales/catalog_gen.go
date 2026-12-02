@@ -642,6 +642,60 @@ func (msgs Messages) Working() string {
 	return Catalog.Format(msgs.locale, "working", nil)
 }
 
+// Thinking says "思考中…"
+// in the language the app shows.
+func Thinking() string { return In(i18n.Locale()).Thinking() }
+
+// Thinking says "思考中…"
+// in the language of msgs.
+func (msgs Messages) Thinking() string {
+	return Catalog.Format(msgs.locale, "thinking", nil)
+}
+
+// Retrying says "正在重试（第 {n} 次）…"
+// in the language the app shows.
+//
+// The timeline status while a refused request is compacted and tried again.
+func Retrying(n int) string { return In(i18n.Locale()).Retrying(n) }
+
+// Retrying says "正在重试（第 {n} 次）…"
+// in the language of msgs.
+//
+// The timeline status while a refused request is compacted and tried again.
+func (msgs Messages) Retrying(n int) string {
+	return Catalog.Format(msgs.locale, "retrying", map[string]any{"n": n})
+}
+
+// Compacting says "正在压缩上下文…"
+// in the language the app shows.
+func Compacting() string { return In(i18n.Locale()).Compacting() }
+
+// Compacting says "正在压缩上下文…"
+// in the language of msgs.
+func (msgs Messages) Compacting() string {
+	return Catalog.Format(msgs.locale, "compacting", nil)
+}
+
+// ToolStreaming says "输入中"
+// in the language the app shows.
+func ToolStreaming() string { return In(i18n.Locale()).ToolStreaming() }
+
+// ToolStreaming says "输入中"
+// in the language of msgs.
+func (msgs Messages) ToolStreaming() string {
+	return Catalog.Format(msgs.locale, "toolStreaming", nil)
+}
+
+// ToolRunning says "进行中"
+// in the language the app shows.
+func ToolRunning() string { return In(i18n.Locale()).ToolRunning() }
+
+// ToolRunning says "进行中"
+// in the language of msgs.
+func (msgs Messages) ToolRunning() string {
+	return Catalog.Format(msgs.locale, "toolRunning", nil)
+}
+
 // ToolFailed says "失败"
 // in the language the app shows.
 func ToolFailed() string { return In(i18n.Locale()).ToolFailed() }

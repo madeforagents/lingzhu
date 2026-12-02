@@ -278,6 +278,58 @@ func TestLastRowGapFollowsTheTurn(t *testing.T) {
 	}
 }
 
+// A model error follows the existing content without changing text or activity keys.
+func TestErrorRowKeepsContentIdentity(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{{
+		ID: 2, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{
+			{Type: agent.PartText, Text: "checking", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+		},
+	}}}
+	before := Rows(conv, false)
+	conv.Messages[0].Err = "failed"
+	after := Rows(conv, false)
+	if len(after) != len(before)+1 || after[len(after)-1].Kind != RowError {
+		t.Fatalf("rows after error %+v", after)
+	}
+	for i := range before {
+		if before[i].Key != after[i].Key {
+			t.Errorf("row %d key changed from %v to %v", i, before[i].Key, after[i].Key)
+		}
+	}
+}
+
+// A failed reply that ends on text keeps its copy control before the error row.
+func TestErrorRowKeepsCopyFooter(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{{
+		ID: 2, Role: agent.RoleAssistant, Done: true, Err: "failed",
+		Parts: []agent.Part{{Type: agent.PartText, Text: "partial", Status: agent.PartDone}},
+	}}}
+	rows := Rows(conv, false)
+	if len(rows) != 2 || !rows[0].Copy || !rows[0].Footer || rows[1].Kind != RowError {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+// Every part status participates in the projection signature, including tool failures that split separate groups.
+func TestSignatureTracksToolStatus(t *testing.T) {
+	conv := &agent.Conversation{Messages: []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant,
+		Parts: []agent.Part{{Type: agent.PartTool, Status: agent.PartRunning, Tool: "read"}},
+	}}}
+	before := Signature(conv, true)
+	conv.Messages[0].Parts[0].Status = agent.PartError
+	if after := Signature(conv, true); after == before {
+		t.Error("tool status did not change the projection signature")
+	}
+	before = Signature(conv, true)
+	conv.Messages[0].Parts[0].Tool = "edit"
+	if after := Signature(conv, true); after == before {
+		t.Error("tool name did not change the projection signature")
+	}
+}
+
 // A tool's trailing line break does not draw a blank line under its output.
 func TestTrimToolText(t *testing.T) {
 	if got := TrimToolText("1: a\n2: b\n"); got != "1: a\n2: b" {

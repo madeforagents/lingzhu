@@ -47,6 +47,34 @@ func TestWorkingIndicator(t *testing.T) {
 	}
 }
 
+// The lane follows retry, compaction and interruption phases from the turn read model.
+func TestTurnStatusLabels(t *testing.T) {
+	a := New()
+	conv := a.current()
+	reply := &agent.Message{ID: 1, Role: agent.RoleAssistant, Parts: []agent.Part{{Type: agent.PartText, Text: "partial", Status: agent.PartStreaming}}}
+	conv.Messages = []*agent.Message{reply}
+	reply.Meta = &agent.MessageMeta{Retry: &agent.MessageRetry{Attempt: 2}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.Retrying(2)) {
+		t.Fatalf("no retry status in %q", tt.Texts())
+	}
+	reply.Meta.Retry = nil
+	conv.Compacting = true
+	tt.Frame()
+	if !tt.HasText(a.text.Compacting()) {
+		t.Fatalf("no compaction status in %q", tt.Texts())
+	}
+	conv.Compacting = false
+	reply.Done = true
+	reply.Parts[0].Status = agent.PartDone
+	reply.Meta.Error = &agent.MessageError{Kind: agent.ErrorCanceled}
+	tt.Frame()
+	if !tt.HasText(a.text.ToolCanceled()) {
+		t.Fatalf("no interrupted status in %q", tt.Texts())
+	}
+}
+
 // A thought streams as a row, collapsed to its text until opened.
 func TestReasoningRow(t *testing.T) {
 	a := New()
