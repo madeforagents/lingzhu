@@ -1,4 +1,4 @@
-// Command catalog-snapshot refreshes the compressed catalog bundled with the app. Run it through `go generate ./internal/provider`.
+// Command catalog-snapshot refreshes the compressed catalog bundled with the app. Run it through `go generate ./internal/assistant/provider`.
 package main
 
 import (

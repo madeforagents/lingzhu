@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-// Refresh the bundled snapshot with `go generate ./internal/provider`.
+// Refresh the bundled snapshot with `go generate ./internal/assistant/provider`.
 //
 //go:generate go run ./cmd/catalog-snapshot
 

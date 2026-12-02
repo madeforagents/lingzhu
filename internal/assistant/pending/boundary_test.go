@@ -24,7 +24,7 @@ func TestNoUIOrAppImports(t *testing.T) {
 		}
 		for _, imp := range file.Imports {
 			path := strings.Trim(imp.Path.Value, `"`)
-			if path == "github.com/egoist/mygo/ui" || path == "lingzhu/internal/ui/components" || path == "lingzhu/internal/app" {
+			if path == "github.com/egoist/mygo/ui" || path == "lingzhu/internal/app" || strings.HasPrefix(path, "lingzhu/internal/ui/") {
 				t.Errorf("%s imports %s", name, path)
 			}
 		}

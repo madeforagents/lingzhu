@@ -34,7 +34,7 @@ func TestViewBusinessBoundary(t *testing.T) {
 				continue
 			}
 			switch path {
-			case "github.com/egoist/mygo/ui", "lingzhu/internal/ui/components":
+			case "github.com/egoist/mygo/ui", "lingzhu/internal/ui/components", "lingzhu/internal/ui/views":
 				t.Errorf("%s imports %s", name, path)
 			}
 		}
