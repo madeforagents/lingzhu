@@ -16,7 +16,7 @@ func queuedPrompts(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 	t := c.Theme()
 	text := host.Text()
 	paused := host.QueuePaused(conv)
-	chatColumn(c, 0, 6, func() {
+	dockColumn(c, 0, 6, func() {
 		panel := ui.Column(c).
 			FillWidth().
 			Padding(8).

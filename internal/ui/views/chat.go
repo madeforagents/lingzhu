@@ -187,7 +187,7 @@ func backgroundTasks(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 		state.open = false
 		return
 	}
-	chatColumn(c, 0, ChatRowPad, func() {
+	dockColumn(c, 0, ChatRowPad, func() {
 		BackgroundTasks(c, BackgroundProps{
 			Open:   &state.open,
 			Text:   host.Text(),
@@ -323,5 +323,5 @@ func composer(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 		props.ReasoningAccessLabel = text.ReasoningLevel()
 		props.ReasoningMenu = host.ReasoningMenu(conv)
 	}
-	chatColumn(c, 0, 0, func() { components.Composer(c, props) })
+	dockColumn(c, 0, 0, func() { components.Composer(c, props) })
 }

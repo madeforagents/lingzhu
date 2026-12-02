@@ -169,14 +169,14 @@ func reasoningRow(c *ui.Context, host ChatHost, conv *agent.Conversation, m *age
 			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.TextMuted).MaxLines(1).Grow(1)
 			toolArrow(c, *open)
 		})
-		disclosure.Panel(func() { reasoningDetails(c, part) }).FillWidth()
+		disclosure.Panel(func() { reasoningDetails(c, part, nested) }).FillWidth()
 	})
 }
 
 // reasoningDetails shows a step's thinking.
-func reasoningDetails(c *ui.Context, part *agent.Part) {
+func reasoningDetails(c *ui.Context, part *agent.Part, nested bool) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
+	ui.Column(c).FillWidth().Padding(detailsTopPadding(nested), 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().
 			Margin(0, 0, 0, 6).
 			Padding(0, 0, 0, 10).
@@ -229,7 +229,7 @@ func reasoningGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, part
 // reasoningGroupDetails shows each thought of a run, a paragraph apart.
 func reasoningGroupDetails(c *ui.Context, parts []viewmodel.PartRef) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(2, 0, 6, 0).Children(func() {
+	ui.Column(c).FillWidth().Padding(detailsTopPadding(false), 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().
 			Margin(0, 0, 0, 6).
 			Padding(0, 0, 0, 10).

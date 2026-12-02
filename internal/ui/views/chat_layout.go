@@ -6,10 +6,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The chat column: one width and one gutter for the timeline, composer, chips and queue, so their edges line up.
+// The message column stays narrow for reading; the composer dock sits 12 DIP beyond each edge, as OpenCode's does.
 const (
 	ChatColumnWidth float32 = 760
 	chatGutter      float32 = 24
+	chatDockGutter  float32 = 12
+	chatDockWidth   float32 = ChatColumnWidth + 2*(chatGutter-chatDockGutter)
 )
 
 // The vertical space between rows inside a block of activity.
@@ -54,9 +56,17 @@ func activityRow(row ui.Element, nested bool) ui.Element {
 	return row
 }
 
-// chatColumn draws content in the column the messages use: the gutter outside, the width inside, centered.
-func chatColumn(c *ui.Context, top, bottom float32, children func()) {
-	ui.Column(c).FillWidth().Padding(top, chatGutter, bottom, chatGutter).Children(func() {
-		ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Children(children)
+// detailsTopPadding restores the padding a top-level row borrows back, so its opened content sits as far from the header as a nested tool's.
+func detailsTopPadding(nested bool) float32 {
+	if nested {
+		return ChatRowPad
+	}
+	return ChatRowPad - chatRowInset
+}
+
+// dockColumn draws the composer and its cards slightly wider than the message column.
+func dockColumn(c *ui.Context, top, bottom float32, children func()) {
+	ui.Column(c).FillWidth().Padding(top, chatDockGutter, bottom, chatDockGutter).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(chatDockWidth).AlignSelf(ui.Center).Children(children)
 	})
 }

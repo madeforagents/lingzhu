@@ -13,9 +13,9 @@ import (
 )
 
 // toolDetails hangs a call's output, diff or error under its row, along a quiet rail.
-func toolDetails(c *ui.Context, host ChatHost, part *agent.Part, summary, key string) {
+func toolDetails(c *ui.Context, host ChatHost, part *agent.Part, summary, key string, nested bool) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(ChatRowPad, 0, 6, 0).Children(func() {
+	ui.Column(c).FillWidth().Padding(detailsTopPadding(nested), 0, 6, 0).Children(func() {
 		ui.Column(c).FillWidth().
 			Margin(0, 0, 0, 6).
 			Padding(0, 0, 0, 10).
