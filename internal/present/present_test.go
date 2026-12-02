@@ -71,3 +71,112 @@ func TestRowsGroupActivity(t *testing.T) {
 		t.Errorf("text row %q", Text(rows[2]))
 	}
 }
+
+// A reply's last text carries its copy control, not the text a call follows.
+func TestCopyFooterPosition(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "question", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "first", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+			{Type: agent.PartText, Text: "second", Status: agent.PartDone},
+		}},
+	}}
+	marked := 0
+	for _, row := range Rows(conv, false) {
+		if row.Copy {
+			marked++
+			if got := Text(row); got != "second" {
+				t.Errorf("the copy control sits under %q", got)
+			}
+		}
+	}
+	if marked != 1 {
+		t.Errorf("%d rows carry a copy control, want 1", marked)
+	}
+}
+
+// The separate style lists reads and file changes on rows of their own.
+func TestRowsTimelineSeparate(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b"},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "edit", Input: `{"path":"main.go"}`, Diff: "--- main.go\n+++ main.go\n+one"},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "shell", Input: `{"command":"go test"}`, Output: "ok"},
+		},
+	}}}
+	rows := Rows(conv, true)
+	want := []ActivityKind{ActivityRead, ActivityFile, ActivityContext}
+	if len(rows) != len(want) {
+		t.Fatalf("%d rows, want %d", len(rows), len(want))
+	}
+	for i, kind := range want {
+		if rows[i].Kind != RowActivity || rows[i].Activity != kind {
+			t.Errorf("row %d is %d/%d, want activity/%d", i, rows[i].Kind, rows[i].Activity, kind)
+		}
+	}
+}
+
+// The last thought folds into the run of calls before the answer.
+func TestRowsFinalThoughtFolds(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
+		{ID: 1, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "plan one", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+		}},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "plan two", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b"},
+		}},
+		{ID: 3, Role: agent.RoleAssistant, Done: true, Text: "done", Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "plan three", Status: agent.PartDone},
+			{Type: agent.PartText, Text: "done", Status: agent.PartDone},
+		}},
+	}}
+	rows := Rows(conv, false)
+	folded := false
+	for _, row := range rows {
+		if row.Kind == RowActivity && len(row.Parts) == 1 && row.Parts[0].Part.Type == agent.PartReasoning {
+			t.Errorf("thought %q stands alone", row.Parts[0].Part.Text)
+		}
+		for _, part := range row.Parts {
+			if part.Message.ID == 3 && part.Part.Text == "plan three" {
+				folded = true
+			}
+		}
+	}
+	if !folded {
+		t.Error("the answer's thought is not in the run")
+	}
+}
+
+// An empty thought draws nothing and does not split a run of calls.
+func TestEmptyReasoningHidden(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartReasoning, Text: "  ", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+			{Type: agent.PartReasoning, Text: "\n", Status: agent.PartDone},
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b"},
+		},
+	}}}
+	rows := Rows(conv, false)
+	if len(rows) != 1 || rows[0].Kind != RowActivity || len(rows[0].Parts) != 2 {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+// A tool's trailing line break does not draw a blank line under its output.
+func TestTrimToolText(t *testing.T) {
+	if got := TrimToolText("1: a\n2: b\n"); got != "1: a\n2: b" {
+		t.Errorf("trimmed %q", got)
+	}
+	if got := TrimToolText("a\r\nb\r\n"); got != "a\nb" {
+		t.Errorf("trimmed %q", got)
+	}
+	if got := TrimToolText("a\n\nb\n"); got != "a\n\nb" {
+		t.Errorf("trimmed %q", got)
+	}
+}

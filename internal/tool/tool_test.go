@@ -3,10 +3,14 @@ package tool
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"lingzhu/internal/agent"
 	"lingzhu/internal/permission"
@@ -194,4 +198,301 @@ func TestRuntimeAsksAndExecutes(t *testing.T) {
 	if len(asked) != 1 || asked[0] != "read" {
 		t.Errorf("asked %v", asked)
 	}
+}
+
+// Every tool the app ships reads as the kind of work it does, and names the input a row shows.
+func TestDescribe(t *testing.T) {
+	cases := []struct {
+		name  string
+		kind  Kind
+		first string
+		path  bool
+	}{
+		{"read", KindRead, "path", true},
+		{"edit", KindEdit, "path", true},
+		{"write", KindEdit, "path", true},
+		{"glob", KindSearch, "pattern", false},
+		{"grep", KindSearch, "pattern", false},
+		{"shell", KindShell, "command", false},
+	}
+	for _, c := range cases {
+		d := Describe(c.name)
+		if d.Kind != c.kind {
+			t.Errorf("%s kind %v, want %v", c.name, d.Kind, c.kind)
+		}
+		if len(d.Summary) == 0 || d.Summary[0] != c.first {
+			t.Errorf("%s summary %q", c.name, d.Summary)
+		}
+		if d.Path != c.path {
+			t.Errorf("%s path %v, want %v", c.name, d.Path, c.path)
+		}
+	}
+}
+
+// A tool the app does not ship still names something to show.
+func TestDescribeUnknown(t *testing.T) {
+	d := Describe("mcp_thing")
+	if d.Kind != KindOther {
+		t.Errorf("kind %v", d.Kind)
+	}
+	if len(d.Summary) == 0 {
+		t.Error("no summary keys for an unknown tool")
+	}
+}
+
+// DiffStats reads a diff's file and its added and removed lines.
+func TestDiffStats(t *testing.T) {
+	path, additions, deletions := DiffStats("--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-old\n+new\n")
+	if path != "main.go" || additions != 1 || deletions != 1 {
+		t.Errorf("path %q, +%d, -%d", path, additions, deletions)
+	}
+}
+
+// DiffLines drops only the diff's own file headers, not changed lines that happen to begin with dashes or pluses.
+func TestDiffLinesKeepsChangedDashes(t *testing.T) {
+	lines := DiffLines("--- a/x\n+++ b/x\n@@ -1 +1 @@\n--- old comment\n+++ new comment\n")
+	if len(lines) != 3 || lines[1] != "--- old comment" || lines[2] != "+++ new comment" {
+		t.Errorf("lines %q", lines)
+	}
+}
+
+// A diff longer than the bound is cut, with a marker where it stopped.
+func TestDiffLinesBound(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("--- a/x\n+++ b/x\n")
+	for i := 0; i < diffMaxLines+10; i++ {
+		b.WriteString("+line\n")
+	}
+	lines := DiffLines(b.String())
+	if len(lines) != diffMaxLines+1 || lines[len(lines)-1] != "…" {
+		t.Errorf("%d lines, last %q", len(lines), lines[len(lines)-1])
+	}
+}
+
+// ShellExit reads the exit code a shell result appended to its output.
+func TestShellExit(t *testing.T) {
+	if code, ok := ShellExit("out\n(exit code 2)\n"); !ok || code != 2 {
+		t.Errorf("exit %d, %v", code, ok)
+	}
+	if _, ok := ShellExit("all good\n"); ok {
+		t.Error("read an exit code from a successful command")
+	}
+}
+
+// A timed-out shell result is told apart from a successful one.
+func TestShellTimedOut(t *testing.T) {
+	if !ShellTimedOut("out\n(command timed out after 2m0s)") {
+		t.Error("missed a timeout")
+	}
+	if !ShellTimedOut("out\n(command timed out after 2m0s)\n") {
+		t.Error("missed a timeout with a trailing line break")
+	}
+	if ShellTimedOut("out\n(exit code 1)") {
+		t.Error("read a timeout from a failed command")
+	}
+	if ShellTimedOut("grep: (command timed out after 2m0s)\nmore output\n") {
+		t.Error("read a timeout from command output")
+	}
+}
+
+// A long output is cut, its full text is kept, and a shell's ending stays on the row.
+func TestClipOutputKeepsFullText(t *testing.T) {
+	runtime := NewRuntime(t.TempDir(), "ses_test", nil)
+	kept := ""
+	runtime.SetOutputSaver(func(text string) (string, error) {
+		kept = text
+		return "out_1", nil
+	})
+	full := strings.Repeat("line\n", 3000) + "(exit code 2)"
+	result := runtime.clip(agent.ToolResult{Output: full})
+	if !result.Truncated || result.OutputID != "out_1" {
+		t.Fatalf("result %+v", result)
+	}
+	if !strings.Contains(result.Output, "output truncated") ||
+		!strings.Contains(result.Output, "(exit code 2)") ||
+		!strings.Contains(result.Output, "full output kept") {
+		t.Errorf("preview %q", result.Output)
+	}
+	if kept != full {
+		t.Errorf("kept output is %d bytes, want %d", len(kept), len(full))
+	}
+}
+
+// A short output is left alone.
+func TestClipOutputKeepsShortText(t *testing.T) {
+	runtime := NewRuntime(t.TempDir(), "ses_test", nil)
+	runtime.SetOutputSaver(func(text string) (string, error) { return "out_1", nil })
+	result := runtime.clip(agent.ToolResult{Output: "ok\n"})
+	if result.Truncated || result.OutputID != "" || result.Output != "ok\n" {
+		t.Errorf("result %+v", result)
+	}
+}
+
+// A single very long line is cut without splitting a character.
+func TestClipOutputLongLine(t *testing.T) {
+	runtime := NewRuntime(t.TempDir(), "ses_test", nil)
+	runtime.SetOutputSaver(func(text string) (string, error) { return "out_1", nil })
+	result := runtime.clip(agent.ToolResult{Output: strings.Repeat("灵", maxOutputBytes)})
+	if !result.Truncated {
+		t.Fatal("not truncated")
+	}
+	if !strings.Contains(result.Output, "output truncated") {
+		t.Errorf("preview %q", result.Output)
+	}
+}
+
+func TestQuestionAsksAndFormats(t *testing.T) {
+	env := testEnv(t)
+	var asked []QuestionPrompt
+	env.Ask = func(_ context.Context, questions []QuestionPrompt) ([][]string, error) {
+		asked = questions
+		return [][]string{{"Fast", "Safe"}, nil, {"custom"}}, nil
+	}
+	result := runTool(t, Ask{}, env, askInput{Questions: []QuestionPrompt{
+		{Question: "Which?", Options: []QuestionOption{{Label: "Fast"}, {Label: "Safe"}}, Multiple: true},
+		{Question: "Anything?"},
+		{Question: "Name?"},
+	}})
+	if len(asked) != 3 || asked[0].Question != "Which?" {
+		t.Fatalf("asked %+v", asked)
+	}
+	for _, want := range []string{`"Which?"="Fast, Safe"`, `"Anything?"="Unanswered"`, `"Name?"="custom"`} {
+		if !strings.Contains(result.Output, want) {
+			t.Errorf("output %q lacks %q", result.Output, want)
+		}
+	}
+}
+
+func TestQuestionRejectsBadInput(t *testing.T) {
+	env := testEnv(t)
+	cases := []string{
+		`{"questions":[]}`,
+		`{"questions":[{"question":"  "}]}`,
+		`{"questions":[{"question":"x","options":[{"label":""}]}]}`,
+	}
+	for _, input := range cases {
+		if _, err := (Ask{}).Run(context.Background(), json.RawMessage(input), env); err == nil {
+			t.Errorf("accepted %s", input)
+		}
+	}
+	if _, err := (Ask{}).Run(context.Background(), json.RawMessage(`{"questions":[{"question":"x"}]}`), env); err == nil {
+		t.Error("asked without a handler")
+	}
+}
+
+// A running command reports what it has printed, so the view can show it before the command ends.
+func TestShellProgressReportsOutput(t *testing.T) {
+	buf := &cappedBuffer{limit: 1024}
+	var reports []string
+	ctx := agent.WithToolProgress(context.Background(), func(progress agent.ToolProgress) {
+		reports = append(reports, progress.Output)
+	})
+	w := &shellProgress{buf: buf, progress: newProgressThrottle(ctx)}
+	if _, err := w.Write([]byte("first\n")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(120 * time.Millisecond)
+	if _, err := w.Write([]byte("second\n")); err != nil {
+		t.Fatal(err)
+	}
+	if len(reports) < 2 {
+		t.Fatalf("reports %q", reports)
+	}
+	if reports[0] != "first\n" {
+		t.Errorf("first report %q", reports[0])
+	}
+	if last := reports[len(reports)-1]; last != "first\nsecond\n" {
+		t.Errorf("last report %q", last)
+	}
+}
+
+func fetchServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/json":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"ok":true}`)
+		case "/missing":
+			http.NotFound(w, r)
+		default:
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, `<html><head><title>Hidden title</title><style>.x{}</style></head><body>
+				<h1>Docs</h1>
+				<p>Hello <strong>world</strong> and <a href="/guide">guide</a>.</p>
+				<script>bad()</script>
+				<ul><li>One</li><li>Two</li></ul>
+				<pre><code>a := 1
+b := 2</code></pre>
+			</body></html>`)
+		}
+	}))
+}
+
+func TestWebFetchReadsHTML(t *testing.T) {
+	server := fetchServer(t)
+	defer server.Close()
+	env := testEnv(t)
+	result := runTool(t, WebFetch{}, env, webFetchInput{URL: server.URL + "/docs"})
+	out := result.Output
+	for _, want := range []string{"# Docs", "Hello **world**", "[guide](/guide)", "- One", "a := 1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("markdown %q lacks %q", out, want)
+		}
+	}
+	for _, unwanted := range []string{"Hidden title", "bad()", ".x{}"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("markdown keeps %q: %q", unwanted, out)
+		}
+	}
+	text := runTool(t, WebFetch{}, env, webFetchInput{URL: server.URL, Format: "text"}).Output
+	if strings.Contains(text, "# Docs") || strings.Contains(text, "**world**") {
+		t.Errorf("text has markup: %q", text)
+	}
+	if !strings.Contains(text, "Docs") || !strings.Contains(text, "One") {
+		t.Errorf("text misses content: %q", text)
+	}
+	html := runTool(t, WebFetch{}, env, webFetchInput{URL: server.URL, Format: "html"}).Output
+	if !strings.Contains(html, "<h1>Docs</h1>") {
+		t.Errorf("html %q", html)
+	}
+}
+
+func TestWebFetchJSONAndErrors(t *testing.T) {
+	server := fetchServer(t)
+	defer server.Close()
+	env := testEnv(t)
+	jsonOut := runTool(t, WebFetch{}, env, webFetchInput{URL: server.URL + "/json"}).Output
+	if !strings.Contains(jsonOut, "```json") || !strings.Contains(jsonOut, `"ok":true`) {
+		t.Errorf("json %q", jsonOut)
+	}
+	for _, input := range []webFetchInput{
+		{URL: server.URL + "/missing"},
+		{URL: "ftp://example.com/file"},
+		{URL: "https://user:pass@example.com/"},
+		{URL: server.URL, Format: "pdf"},
+	} {
+		if _, err := (WebFetch{}).Run(context.Background(), mustJSON(t, input), env); err == nil {
+			t.Errorf("accepted %+v", input)
+		}
+	}
+}
+
+func TestWebFetchRequests(t *testing.T) {
+	requests, err := WebFetch{}.Requests(json.RawMessage(`{"url":"https://example.com/a#part"}`), Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 1 || requests[0].Action != "webfetch" || requests[0].Resources[0] != "https://example.com/a" {
+		t.Errorf("requests %+v", requests)
+	}
+}
+
+func mustJSON(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

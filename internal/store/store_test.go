@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"lingzhu/internal/agent"
+	"lingzhu/internal/job"
 	"lingzhu/internal/permission"
 	"lingzhu/internal/provider"
 )
@@ -668,5 +669,257 @@ func TestChatsNormalize(t *testing.T) {
 func TestOpenWithoutDir(t *testing.T) {
 	if _, err := Open(""); err == nil {
 		t.Error("no error for an empty directory")
+	}
+}
+
+// The catalog body and its last check survive a reopened database.
+func TestCatalogCacheRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := CatalogCache{
+		UpdatedAt: 1700000000000,
+		Digest:    "digest",
+		Body:      `{"p":{"models":{"m":{"reasoning":true}}}}`,
+	}
+	meta := CatalogMeta{UpdatedAt: 1700000001000, Digest: "digest", ETag: `"v1"`}
+	if err := s.SaveCatalogCache(cache); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveCatalogMeta(meta); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	gotCache, gotMeta, found, err := s.LoadCatalogCache()
+	if err != nil || !found {
+		t.Fatalf("cache %+v %+v %v %v", gotCache, gotMeta, found, err)
+	}
+	if gotCache != cache || gotMeta != meta {
+		t.Errorf("cache %+v meta %+v", gotCache, gotMeta)
+	}
+}
+
+// A corrupt cached body is dropped instead of blocking the next fetch.
+func TestCatalogCacheDropsCorruptBody(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES (?, ?)",
+		catalogCacheKey, `{"updatedAt":1,"body":`,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, found, err := s.LoadCatalogCache(); err != nil || found {
+		t.Fatalf("found %v, err %v", found, err)
+	}
+	var count int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM app_state WHERE key = ?", catalogCacheKey).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Errorf("corrupt cache left %d rows", count)
+	}
+}
+
+// A save updates what changed, removes what is gone, and keeps the rows that are still there, so a long conversation is not rewritten each time.
+func TestSaveChatsIncremental(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	conv := agent.NewConversation(1)
+	conv.Title = "kept"
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "hi", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Text: "old", Done: true},
+	}
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+
+	conv.Messages = conv.Messages[:1]
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 3, Role: agent.RoleAssistant, Text: "new", Done: true})
+	conv.Title = "changed"
+	second := agent.NewConversation(2)
+	second.Title = "second"
+	if err := s.SaveChats(Chats{Selected: 2, Conversations: []*agent.Conversation{conv, second}}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Selected != 2 || len(got.Conversations) != 2 {
+		t.Fatalf("state %+v", got)
+	}
+	if got.Conversations[0].Title != "changed" {
+		t.Errorf("title %q", got.Conversations[0].Title)
+	}
+	msgs := got.Conversations[0].Messages
+	if len(msgs) != 2 || msgs[1].ID != 3 || msgs[1].Text != "new" {
+		t.Errorf("messages %+v", msgs)
+	}
+
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Conversations) != 1 || got.Conversations[0].ID != 1 {
+		t.Errorf("conversations after removing one: %+v", got.Conversations)
+	}
+	var count int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM messages WHERE conversation_id = 2").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Errorf("%d messages left for the removed conversation", count)
+	}
+}
+
+// A message that changes in place keeps its conversation and is updated.
+func TestSaveChatsUpdatesMessage(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	conv := agent.NewConversation(1)
+	conv.Messages = []*agent.Message{{ID: 1, Role: agent.RoleAssistant, Text: "partial"}}
+	if err := s.SaveChats(Chats{Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	conv.Messages[0].Text = "whole"
+	conv.Messages[0].Done = true
+	if err := s.SaveChats(Chats{Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Conversations) != 1 || len(got.Conversations[0].Messages) != 1 {
+		t.Fatalf("state %+v", got)
+	}
+	message := got.Conversations[0].Messages[0]
+	if message.Text != "whole" || !message.Done {
+		t.Errorf("message %+v", message)
+	}
+}
+
+// Background commands survive a database round trip and keep their final state.
+func TestJobRoundTrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	record := job.Record{
+		ID:             "job_1",
+		ConversationID: 7,
+		Command:        "go test ./...",
+		Workdir:        "C:/work",
+		OutputID:       "out_1",
+		PID:            123,
+		Status:         job.Running,
+		StartedAt:      10,
+	}
+	if err := s.SaveJob(record); err != nil {
+		t.Fatal(err)
+	}
+	records, err := s.LoadJobs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].Command != record.Command || records[0].Status != job.Running {
+		t.Fatalf("loaded %+v", records)
+	}
+	record.Status = job.Done
+	record.ExitCode = 0
+	record.CompletedAt = 20
+	record.Notified = true
+	if err := s.FinishJob(record); err != nil {
+		t.Fatal(err)
+	}
+	records, err = s.LoadJobs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].Status != job.Done || !records[0].Notified || records[0].CompletedAt != 20 {
+		t.Errorf("finished %+v", records)
+	}
+}
+
+// A kept output is read back by its id, and a cleanup drops only the old ones.
+func TestOutputRoundTrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	id, err := s.SaveOutput("full output")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, ok, err := s.LoadOutput(id)
+	if err != nil || !ok || text != "full output" {
+		t.Fatalf("output %q %v %v", text, ok, err)
+	}
+	if _, ok, err := s.LoadOutput("missing"); err != nil || ok {
+		t.Errorf("missing output %v %v", ok, err)
+	}
+	if err := s.CleanupOutputs(time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := s.LoadOutput(id); err != nil || ok {
+		t.Errorf("output outlived its cleanup: %v %v", ok, err)
+	}
+}
+
+// A state value survives a database round trip.
+func TestStateRoundTrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, ok, err := s.LoadState("windowStates"); err != nil || ok {
+		t.Fatalf("state before saving: %v %v", ok, err)
+	}
+	if err := s.SaveState("windowStates", `{"main":{}}`); err != nil {
+		t.Fatal(err)
+	}
+	value, ok, err := s.LoadState("windowStates")
+	if err != nil || !ok || value != `{"main":{}}` {
+		t.Fatalf("state %q %v %v", value, ok, err)
+	}
+	if err := s.SaveState("windowStates", `{"main":{"x":1}}`); err != nil {
+		t.Fatal(err)
+	}
+	if value, _, _ := s.LoadState("windowStates"); value != `{"main":{"x":1}}` {
+		t.Errorf("state was not replaced: %q", value)
 	}
 }

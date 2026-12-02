@@ -206,3 +206,172 @@ func TestQueueRestoresPaused(t *testing.T) {
 		t.Errorf("queue text %q", b.chats[0].Queued[0])
 	}
 }
+
+// The row projection is reused while the messages' shape holds, and rebuilt when a message appears, gains a part or gains text.
+func TestRowsCache(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "hi", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+		}},
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	first := a.view.rows[conv.ID]
+	if first == nil {
+		t.Fatal("no projection kept")
+	}
+	tt.Frame()
+	if a.view.rows[conv.ID] != first {
+		t.Error("the projection was rebuilt without a change")
+	}
+
+	conv.Messages = append(conv.Messages, &agent.Message{ID: 3, Role: agent.RoleAssistant, Text: "done", Done: true})
+	tt.Frame()
+	if a.view.rows[conv.ID] == first {
+		t.Error("the projection was reused after a message appeared")
+	}
+
+	before := a.view.rows[conv.ID]
+	conv.Messages[1].Parts = append(conv.Messages[1].Parts, agent.Part{
+		Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b",
+	})
+	tt.Frame()
+	if a.view.rows[conv.ID] == before {
+		t.Error("the projection was reused after a part appeared")
+	}
+	if !tt.HasText("读取 2 个文件") {
+		t.Errorf("the two calls did not group: %q", tt.Texts())
+	}
+}
+
+// A text part that gains text between two calls breaks their run, so the projection is rebuilt then too.
+func TestRowsCachePartGainsText(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+		}},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b"},
+		}},
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText("读取 2 个文件") {
+		t.Fatalf("no group in %q", tt.Texts())
+	}
+	before := a.view.rows[conv.ID]
+
+	conv.Messages[0].Parts = append(conv.Messages[0].Parts, agent.Part{Type: agent.PartText, Text: "answer", Status: agent.PartDone})
+	tt.Frame()
+	if a.view.rows[conv.ID] == before {
+		t.Error("the projection was reused after a text part gained text")
+	}
+	if tt.HasText("读取 2 个文件") {
+		t.Errorf("the calls still group across a reply: %q", tt.Texts())
+	}
+}
+
+// Closing a conversation drops its projection.
+func TestRowsCacheDropped(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{ID: 1, Role: agent.RoleUser, Text: "hi", Done: true}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if a.view.rows[conv.ID] == nil {
+		t.Fatal("no projection kept")
+	}
+	a.closeChat(conv.ID)
+	if a.view.rows[conv.ID] != nil {
+		t.Error("the projection outlived its conversation")
+	}
+}
+
+// Closing a temporary conversation drops the rows the view kept for it.
+func TestViewForgetsClosedChat(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{ID: 1, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+		{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"a.go"}`, Output: "a"},
+	}}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if len(a.view.openParts) == 0 || len(a.view.lists) == 0 {
+		t.Fatalf("nothing kept: parts %d, lists %d", len(a.view.openParts), len(a.view.lists))
+	}
+	a.closeChat(conv.ID)
+	if len(a.view.openParts) != 0 || len(a.view.lists) != 0 {
+		t.Errorf("rows after closing: parts %d, lists %d", len(a.view.openParts), len(a.view.lists))
+	}
+}
+
+// Reading older messages offers a way back to the newest one, and taking it scrolls there.
+func TestJumpToLatest(t *testing.T) {
+	a := New()
+	conv := a.current()
+	for i := 0; i < 40; i++ {
+		role := agent.RoleUser
+		if i%2 == 1 {
+			role = agent.RoleAssistant
+		}
+		conv.Messages = append(conv.Messages, &agent.Message{
+			ID:   uint64(i + 1),
+			Role: role,
+			Text: "message",
+			Done: true,
+		})
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if tt.HasText(a.text.JumpToLatest()) {
+		t.Fatalf("the offer shows while the newest message is in view: %q", tt.Texts())
+	}
+
+	list := a.view.listFor(conv.ID)
+	list.ScrollTo(0, ui.Start)
+	tt.Frame()
+	if !tt.HasText(a.text.JumpToLatest()) {
+		t.Fatalf("no offer after scrolling away: %q", tt.Texts())
+	}
+
+	if err := tt.Click(a.text.JumpToLatest()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !list.AtEnd() {
+		t.Error("the list did not go back to the end")
+	}
+	if tt.HasText(a.text.JumpToLatest()) {
+		t.Errorf("the offer stayed after going back: %q", tt.Texts())
+	}
+}
+
+// The timeline style survives a reopen.
+func TestTimelineStylePersists(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	a.setTimelineStyle(timelineSeparate)
+	if err := a.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	a.store = nil
+
+	b := New()
+	b.dataDir = a.dataDir
+	if err := b.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	b.loadTimelineStyle()
+	if b.timelineStyle != timelineSeparate {
+		t.Errorf("timeline style %q after reopen", b.timelineStyle)
+	}
+}

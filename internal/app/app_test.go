@@ -2,6 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -10,7 +16,10 @@ import (
 	"lingzhu/internal/agent"
 	"lingzhu/internal/llm"
 	"lingzhu/internal/provider"
+	"lingzhu/internal/store"
+	"lingzhu/internal/tool"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -763,29 +772,6 @@ func TestSearchOutside(t *testing.T) {
 	}
 }
 
-// The relative time of a result follows OpenCode's short wording.
-func TestRelativeTime(t *testing.T) {
-	a := New()
-	now := time.Now()
-	cases := []struct {
-		at   time.Time
-		want string
-	}{
-		{now, "刚刚"},
-		{now.Add(-2 * time.Minute), "2分钟前"},
-		{now.Add(-3 * time.Hour), "3小时前"},
-		{now.Add(-2 * 24 * time.Hour), "2天前"},
-	}
-	for _, c := range cases {
-		if got := a.relativeTime(c.at); got != c.want {
-			t.Errorf("%v: %q", c.at, got)
-		}
-	}
-	if got := a.relativeTime(time.Time{}); got != "" {
-		t.Errorf("zero time says %q", got)
-	}
-}
-
 // The arrows move the search highlight, and Enter opens it.
 func TestSearchKeys(t *testing.T) {
 	a := newTestApp(t)
@@ -827,33 +813,6 @@ func TestSearchKeys(t *testing.T) {
 	tt.Frame()
 	if a.current() != a.chats[1] {
 		t.Errorf("chose %q after Up", a.current().Title)
-	}
-}
-
-// The search matches labels without case and message text, and shows every conversation for an empty query.
-func TestSearchResults(t *testing.T) {
-	a := newTestApp(t)
-	a.current().Title = "Go 并发"
-	a.newChat().Title = "SQL 索引"
-	a.view.search.query = "sql"
-	if got := a.searchResults(); len(got) != 1 || got[0].Title != "SQL 索引" {
-		t.Fatalf("search results %+v", got)
-	}
-	a.view.search.query = "不存在"
-	if got := a.searchResults(); len(got) != 0 {
-		t.Fatalf("%d results for a missing query", len(got))
-	}
-	a.view.search.query = ""
-	if got := a.searchResults(); len(got) != 2 {
-		t.Fatalf("%d results for an empty query", len(got))
-	}
-	if !a.send(a.current(), "讨论并发安全") {
-		t.Fatal("could not send")
-	}
-	a.view.search.query = "并发安全"
-	got := a.searchResults()
-	if len(got) != 1 || got[0].Title != "SQL 索引" {
-		t.Fatalf("search results %+v", got)
 	}
 }
 
@@ -1117,5 +1076,430 @@ func TestHoverCloseChat(t *testing.T) {
 	}
 	if len(a.chats) != 2 || !a.chats[0].Closed || a.current().Title != "保留的会话" {
 		t.Errorf("chats after hover close: %+v", a.chats)
+	}
+}
+
+// testReply is what the model in tests streams back.
+const testReply = "test reply"
+
+// newTestApp returns an app whose configured provider is a local test server that streams testReply.
+func newTestApp(t *testing.T) *App {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"content":"`+testReply+`"}}]}`+"\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	a := New()
+	a.providers = []provider.Config{{
+		ID: "test", Preset: provider.Custom, Name: "Test",
+		BaseURL: srv.URL, Models: []provider.Model{{ID: "test", Name: "Test", Tools: true}},
+	}}
+	return a
+}
+
+// Typing pauses before the draft is written, so a fast typist writes the database once instead of on every key.
+func TestDraftSaveDebounced(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("a")
+	tt.Type("b")
+	tt.Type("c")
+	if len(a.drafts) != 1 {
+		t.Fatalf("%d drafts waiting", len(a.drafts))
+	}
+	stored, err := a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 0 {
+		t.Fatalf("a draft was written before typing paused: %+v", stored.Conversations)
+	}
+}
+
+// A draft is written once typing pauses.
+func TestDraftSaveAfterPause(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("paused")
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		stored, err := a.store.LoadChats()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(stored.Conversations) == 1 && stored.Conversations[0].Draft == "paused" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("the draft was never written after the pause")
+}
+
+// Closing the app writes a draft still waiting, so nothing is lost.
+func TestDraftSaveOnClose(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("unsent")
+	a.Close()
+
+	s, err := store.Open(a.dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	stored, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 1 || stored.Conversations[0].Draft != "unsent" {
+		t.Errorf("draft after close: %+v", stored.Conversations)
+	}
+}
+
+// Closing a draft drops its pending write, so it does not come back.
+func TestDraftSaveCanceledOnClose(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("temporary")
+	a.closeChat(a.current().ID)
+	time.Sleep(draftDelay + 300*time.Millisecond)
+	stored, err := a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 0 {
+		t.Errorf("a closed draft came back: %+v", stored.Conversations)
+	}
+}
+
+// A model failure reads in the interface's language, whatever its kind.
+func TestModelError(t *testing.T) {
+	a := New()
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{&llm.Error{Kind: llm.ErrStatus, Status: "401 Unauthorized", Body: "bad key"}, a.text.ModelStatus("401 Unauthorized", "bad key")},
+		{&llm.Error{Kind: llm.ErrParse, Err: errors.New("bad json")}, a.text.ModelParse("bad json")},
+		{&llm.Error{Kind: llm.ErrServer, Message: "rate limit"}, a.text.ModelServer("rate limit")},
+		{&llm.Error{Kind: llm.ErrRead, Err: errors.New("reset")}, a.text.ModelRead("reset")},
+		{&llm.Error{Kind: llm.ErrIdle, Err: errors.New("i/o timeout")}, a.text.ModelIdle()},
+	}
+	for _, c := range cases {
+		if got := a.modelError(c.err); got != c.want {
+			t.Errorf("%v says %q, want %q", c.err, got, c.want)
+		}
+	}
+	if got := a.modelError(errors.New("plain")); got != "plain" {
+		t.Errorf("a plain error says %q", got)
+	}
+}
+
+// A notice draws as a quiet line in the conversation.
+func TestInstructionsNoticeRow(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{{
+		ID:   1,
+		Role: agent.RoleNotice,
+		Text: a.text.InstructionsUpdated("AGENTS.md"),
+		Done: true,
+	}}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.InstructionsUpdated("AGENTS.md")) {
+		t.Errorf("no notice in %q", tt.Texts())
+	}
+}
+
+// Changed files inside the workspace are named relative to it.
+func TestInstructionNoticePaths(t *testing.T) {
+	a := New()
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, "AGENTS.md")
+	got := a.instructionNotice(workspace, agent.InstructionChange{Changed: []string{path}})
+	if !strings.Contains(got, "AGENTS.md") {
+		t.Errorf("notice %q", got)
+	}
+}
+
+// The window states are kept in the database, so the app's data is one file.
+func TestWindowStatesInStore(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	states, err := a.LoadWindowStates()
+	if err != nil || len(states) != 0 {
+		t.Fatalf("states before saving: %v %v", states, err)
+	}
+	want := map[string]mygo.WindowState{"main": {X: 10, Y: 20, Width: 1000, Height: 700}}
+	if err := a.SaveWindowStates(want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.LoadWindowStates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["main"] != want["main"] {
+		t.Errorf("state %+v, want %+v", got["main"], want["main"])
+	}
+}
+
+// Without a database the window states are not kept, and the window opens with its options.
+func TestWindowStatesWithoutStore(t *testing.T) {
+	a := New()
+	if _, err := a.LoadWindowStates(); err == nil {
+		t.Error("a window state was read without a store")
+	}
+	if err := a.SaveWindowStates(map[string]mygo.WindowState{"main": {Width: 1}}); err == nil {
+		t.Error("a window state was saved without a store")
+	}
+}
+
+// Conversations without a workspace use the default folder, and new chats keep it.
+func TestDefaultWorkspace(t *testing.T) {
+	a := New()
+	dir := filepath.Join(t.TempDir(), a.text.DefaultWorkspaceName())
+	a.setDefaultWorkspace(dir)
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("default workspace was not created: %v", err)
+	}
+	if got := a.current().Workspace; got != dir {
+		t.Errorf("workspace %q, want %q", got, dir)
+	}
+	if got := a.newChat().Workspace; got != dir {
+		t.Errorf("new chat workspace %q, want %q", got, dir)
+	}
+}
+
+// A conversation that already chose a workspace keeps it.
+func TestDefaultWorkspaceKeepsChoice(t *testing.T) {
+	a := New()
+	chosen := t.TempDir()
+	a.current().Workspace = chosen
+	other := filepath.Join(t.TempDir(), a.text.DefaultWorkspaceName())
+	a.setDefaultWorkspace(other)
+	if got := a.current().Workspace; got != chosen {
+		t.Errorf("workspace %q, want %q", got, chosen)
+	}
+}
+
+// The draft's workspace chip lists recent folders, and choosing one moves the conversation and the latest choice to it.
+func TestWorkspaceMenu(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	alpha := filepath.Join(t.TempDir(), "alpha")
+	beta := filepath.Join(t.TempDir(), "beta")
+	conv := a.current()
+	conv.Workspace = alpha
+	a.rememberWorkspace(alpha)
+	a.rememberWorkspace(beta)
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if err := tt.Click("选择工作区"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("alpha") || !tt.HasText("beta") || !tt.HasText("添加工作区…") {
+		t.Fatalf("menu in %q", tt.Texts())
+	}
+	if err := tt.Click("beta"); err != nil {
+		t.Fatal(err)
+	}
+	if conv.Workspace != beta {
+		t.Errorf("workspace %q, want %q", conv.Workspace, beta)
+	}
+	if want := []string{beta, alpha}; !slices.Equal(a.recentWorkspaces, want) {
+		t.Errorf("recent workspaces %+v, want %+v", a.recentWorkspaces, want)
+	}
+}
+
+// Recent workspaces come back after the app reopens its database.
+func TestRecentWorkspacesPersist(t *testing.T) {
+	dir := t.TempDir()
+	a := New()
+	a.dataDir = dir
+	alpha := filepath.Join(t.TempDir(), "alpha")
+	beta := filepath.Join(t.TempDir(), "beta")
+	a.rememberWorkspace(alpha)
+	a.rememberWorkspace(beta)
+	a.Close()
+
+	b := New()
+	b.dataDir = dir
+	defer b.Close()
+	if err := b.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	b.loadRecentWorkspaces()
+	if want := []string{beta, alpha}; !slices.Equal(b.recentWorkspaces, want) {
+		t.Errorf("reloaded %+v, want %+v", b.recentWorkspaces, want)
+	}
+}
+
+// The menu includes the folders the open conversations use.
+func TestSeedRecentWorkspaces(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Workspace = filepath.Join(t.TempDir(), "alpha")
+	a.defaultWorkspace = filepath.Join(t.TempDir(), "fallback")
+	a.seedRecentWorkspaces()
+	if want := []string{conv.Workspace, a.defaultWorkspace}; !slices.Equal(a.recentWorkspaces, want) {
+		t.Errorf("seeded %+v, want %+v", a.recentWorkspaces, want)
+	}
+	a.recentWorkspaces = []string{a.defaultWorkspace, conv.Workspace}
+	a.seedRecentWorkspaces()
+	if len(a.recentWorkspaces) != 2 {
+		t.Errorf("seeded duplicates: %+v", a.recentWorkspaces)
+	}
+}
+
+// A workspace chosen for a saved conversation is written to the database.
+func TestChooseWorkspaceSavesChat(t *testing.T) {
+	a := newTestApp(t)
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	if !a.send(a.current(), "hi") {
+		t.Fatal("send refused")
+	}
+	dir := filepath.Join(t.TempDir(), "project")
+	a.chooseWorkspace(a.current(), dir)
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 1 || stored.Conversations[0].Workspace != dir {
+		t.Errorf("stored workspace %+v", stored.Conversations)
+	}
+	if len(a.recentWorkspaces) == 0 || a.recentWorkspaces[0] != dir {
+		t.Errorf("recent workspaces %+v", a.recentWorkspaces)
+	}
+	if a.defaultWorkspace != dir {
+		t.Errorf("default workspace %q, want %q", a.defaultWorkspace, dir)
+	}
+}
+
+// The question dialog collects choices and custom text, one question at a time.
+func TestQuestionDialogAnswers(t *testing.T) {
+	a := New()
+	a.current().Messages = []*agent.Message{{ID: 1, Role: agent.RoleUser, Text: "go", Done: true}}
+	prompt := newQuestionPrompt([]tool.QuestionPrompt{
+		{Question: "Pick one", Options: []tool.QuestionOption{{Label: "Fast"}, {Label: "Safe"}}},
+		{Question: "Anything else?"},
+	})
+	a.question.Enqueue(prompt)
+	a.showQuestion()
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText("Pick one") || !tt.HasText("问题 1/2") {
+		t.Fatalf("no first question in %q", tt.Texts())
+	}
+	if err := tt.Click("Fast"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !prompt.optionSelected(0) {
+		t.Fatal("option was not selected")
+	}
+	if err := tt.Click("下一步"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("Anything else?") {
+		t.Fatalf("no second question in %q", tt.Texts())
+	}
+	prompt.custom[1] = "a note"
+	if err := tt.Click("提交"); err != nil {
+		t.Fatal(err)
+	}
+	result := <-prompt.reply
+	if result.err != nil {
+		t.Fatal(result.err)
+	}
+	if len(result.answers) != 2 || len(result.answers[0]) != 1 || result.answers[0][0] != "Fast" ||
+		len(result.answers[1]) != 1 || result.answers[1][0] != "a note" {
+		t.Errorf("answers %+v", result.answers)
+	}
+	if a.question.Current() != nil || a.view.questionOpen {
+		t.Error("dialog stayed open")
+	}
+}
+
+// Multiple choice toggles, single choice replaces, and custom text joins the selected labels.
+func TestQuestionChoices(t *testing.T) {
+	questions := []tool.QuestionPrompt{{
+		Question: "Pick",
+		Options:  []tool.QuestionOption{{Label: "Fast"}, {Label: "Safe"}},
+		Multiple: true,
+	}}
+	prompt := newQuestionPrompt(questions)
+	prompt.toggleOption(0)
+	prompt.toggleOption(1)
+	prompt.toggleOption(0)
+	if prompt.optionSelected(0) || !prompt.optionSelected(1) {
+		t.Fatalf("multiple selection %+v", prompt.selected)
+	}
+	prompt.custom[0] = "Or both"
+	answers := prompt.answers()
+	if len(answers[0]) != 2 || answers[0][0] != "Safe" || answers[0][1] != "Or both" {
+		t.Errorf("answers %+v", answers)
+	}
+	prompt.questions[0].Multiple = false
+	prompt.toggleOption(0)
+	if !prompt.optionSelected(0) || prompt.optionSelected(1) {
+		t.Errorf("single selection %+v", prompt.selected)
+	}
+}
+
+// The question tool reaches the app's answer hook through the runtime.
+func TestToolRuntimeQuestion(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Workspace = t.TempDir()
+	a.questionAnswer = func(questions []tool.QuestionPrompt) ([][]string, error) {
+		if len(questions) != 1 || questions[0].Question != "Continue?" {
+			return nil, errQuestionDismissed
+		}
+		return [][]string{{"Yes"}}, nil
+	}
+	runtime := a.toolRuntime(conv)
+	result, err := runtime.Execute(context.Background(), agent.ToolCall{
+		ID:        "call_1",
+		Name:      "question",
+		Arguments: `{"questions":[{"question":"Continue?"}]}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Output, `"Continue?"="Yes"`) {
+		t.Errorf("output %q", result.Output)
 	}
 }
