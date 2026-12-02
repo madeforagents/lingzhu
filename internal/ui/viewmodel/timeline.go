@@ -495,23 +495,12 @@ func markCopy(rows []Row, running bool) {
 	}
 }
 
-// gapAfter is the space below a row: a user's turn stands apart, prose sits a step from activity, and activity runs close.
-func gapAfter(row, next Row) float32 {
-	switch {
-	case userRow(next):
+// gapAfter keeps assistant rows evenly spaced, with a wider boundary before a user's turn.
+func gapAfter(_ Row, next Row) float32 {
+	if userRow(next) {
 		return GapTurn
-	case userRow(row) || row.Kind == RowCompaction || next.Kind == RowCompaction:
-		return GapBlock
 	}
-	if line(row) != line(next) {
-		return GapBlock
-	}
-	return GapInline
-}
-
-// line reports whether a row is a line of activity rather than the agent's prose.
-func line(row Row) bool {
-	return row.Kind == RowActivity
+	return GapBlock
 }
 
 // partKind numbers a part type, so the signature mixes a stable value.
