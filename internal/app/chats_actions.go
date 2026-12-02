@@ -3,8 +3,8 @@ package app
 import (
 	"strconv"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/present"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/ui/viewmodel"
 )
 
 // newChat adds a temporary conversation and shows it. It becomes a saved conversation when its first message is sent.

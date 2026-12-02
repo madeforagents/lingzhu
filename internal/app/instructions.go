@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"lingzhu/internal/agent"
+	"lingzhu/internal/assistant/agent"
 
 	"github.com/egoist/mygo"
 )

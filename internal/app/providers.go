@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/provider"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/assistant/provider"
 )
 
 // modelLister reads a provider's models; tests replace it.

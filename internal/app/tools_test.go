@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/permission"
-	"lingzhu/internal/present"
-	"lingzhu/internal/provider"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/assistant/permission"
+	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/ui/viewmodel"
 
 	"github.com/egoist/mygo/ui"
 )

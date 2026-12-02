@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/present"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/ui/viewmodel"
 
 	"github.com/egoist/mygo/ui"
 )

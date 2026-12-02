@@ -3,12 +3,12 @@ package app
 import (
 	"fmt"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/components"
-	"lingzhu/internal/job"
+	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/locales"
-	"lingzhu/internal/present"
-	"lingzhu/internal/views"
+	"lingzhu/internal/ui/components"
+	"lingzhu/internal/ui/viewmodel"
+	"lingzhu/internal/ui/views"
+	"lingzhu/internal/workspace/job"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"

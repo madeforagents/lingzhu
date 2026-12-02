@@ -3,8 +3,8 @@ package app
 import (
 	"strconv"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/store"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/storage/store"
 )
 
 // loadChats reads the conversations the last run kept.

@@ -3,7 +3,7 @@ package app
 import (
 	"time"
 
-	"lingzhu/internal/agent"
+	"lingzhu/internal/assistant/agent"
 )
 
 // draftDelay is how long typing has to pause before the draft is written.

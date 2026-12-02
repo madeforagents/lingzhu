@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"lingzhu/internal/llm"
-	"lingzhu/internal/provider"
-	"lingzhu/internal/store"
+	"lingzhu/internal/assistant/llm"
+	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/storage/store"
 )
 
 // models.dev's levels stand in when a provider model carries none, and a prefix in a custom provider's model ID finds the catalog entry. The provider's own levels still win.

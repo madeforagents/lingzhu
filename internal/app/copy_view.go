@@ -3,7 +3,7 @@ package app
 import (
 	"time"
 
-	"lingzhu/internal/components"
+	"lingzhu/internal/ui/components"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"

@@ -1,6 +1,6 @@
 package app
 
-import "lingzhu/internal/present"
+import "lingzhu/internal/ui/viewmodel"
 
 // Timeline styles: grouped folds a run of calls into one activity row, and separate lists reads and file changes on rows of their own.
 const (

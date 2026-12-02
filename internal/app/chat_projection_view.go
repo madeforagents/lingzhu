@@ -1,8 +1,8 @@
 package app
 
 import (
-	"lingzhu/internal/agent"
-	"lingzhu/internal/present"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/ui/viewmodel"
 )
 
 // rowsFor projects the chosen conversation into list rows in the timeline style the user chose.

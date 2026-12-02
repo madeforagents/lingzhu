@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/tool"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/workspace/tool"
 )
 
 // errQuestionDismissed is what a tool call hears when the user closes the question dialog.

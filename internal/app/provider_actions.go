@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"lingzhu/internal/provider"
-	"lingzhu/internal/settings"
+	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/storage/credentials"
 )
 
 // saveProviderKey stores a provider's key and keeps it in memory.

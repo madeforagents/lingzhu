@@ -3,9 +3,9 @@ package app
 import (
 	"time"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/present"
-	"lingzhu/internal/views"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/ui/viewmodel"
+	"lingzhu/internal/ui/views"
 
 	"github.com/egoist/mygo/ui"
 )

@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"lingzhu/internal/provider"
+	"lingzhu/internal/assistant/provider"
 )
 
 // settingsView is the provider settings dialog's state: whether it is open, which provider it edits, and that provider's values.

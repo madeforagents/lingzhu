@@ -1,7 +1,7 @@
 package app
 
 import (
-	"lingzhu/internal/agent"
+	"lingzhu/internal/assistant/agent"
 )
 
 // queue adds text to conv, sending it at once when the conversation is idle and holding it until the reply ends when it is not.

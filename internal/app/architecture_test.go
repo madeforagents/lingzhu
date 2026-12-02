@@ -28,13 +28,13 @@ func TestViewBusinessBoundary(t *testing.T) {
 			path := strings.Trim(imp.Path.Value, `"`)
 			if view {
 				switch path {
-				case "lingzhu/internal/store", "lingzhu/internal/llm", "database/sql", "net/http":
+				case "lingzhu/internal/storage/store", "lingzhu/internal/assistant/llm", "database/sql", "net/http":
 					t.Errorf("%s imports %s", name, path)
 				}
 				continue
 			}
 			switch path {
-			case "github.com/egoist/mygo/ui", "lingzhu/internal/components":
+			case "github.com/egoist/mygo/ui", "lingzhu/internal/ui/components":
 				t.Errorf("%s imports %s", name, path)
 			}
 		}

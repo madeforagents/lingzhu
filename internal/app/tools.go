@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/permission"
-	"lingzhu/internal/tool"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/assistant/permission"
+	"lingzhu/internal/workspace/tool"
 )
 
 // modelSupportsTools reports whether conv's model can call tools.

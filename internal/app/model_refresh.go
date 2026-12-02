@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"time"
 
-	"lingzhu/internal/provider"
+	"lingzhu/internal/assistant/provider"
 )
 
 // modelRefreshInterval is how often a running app checks the providers' model catalogs, as OpenCode refreshes its provider lists.

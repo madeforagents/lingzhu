@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/job"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/workspace/job"
 
 	"github.com/egoist/mygo/ui"
 )

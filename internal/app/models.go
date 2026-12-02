@@ -3,9 +3,9 @@ package app
 import (
 	"errors"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/llm"
-	"lingzhu/internal/provider"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/assistant/llm"
+	"lingzhu/internal/assistant/provider"
 )
 
 // modelRef is the model that answers conv: its own choice, the model the user chose last, or the first model the configured providers offer.

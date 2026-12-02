@@ -3,7 +3,7 @@ package app
 import (
 	"slices"
 
-	"lingzhu/internal/agent"
+	"lingzhu/internal/assistant/agent"
 )
 
 // reasoningEfforts returns the levels conv's model accepts, in the order its provider lists them and, when it lists none, the catalog's.

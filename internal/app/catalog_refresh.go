@@ -6,8 +6,8 @@ import (
 	"encoding/hex"
 	"time"
 
-	"lingzhu/internal/provider"
-	"lingzhu/internal/store"
+	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/storage/store"
 )
 
 // catalogRefreshInterval is how often the app checks the catalog, as OpenCode refreshes its catalog.

@@ -3,10 +3,10 @@ package app
 import (
 	"strings"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/job"
-	"lingzhu/internal/present"
-	"lingzhu/internal/session"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/assistant/convqueue"
+	"lingzhu/internal/ui/viewmodel"
+	"lingzhu/internal/workspace/job"
 )
 
 // runningJobs lists the commands a conversation still runs.

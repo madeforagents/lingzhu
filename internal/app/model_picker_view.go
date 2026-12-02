@@ -1,9 +1,9 @@
 package app
 
 import (
-	"lingzhu/internal/agent"
-	"lingzhu/internal/provider"
-	"lingzhu/internal/views"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/ui/views"
 
 	"github.com/egoist/mygo/ui"
 )

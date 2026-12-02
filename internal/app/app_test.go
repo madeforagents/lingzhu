@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"lingzhu/internal/agent"
-	"lingzhu/internal/llm"
-	"lingzhu/internal/provider"
-	"lingzhu/internal/store"
-	"lingzhu/internal/tool"
+	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/assistant/llm"
+	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/storage/store"
+	"lingzhu/internal/workspace/tool"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"

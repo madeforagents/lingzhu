@@ -4,7 +4,7 @@ import (
 	"log"
 
 	"lingzhu/internal/app"
-	"lingzhu/internal/components"
+	"lingzhu/internal/ui/components"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
