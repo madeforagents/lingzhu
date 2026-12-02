@@ -61,7 +61,6 @@ func (a *App) enqueueQuestion(prompt *questionPrompt) bool {
 	}
 	a.update(func() {
 		a.question.Enqueue(prompt)
-		a.showQuestion()
 	})
 	return true
 }
@@ -70,7 +69,6 @@ func (a *App) enqueueQuestion(prompt *questionPrompt) bool {
 func (a *App) removeQuestion(prompt *questionPrompt) {
 	a.update(func() {
 		a.question.Remove(prompt)
-		a.showQuestion()
 	})
 }
 
@@ -104,7 +102,6 @@ func (a *App) finishQuestion(answers [][]string) {
 	if prompt == nil {
 		return
 	}
-	a.showQuestion()
 	prompt.reply <- questionResult{answers: answers}
 }
 
@@ -114,8 +111,23 @@ func (a *App) dismissQuestion() {
 	if prompt == nil {
 		return
 	}
-	a.showQuestion()
 	prompt.reply <- questionResult{err: errQuestionDismissed}
+}
+
+// toggleQuestionOption selects or clears one choice of the current question.
+func (a *App) toggleQuestionOption(prompt *questionPrompt, option int) {
+	if prompt == nil || prompt.index < 0 || prompt.index >= len(prompt.questions) {
+		return
+	}
+	prompt.toggleOption(option)
+}
+
+// setQuestionCustom stores the current question's custom answer.
+func (a *App) setQuestionCustom(prompt *questionPrompt, text string) {
+	if prompt == nil || prompt.index < 0 || prompt.index >= len(prompt.custom) {
+		return
+	}
+	prompt.custom[prompt.index] = text
 }
 
 // toggleOption selects or clears one choice of the current question.

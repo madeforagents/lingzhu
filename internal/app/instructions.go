@@ -1,11 +1,11 @@
 package app
 
 import (
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/workspace/instructions"
 
 	"github.com/egoist/mygo"
 )
@@ -56,18 +56,7 @@ func (a *App) instructionNotice(workspace string, change agent.InstructionChange
 	sort.Strings(paths)
 	labels := make([]string, 0, len(paths))
 	for _, path := range paths {
-		labels = append(labels, instructionLabel(workspace, path))
+		labels = append(labels, instructions.RelativeLabel(workspace, path))
 	}
 	return a.text.InstructionsUpdated(strings.Join(labels, ", "))
-}
-
-func instructionLabel(workspace, path string) string {
-	if workspace == "" {
-		return filepath.ToSlash(path)
-	}
-	rel, err := filepath.Rel(workspace, path)
-	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return filepath.ToSlash(rel)
-	}
-	return filepath.ToSlash(path)
 }

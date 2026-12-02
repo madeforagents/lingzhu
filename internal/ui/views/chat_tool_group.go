@@ -1,8 +1,6 @@
 package views
 
 import (
-	"fmt"
-
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
@@ -27,7 +25,7 @@ func toolGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []v
 func activityGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef, label string) {
 	t := c.Theme()
 	first := tools[0]
-	key := fmt.Sprintf("%d:g%d:%d", conv.ID, first.Message.ID, first.Index)
+	key := viewmodel.ActivityKey(conv, first)
 	open := host.OpenPart(key)
 
 	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {

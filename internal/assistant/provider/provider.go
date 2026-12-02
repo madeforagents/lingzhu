@@ -119,6 +119,24 @@ func NewCustomID() string {
 	return "custom-" + hex.EncodeToString(b[:])
 }
 
+// Model returns a model by id when the provider lists it.
+func (c Config) Model(id string) (Model, bool) {
+	for _, model := range c.Models {
+		if model.ID == id {
+			return model, true
+		}
+	}
+	return Model{}, false
+}
+
+// SameEndpoint reports whether two configurations can use the same fetched model list.
+func (c Config) SameEndpoint(other Config) bool {
+	return c.Preset == other.Preset &&
+		c.BaseURL == other.BaseURL &&
+		c.ChatPath == other.ChatPath &&
+		c.ModelsPath == other.ModelsPath
+}
+
 // ChatURL is where chat requests go, or empty when the provider has no base URL. It is the one place the chat path is assembled.
 func (c Config) ChatURL() string {
 	base := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")

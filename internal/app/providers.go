@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/storage/credentials"
 )
 
 // modelLister reads a provider's models; tests replace it.
@@ -151,12 +151,8 @@ func (a *App) availableModel(ref provider.Ref) bool {
 	if !ok {
 		return false
 	}
-	for _, model := range cfg.Models {
-		if model.ID == ref.Model && !model.Disabled {
-			return true
-		}
-	}
-	return false
+	model, ok := cfg.Model(ref.Model)
+	return ok && !model.Disabled
 }
 
 // firstModelRef is the model a conversation without a choice uses.
@@ -167,12 +163,29 @@ func (a *App) firstModelRef() provider.Ref {
 	return provider.Ref{}
 }
 
-// conversation returns the conversation with id.
-func (a *App) conversation(id uint64) *agent.Conversation {
-	for _, conv := range a.chats {
-		if conv.ID == id {
-			return conv
+// loadProviderState reads the configured providers and the API keys.
+func (a *App) loadProviderState() {
+	providers, err := a.store.LoadProviders()
+	if err != nil {
+		a.loadErr = a.text.ErrLoadSettings() + err.Error()
+		return
+	}
+	a.providers = providers
+	a.loadLastModel()
+	for _, cfg := range providers {
+		key, err := credentials.LoadKey(cfg.ID)
+		if err != nil {
+			a.loadErr = a.text.ErrLoadKey() + err.Error()
+			continue
+		}
+		if key != "" {
+			a.keys[cfg.ID] = key
 		}
 	}
-	return nil
+	rules, err := a.store.LoadPermissionRules()
+	if err != nil {
+		a.loadErr = a.text.ErrLoadSettings() + err.Error()
+		return
+	}
+	a.savedRules = rules
 }

@@ -41,9 +41,6 @@ type viewState struct {
 	modelPicker modelPickerView
 	background  views.BackgroundState
 
-	permissionOpen bool
-	questionOpen   bool
-
 	appearanceOpen  bool
 	preferencesOpen bool
 }

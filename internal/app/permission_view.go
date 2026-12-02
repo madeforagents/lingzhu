@@ -6,14 +6,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// showPermission opens the dialog while a request waits and closes it otherwise.
-func (a *App) showPermission() {
-	a.view.permissionOpen = a.permission.Current() != nil
-}
-
 // permissionDialog asks the user to allow or refuse the open request.
 func (a *App) permissionDialog(c *ui.Context) {
 	prompt := a.permission.Current()
+	open := prompt != nil
 	var active *views.PermissionPrompt
 	if prompt != nil {
 		active = &views.PermissionPrompt{
@@ -23,7 +19,7 @@ func (a *App) permissionDialog(c *ui.Context) {
 		}
 	}
 	views.PermissionDialog(c, views.PermissionProps{
-		Open:       &a.view.permissionOpen,
+		Open:       &open,
 		Prompt:     active,
 		Text:       a.text,
 		OnDecision: a.decidePermission,

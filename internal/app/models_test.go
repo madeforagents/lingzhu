@@ -1,0 +1,266 @@
+package app
+
+import (
+	"errors"
+	"slices"
+	"testing"
+
+	"lingzhu/internal/assistant/llm"
+	"lingzhu/internal/assistant/provider"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Sending without a configured model opens the model picker and keeps the draft, instead of answering locally.
+func TestSendWithoutModel(t *testing.T) {
+	a := New()
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Type("hello")
+	tt.Key(0, ui.KeyEnter)
+	if !a.view.modelPicker.open {
+		t.Error("the model picker did not open")
+	}
+	if len(a.current().Messages) != 0 {
+		t.Errorf("sent without a model: %+v", a.current().Messages)
+	}
+	if got := a.current().Draft; got != "hello" {
+		t.Errorf("draft %q after the refused send", got)
+	}
+}
+
+// The conversation model picker offers the configured models.
+func TestModelPicker(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	a.replaceProvider(provider.Config{
+		ID: "openai", Preset: provider.OpenAI, Name: "OpenAI",
+		BaseURL: "https://api.openai.com/v1",
+		Models:  []provider.Model{{ID: "a", Name: "A", Tools: true}},
+	})
+	tt := ui.NewTester(a.View, 1000, 700)
+	a.openModelPicker(a.current())
+	tt.Frame()
+	if !tt.HasText("选择模型") {
+		t.Fatalf("no picker in %q", tt.Texts())
+	}
+	if !tt.HasText("OpenAI · A") {
+		t.Errorf("no model choice in %q", tt.Texts())
+	}
+	if tt.HasText("跟随默认（OpenAI · A）") {
+		t.Errorf("follow-default choice still shows in %q", tt.Texts())
+	}
+	a.view.modelPicker.ref = provider.Ref{Provider: "openai", Model: "a"}
+	a.chooseModel(a.view.modelPicker.ref)
+	if got := a.current().ModelID; got != "a" {
+		t.Errorf("conversation model %q", got)
+	}
+}
+
+// A model without effort levels offers no reasoning chip.
+func TestComposerReasoningHidden(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		efforts []string
+	}{
+		{name: "plain"},
+		{name: "empty list", efforts: []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp(t)
+			a.providers[0].Models[0].ReasoningEfforts = tc.efforts
+			tt := ui.NewTester(a.View, 1000, 700)
+			tt.Frame()
+			if tt.HasText(a.text.ReasoningChip(a.text.ReasoningDefault())) {
+				t.Errorf("a reasoning chip on a model without effort levels: %q", tt.Texts())
+			}
+		})
+	}
+}
+
+// A reasoning model offers its levels in the composer, and the choice is what its requests ask for.
+func TestComposerReasoning(t *testing.T) {
+	a := newTestApp(t)
+	a.providers[0].Models[0].ReasoningEfforts = []string{"low", "high", "max"}
+	conv := a.current()
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	label := a.reasoningLabel(conv)
+	if !tt.HasText(label) {
+		t.Fatalf("no reasoning chip in %q", tt.Texts())
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{a.text.ReasoningDefault(), "low", "high", "max"}
+	if menu := tt.Menu(); !slices.Equal(menu, want) {
+		t.Fatalf("reasoning menu %q, want %q", menu, want)
+	}
+	if err := tt.ChooseMenuItem("max"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if conv.ReasoningEffort != "max" {
+		t.Errorf("reasoning effort %q", conv.ReasoningEffort)
+	}
+	if got := a.text.ReasoningChip("max"); !tt.HasText(got) {
+		t.Errorf("no %q in %q", got, tt.Texts())
+	}
+	client, ok := a.modelFor(conv).(*llm.Client)
+	if !ok || client.ReasoningEffort != "max" {
+		t.Errorf("model effort %+v", a.modelFor(conv))
+	}
+}
+
+// Switching to a model without the chosen level returns to its default.
+func TestModelSwitchDropsReasoning(t *testing.T) {
+	a := newTestApp(t)
+	a.providers[0].Models[0].ReasoningEfforts = []string{"low", "high"}
+	a.providers[0].Models = append(a.providers[0].Models, provider.Model{
+		ID: "plain", Name: "Plain", Tools: true,
+	})
+	conv := a.current()
+	conv.ModelProvider = "test"
+	conv.ModelID = "test"
+	conv.ReasoningEffort = "high"
+	a.view.modelPicker.conv = conv.ID
+	a.chooseModel(provider.Ref{Provider: "test", Model: "plain"})
+	if conv.ReasoningEffort != "" {
+		t.Errorf("reasoning effort %q on a model without it", conv.ReasoningEffort)
+	}
+}
+
+// With no models, the picker shows the providers action instead of a dropdown with nothing to choose.
+func TestModelPickerWithoutModels(t *testing.T) {
+	a := New()
+	tt := ui.NewTester(a.View, 1000, 700)
+	a.openModelPicker(a.current())
+	tt.Frame()
+	if !tt.HasText("管理供应商…") {
+		t.Fatalf("no providers action in %q", tt.Texts())
+	}
+	if tt.HasText("添加供应商") {
+		t.Errorf("the picker still offers a dropdown in %q", tt.Texts())
+	}
+	if err := tt.Click("管理供应商…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.view.modelPicker.open {
+		t.Error("the model picker stayed open")
+	}
+	if !a.view.settings.open {
+		t.Error("the provider settings did not open")
+	}
+}
+
+// A conversation can choose its own model while new chats start with the same model.
+func TestConversationModel(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	for _, cfg := range []provider.Config{
+		{
+			ID: "openai", Preset: provider.OpenAI, Name: "OpenAI",
+			BaseURL: "https://api.openai.com/v1", ChatPath: "/chat/completions",
+			Models: []provider.Model{{ID: "a", Name: "A", Tools: true}},
+		},
+		{
+			ID: "custom-1", Preset: provider.Custom, Name: "Local",
+			BaseURL: "http://127.0.0.1:11434/v1",
+			Models:  []provider.Model{{ID: "b", Name: "B", Tools: true}},
+		},
+	} {
+		if err := a.store.SaveProvider(cfg); err != nil {
+			t.Fatal(err)
+		}
+		a.replaceProvider(cfg)
+	}
+	conv := a.current()
+	if got := a.modelRef(conv); got != (provider.Ref{Provider: "openai", Model: "a"}) {
+		t.Errorf("unset conversation uses %+v", got)
+	}
+	a.view.modelPicker.conv = conv.ID
+	a.chooseModel(provider.Ref{Provider: "custom-1", Model: "b"})
+	if conv.ModelProvider != "custom-1" || conv.ModelID != "b" {
+		t.Errorf("conversation model %q/%q", conv.ModelProvider, conv.ModelID)
+	}
+	if got := a.modelRef(conv); got != (provider.Ref{Provider: "custom-1", Model: "b"}) {
+		t.Errorf("model ref %+v", got)
+	}
+	if a.lastModel != (provider.Ref{Provider: "custom-1", Model: "b"}) {
+		t.Errorf("last model %+v", a.lastModel)
+	}
+	next := a.newChat()
+	if got := a.modelRef(next); got != (provider.Ref{Provider: "custom-1", Model: "b"}) {
+		t.Errorf("new chat uses %+v", got)
+	}
+}
+
+// A conversation without its own model uses the one chosen last, and falls back to the first when that model is gone.
+func TestLastModelFallback(t *testing.T) {
+	a := New()
+	a.providers = []provider.Config{{
+		ID: "openai", Preset: provider.OpenAI, Name: "OpenAI",
+		Models: []provider.Model{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}},
+	}}
+	a.lastModel = provider.Ref{Provider: "openai", Model: "b"}
+	conv := a.current()
+	if got := a.modelRef(conv); got != a.lastModel {
+		t.Errorf("unset conversation uses %+v", got)
+	}
+	a.lastModel = provider.Ref{Provider: "openai", Model: "gone"}
+	if got := a.modelRef(conv); got != (provider.Ref{Provider: "openai", Model: "a"}) {
+		t.Errorf("missing last model uses %+v", got)
+	}
+}
+
+// The model chosen last comes back after a restart, instead of the first.
+func TestLastModelPersists(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	a.providers = []provider.Config{{
+		ID: "custom-1", Preset: provider.Custom, Name: "Local",
+		Models: []provider.Model{{ID: "first"}, {ID: "b"}},
+	}}
+	a.rememberModel(provider.Ref{Provider: "custom-1", Model: "b"})
+	a.Close()
+
+	b := New()
+	b.dataDir = a.dataDir
+	b.providers = a.providers
+	defer b.Close()
+	if err := b.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	b.loadLastModel()
+	if got := b.modelRef(b.current()); got != (provider.Ref{Provider: "custom-1", Model: "b"}) {
+		t.Errorf("restarted model %+v", got)
+	}
+}
+
+// A model failure reads in the interface's language, whatever its kind.
+func TestModelError(t *testing.T) {
+	a := New()
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{&llm.Error{Kind: llm.ErrStatus, Status: "401 Unauthorized", Body: "bad key"}, a.text.ModelStatus("401 Unauthorized", "bad key")},
+		{&llm.Error{Kind: llm.ErrParse, Err: errors.New("bad json")}, a.text.ModelParse("bad json")},
+		{&llm.Error{Kind: llm.ErrServer, Message: "rate limit"}, a.text.ModelServer("rate limit")},
+		{&llm.Error{Kind: llm.ErrRead, Err: errors.New("reset")}, a.text.ModelRead("reset")},
+		{&llm.Error{Kind: llm.ErrIdle, Err: errors.New("i/o timeout")}, a.text.ModelIdle()},
+	}
+	for _, c := range cases {
+		if got := a.modelError(c.err); got != c.want {
+			t.Errorf("%v says %q, want %q", c.err, got, c.want)
+		}
+	}
+	if got := a.modelError(errors.New("plain")); got != "plain" {
+		t.Errorf("a plain error says %q", got)
+	}
+}

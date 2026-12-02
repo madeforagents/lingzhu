@@ -3,30 +3,38 @@ package viewmodel
 import (
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// The viewmodel package stays free of the UI and of the app's composition root.
+// TestNoUIOrAppImports keeps viewmodel independent of the UI and composition root.
 func TestNoUIOrAppImports(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
+	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
 		for _, imp := range file.Imports {
-			path := strings.Trim(imp.Path.Value, `"`)
-			if path == "github.com/egoist/mygo/ui" || path == "lingzhu/internal/ui/components" || path == "lingzhu/internal/ui/views" || path == "lingzhu/internal/app" {
-				t.Errorf("%s imports %s", name, path)
+			importPath := strings.Trim(imp.Path.Value, `"`)
+			switch {
+			case strings.HasPrefix(importPath, "github.com/egoist/mygo/ui"),
+				strings.HasPrefix(importPath, "lingzhu/internal/ui/components"),
+				strings.HasPrefix(importPath, "lingzhu/internal/ui/views"),
+				strings.HasPrefix(importPath, "lingzhu/internal/app"):
+				t.Errorf("%s imports %s", path, importPath)
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

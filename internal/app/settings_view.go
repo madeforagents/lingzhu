@@ -39,13 +39,13 @@ func (a *App) providerEntries() []views.ProviderEntry {
 	return out
 }
 
-// providerMessage is what the settings dialog reports: the last action's error, then the form's own, then a load error.
+// providerMessage is what the settings dialog reports: the last action's error, then the provider's refresh error, then a load error.
 func (a *App) providerMessage() string {
 	if a.settingsErr != "" {
 		return a.settingsErr
 	}
-	if a.view.settings.form.err != "" {
-		return a.view.settings.form.err
+	if status := a.providerStatus[a.view.settings.form.id]; status.err != "" {
+		return status.err
 	}
 	return a.loadErr
 }
@@ -71,6 +71,10 @@ func (a *App) providerConnected() bool {
 // settingsDialog draws the provider and model settings over the window while open.
 func (a *App) settingsDialog(c *ui.Context) {
 	f := &a.view.settings.form
+	models := f.models
+	if cfg, ok := a.providerByID(f.id); ok {
+		models = cfg.Models
+	}
 	views.SettingsDialog(c, views.SettingsProps{
 		Open:        &a.view.settings.open,
 		Text:        a.text,
@@ -88,8 +92,8 @@ func (a *App) settingsDialog(c *ui.Context) {
 			Key:        &f.key,
 			Advanced:   &a.view.settings.advanced,
 		},
-		Models:        f.models,
-		Loading:       f.loading,
+		Models:        models,
+		Loading:       a.providerStatus[f.id].loading,
 		IsNew:         f.isNew,
 		ConfirmDelete: f.confirmDelete,
 		Connected:     a.providerConnected(),

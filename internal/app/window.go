@@ -7,6 +7,16 @@ import (
 	"github.com/egoist/mygo"
 )
 
+// Focus brings the window to the front, as a second launch does.
+func (a *App) Focus() {
+	if a.Win == nil {
+		return
+	}
+	a.Win.Show()
+	a.Win.Restore()
+	a.Win.Focus()
+}
+
 // windowStateKey is the app state the window states are kept under.
 const windowStateKey = "windowStates"
 

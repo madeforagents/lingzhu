@@ -3,73 +3,9 @@ package app
 import (
 	"context"
 	"errors"
-	"time"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/permission"
-	"lingzhu/internal/workspace/tool"
 )
-
-// modelSupportsTools reports whether conv's model can call tools.
-func (a *App) modelSupportsTools(conv *agent.Conversation) bool {
-	ref := a.modelRef(conv)
-	if ref.Provider == "" || ref.Model == "" {
-		return false
-	}
-	cfg, ok := a.providerByID(ref.Provider)
-	if !ok {
-		return false
-	}
-	for _, model := range cfg.Models {
-		if model.ID == ref.Model {
-			return model.Tools
-		}
-	}
-	return true
-}
-
-// toolRuntime offers the workspace's tools to conv.
-func (a *App) toolRuntime(conv *agent.Conversation) agent.ToolExecutor {
-	if conv.Workspace == "" {
-		return nil
-	}
-	runtime := tool.NewRuntime(conv.Workspace, conv.SessionID, a.authorizeTool)
-	if a.store != nil {
-		runtime.SetOutputSaver(a.store.SaveOutput)
-	}
-	runtime.SetJobs(a.jobs, conv.ID)
-	runtime.SetQuestionHandler(func(ctx context.Context, questions []tool.QuestionPrompt) ([][]string, error) {
-		return a.askQuestions(ctx, questions)
-	})
-	return runtime
-}
-
-// outputText returns the full output kept under id, read once and kept for the views that show it.
-func (a *App) outputText(id string) string {
-	if a.store == nil || id == "" {
-		return ""
-	}
-	if text, ok := a.outputs[id]; ok {
-		return text
-	}
-	text, ok, err := a.store.LoadOutput(id)
-	if err != nil || !ok {
-		return ""
-	}
-	if a.outputs == nil {
-		a.outputs = map[string]string{}
-	}
-	a.outputs[id] = text
-	return text
-}
-
-// cleanToolOutput removes the full outputs kept longer than a week.
-func (a *App) cleanToolOutput() {
-	if a.store == nil {
-		return
-	}
-	_ = a.store.CleanupOutputs(time.Now().Add(-7 * 24 * time.Hour))
-}
 
 // authorizeTool checks a tool request and asks the user when the rules do.
 func (a *App) authorizeTool(ctx context.Context, req permission.Request) error {
@@ -150,7 +86,6 @@ func (a *App) enqueuePermission(prompt *permissionPrompt) bool {
 	}
 	a.update(func() {
 		a.permission.Enqueue(prompt)
-		a.showPermission()
 	})
 	return true
 }
@@ -159,7 +94,6 @@ func (a *App) enqueuePermission(prompt *permissionPrompt) bool {
 func (a *App) removePermission(prompt *permissionPrompt) {
 	a.update(func() {
 		a.permission.Remove(prompt)
-		a.showPermission()
 	})
 }
 
@@ -169,6 +103,5 @@ func (a *App) decidePermission(decision permission.Decision) {
 	if prompt == nil {
 		return
 	}
-	a.showPermission()
 	prompt.reply <- decision
 }

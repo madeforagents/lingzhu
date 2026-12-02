@@ -6,16 +6,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// showQuestion opens the dialog while a prompt waits and closes it otherwise.
-func (a *App) showQuestion() {
-	a.view.questionOpen = a.question.Current() != nil
-}
-
 // questionDialog asks the agent's questions one at a time.
 func (a *App) questionDialog(c *ui.Context) {
 	prompt := a.question.Current()
+	open := prompt != nil
 	var active *views.QuestionPrompt
+	custom := ""
 	if prompt != nil {
+		custom = prompt.custom[prompt.index]
 		question := prompt.questions[prompt.index]
 		options := make([]views.QuestionOption, len(question.Options))
 		for i, option := range question.Options {
@@ -29,16 +27,21 @@ func (a *App) questionDialog(c *ui.Context) {
 			Index:    prompt.index,
 			Total:    len(prompt.questions),
 			Selected: prompt.optionSelected,
-			Custom:   &prompt.custom[prompt.index],
+			Custom:   &custom,
 		}
 	}
 	views.QuestionDialog(c, views.QuestionProps{
-		Open:   &a.view.questionOpen,
+		Open:   &open,
 		Prompt: active,
 		Text:   a.text,
 		OnToggle: func(option int) {
 			if prompt != nil {
-				prompt.toggleOption(option)
+				a.toggleQuestionOption(prompt, option)
+			}
+		},
+		OnCustom: func(text string) {
+			if prompt != nil {
+				a.setQuestionCustom(prompt, text)
 			}
 		},
 		OnSubmit:  a.submitQuestion,

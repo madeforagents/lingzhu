@@ -13,11 +13,13 @@ func (a *App) openPreferences() {
 
 // preferencesDialog draws the app's preferences over the window while open.
 func (a *App) preferencesDialog(c *ui.Context) {
+	language := a.language
+	timeline := a.timelineStyle
 	views.PreferencesDialog(c, views.PreferencesProps{
 		Open:       &a.view.preferencesOpen,
 		Text:       a.text,
-		Language:   &a.language,
-		Timeline:   &a.timelineStyle,
+		Language:   &language,
+		Timeline:   &timeline,
 		Grouped:    timelineGrouped,
 		Separate:   timelineSeparate,
 		OnLanguage: a.setLanguage,

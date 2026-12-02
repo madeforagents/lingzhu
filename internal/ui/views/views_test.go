@@ -199,7 +199,8 @@ func TestSettingsDialog(t *testing.T) {
 // The sidebar lists open conversations and reports its actions.
 func TestSidebar(t *testing.T) {
 	text := locales.In("en")
-	selected := "1"
+	selected := ""
+	selectedID := ""
 	newChat := false
 	closed := uint64(0)
 	conv := &agent.Conversation{ID: 1}
@@ -210,6 +211,9 @@ func TestSidebar(t *testing.T) {
 			Selected: &selected,
 			Title:    func(*agent.Conversation) string { return "First chat" },
 			OnSearch: func() {},
+			OnSelected: func(id string) {
+				selectedID = id
+			},
 			OnNewChat: func() {
 				newChat = true
 			},
@@ -219,6 +223,16 @@ func TestSidebar(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("First chat") || !tt.HasText(text.NewChat()) {
 		t.Fatalf("texts %q", tt.Texts())
+	}
+	if err := tt.Click("First chat"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if selectedID != "1" {
+		t.Errorf("selected %q, want 1", selectedID)
+	}
+	if selected != "" {
+		t.Errorf("sidebar mutated the bound selection to %q", selected)
 	}
 	if err := tt.Click(text.NewChat()); err != nil {
 		t.Fatal(err)

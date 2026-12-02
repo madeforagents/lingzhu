@@ -178,6 +178,22 @@ func defaultOutput(p PresetID) int {
 	}
 }
 
+// KeepDisabled carries models hidden by the user from a cached list to a fetched list.
+func KeepDisabled(cached, fetched []Model) []Model {
+	disabled := map[string]bool{}
+	for _, model := range cached {
+		if model.Disabled {
+			disabled[model.ID] = true
+		}
+	}
+	for i := range fetched {
+		if disabled[fetched[i].ID] {
+			fetched[i].Disabled = true
+		}
+	}
+	return fetched
+}
+
 // isChatModel filters embeddings, images and speech out of OpenAI's full model list.
 func isChatModel(id string) bool {
 	l := strings.ToLower(id)

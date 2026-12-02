@@ -32,6 +32,19 @@ func (a *App) newChat() *agent.Conversation {
 	return conv
 }
 
+// selectChatID selects an open conversation by its sidebar ID and remembers the choice.
+func (a *App) selectChatID(id string) {
+	convID, err := strconv.ParseUint(id, 10, 64)
+	if err != nil {
+		return
+	}
+	if conv := a.conversation(convID); conv == nil || conv.Closed {
+		return
+	}
+	a.selected = id
+	a.saveSelected()
+}
+
 // selectChat shows conv and remembers it. Opening a closed conversation from search brings it back to the sidebar.
 func (a *App) selectChat(conv *agent.Conversation) {
 	a.selected = strconv.FormatUint(conv.ID, 10)
@@ -167,6 +180,26 @@ func (a *App) stop(conv *agent.Conversation) {
 	a.pauseQueue(conv)
 	conv.Stop()
 	a.saveChats()
+}
+
+// finishTurn saves a finished reply and continues its queue; a test send reaches this from send.
+func (a *App) finishTurn(conv *agent.Conversation, async bool) {
+	a.update(func() {
+		a.saveChats()
+		if async {
+			a.afterTurn(conv)
+		}
+	})
+}
+
+// conversation returns the conversation with id.
+func (a *App) conversation(id uint64) *agent.Conversation {
+	for _, conv := range a.chats {
+		if conv.ID == id {
+			return conv
+		}
+	}
+	return nil
 }
 
 // current returns the open conversation the sidebar chose, or nil when the sidebar has none.

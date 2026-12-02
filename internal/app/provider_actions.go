@@ -46,6 +46,7 @@ func (a *App) deleteProvider(id string) bool {
 		}
 	}
 	a.removeProvider(id)
+	a.clearProviderStatus(id)
 	return true
 }
 
@@ -87,19 +88,18 @@ func (a *App) refreshProvider(id string) {
 		return
 	}
 	if cfg.ModelsURL() == "" {
-		a.settingsError(id, a.text.ErrNoModelList())
+		a.setProviderStatus(id, false, a.text.ErrNoModelList())
 		return
 	}
 	if a.store == nil {
 		a.openStore()
 	}
 	if a.store == nil {
-		a.settingsError(id, a.text.ErrNoDataDir())
+		a.setProviderStatus(id, false, a.text.ErrNoDataDir())
 		return
 	}
 	key := a.keys[id]
-	a.settingsLoading(id, true)
-	a.settingsError(id, "")
+	a.setProviderStatus(id, true, "")
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -113,13 +113,13 @@ func (a *App) refreshProvider(id string) {
 // finishModels stores a model list that arrived.
 func (a *App) finishModels(expected provider.Config, key string, models []provider.Model, err error) {
 	if _, ok := a.providerByID(expected.ID); !ok {
-		a.settingsLoading(expected.ID, false)
+		a.setProviderStatus(expected.ID, false, "")
 		return
 	}
-	a.settingsLoading(expected.ID, false)
 	if err != nil {
-		a.settingsError(expected.ID, a.text.ErrModels()+err.Error())
+		a.setProviderStatus(expected.ID, false, a.text.ErrModels()+err.Error())
 		return
 	}
+	a.setProviderStatus(expected.ID, false, "")
 	a.applyModels(expected, key, models)
 }

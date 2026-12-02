@@ -38,13 +38,3 @@ func (a *App) pauseQueue(conv *agent.Conversation) {
 func (a *App) afterTurn(conv *agent.Conversation) {
 	a.queues.AfterTurn(conv)
 }
-
-// finishTurn saves a finished reply and continues its queue; a test send reaches this from send.
-func (a *App) finishTurn(conv *agent.Conversation, async bool) {
-	a.update(func() {
-		a.saveChats()
-		if async {
-			a.afterTurn(conv)
-		}
-	})
-}

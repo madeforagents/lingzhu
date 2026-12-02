@@ -70,7 +70,7 @@ func (a *App) finishBackgroundCall(conv *agent.Conversation, record job.Record) 
 			if part.Type != agent.PartTool || part.ToolCallID != record.CallID {
 				continue
 			}
-			part.Output = backgroundCallOutput(record)
+			part.Output = record.CallOutput()
 			part.OutputID = record.OutputID
 			part.Truncated = strings.HasPrefix(record.Preview, "(output truncated)")
 			part.CompletedAt = record.CompletedAt
@@ -78,15 +78,6 @@ func (a *App) finishBackgroundCall(conv *agent.Conversation, record job.Record) 
 		}
 	}
 	return false
-}
-
-// backgroundCallOutput is what a background command's call shows once it ends.
-func backgroundCallOutput(record job.Record) string {
-	text := strings.TrimSpace(strings.TrimPrefix(record.Preview, "(output truncated)\n"))
-	if text == "" {
-		return "(no output)"
-	}
-	return text
 }
 
 // backgroundCard is the timeline row that shows how a background command ended.

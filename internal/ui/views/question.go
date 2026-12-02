@@ -31,6 +31,7 @@ type QuestionProps struct {
 	Prompt    *QuestionPrompt
 	Text      locales.Messages
 	OnToggle  func(int)
+	OnCustom  func(string)
 	OnSubmit  func()
 	OnSkip    func()
 	OnDismiss func()
@@ -71,8 +72,14 @@ func QuestionDialog(c *ui.Context, props QuestionProps) {
 				AutoFocus().
 				Placeholder(props.Text.QuestionOther()).
 				Label(props.Text.QuestionOther())
+			if in.Changed() && props.OnCustom != nil {
+				props.OnCustom(*prompt.Custom)
+			}
 			in.OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEnter && k.Mods == 0 {
+					if props.OnCustom != nil {
+						props.OnCustom(*prompt.Custom)
+					}
 					props.OnSubmit()
 					return true
 				}
@@ -87,7 +94,12 @@ func QuestionDialog(c *ui.Context, props QuestionProps) {
 				if prompt.Index == prompt.Total-1 {
 					label = props.Text.QuestionSubmit()
 				}
-				components.ContrastButton(c, label, props.OnSubmit)
+				components.ContrastButton(c, label, func() {
+					if props.OnCustom != nil {
+						props.OnCustom(*prompt.Custom)
+					}
+					props.OnSubmit()
+				})
 			})
 		})
 	})

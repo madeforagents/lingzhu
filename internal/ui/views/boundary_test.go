@@ -3,31 +3,37 @@ package views
 import (
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// The views package draws from props and does not import the app or its persistence.
+// TestNoAppOrStoreImports keeps views limited to props, callbacks and hosts.
 func TestNoAppOrStoreImports(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
+	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
 		for _, imp := range file.Imports {
-			path := strings.Trim(imp.Path.Value, `"`)
-			switch path {
-			case "lingzhu/internal/app", "lingzhu/internal/storage/store", "lingzhu/internal/assistant/llm":
-				t.Errorf("%s imports %s", name, path)
+			importPath := strings.Trim(imp.Path.Value, `"`)
+			switch {
+			case strings.HasPrefix(importPath, "lingzhu/internal/app"),
+				strings.HasPrefix(importPath, "lingzhu/internal/storage/"),
+				strings.HasPrefix(importPath, "lingzhu/internal/assistant/llm"):
+				t.Errorf("%s imports %s", path, importPath)
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

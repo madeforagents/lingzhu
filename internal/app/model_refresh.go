@@ -86,44 +86,21 @@ func (a *App) refreshModels(cfg provider.Config) {
 // applyModels replaces a provider's cached models, keeping the ones the user hid and the open settings form in step. A result fetched with a provider or key that has since changed is dropped.
 func (a *App) applyModels(expected provider.Config, key string, models []provider.Model) {
 	cfg, ok := a.providerByID(expected.ID)
-	if !ok || !sameProviderConfig(cfg, expected) || a.keys[cfg.ID] != key {
+	if !ok || !cfg.SameEndpoint(expected) || a.keys[cfg.ID] != key {
 		return
 	}
-	merged := keepDisabled(cfg.Models, models)
+	merged := provider.KeepDisabled(cfg.Models, models)
 	if reflect.DeepEqual(cfg.Models, merged) {
+		a.setProviderStatus(cfg.ID, false, "")
 		return
 	}
 	cfg.Models = merged
 	if a.store != nil {
 		if err := a.store.SaveProvider(cfg); err != nil {
-			a.settingsError(cfg.ID, a.text.ErrSaveSettings()+err.Error())
+			a.setProviderStatus(cfg.ID, false, a.text.ErrSaveSettings()+err.Error())
 			return
 		}
 	}
 	a.replaceProvider(cfg)
-	a.settingsModels(cfg.ID, cfg.Models)
-}
-
-// sameProviderConfig reports whether two snapshots describe the same endpoint, so a model list fetched from an edited provider is not applied.
-func sameProviderConfig(a, b provider.Config) bool {
-	return a.Preset == b.Preset &&
-		a.BaseURL == b.BaseURL &&
-		a.ChatPath == b.ChatPath &&
-		a.ModelsPath == b.ModelsPath
-}
-
-// keepDisabled carries the models the user hid from the cached list to the fetched one.
-func keepDisabled(cached, fetched []provider.Model) []provider.Model {
-	disabled := map[string]bool{}
-	for _, model := range cached {
-		if model.Disabled {
-			disabled[model.ID] = true
-		}
-	}
-	for i := range fetched {
-		if disabled[fetched[i].ID] {
-			fetched[i].Disabled = true
-		}
-	}
-	return fetched
+	a.setProviderStatus(cfg.ID, false, "")
 }

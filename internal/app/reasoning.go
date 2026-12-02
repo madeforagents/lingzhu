@@ -16,16 +16,14 @@ func (a *App) reasoningEfforts(conv *agent.Conversation) []string {
 	if !ok {
 		return nil
 	}
-	for _, model := range cfg.Models {
-		if model.ID != ref.Model {
-			continue
-		}
-		if len(model.ReasoningEfforts) > 0 {
-			return model.ReasoningEfforts
-		}
-		return a.catalog.Lookup(cfg.ID, model.ID)
+	model, ok := cfg.Model(ref.Model)
+	if !ok {
+		return nil
 	}
-	return nil
+	if len(model.ReasoningEfforts) > 0 {
+		return model.ReasoningEfforts
+	}
+	return a.catalog.Lookup(cfg.ID, model.ID)
 }
 
 // reasoningEffort returns the effort to send with conv's request: its choice when its model accepts it, and empty for the model's default.

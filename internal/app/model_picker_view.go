@@ -22,18 +22,9 @@ func (a *App) openModelPicker(conv *agent.Conversation) {
 	a.view.modelPicker.ref = a.modelRef(conv)
 }
 
-// chooseModel applies the model picker's choice to its conversation.
+// chooseModel applies the model picker's choice and closes the dialog.
 func (a *App) chooseModel(ref provider.Ref) {
-	conv := a.conversation(a.view.modelPicker.conv)
-	if conv == nil {
-		a.view.modelPicker.open = false
-		return
-	}
-	conv.ModelProvider = ref.Provider
-	conv.ModelID = ref.Model
-	a.dropUnsupportedReasoning(conv)
-	a.saveChats()
-	a.rememberModel(ref)
+	a.setConversationModel(a.view.modelPicker.conv, ref)
 	a.view.modelPicker.open = false
 }
 

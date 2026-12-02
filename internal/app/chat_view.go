@@ -8,5 +8,5 @@ import (
 
 // chat draws the chosen conversation, its messages, and the composer.
 func (a *App) chat(c *ui.Context) {
-	views.Chat(c, a, a.current())
+	views.Chat(c, &chatHost{a: a}, a.current())
 }

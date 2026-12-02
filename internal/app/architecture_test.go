@@ -1,57 +1,77 @@
 package app
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// TestViewBusinessBoundary keeps the view files and the business files on their sides: views may import the UI, business files may not, and only views touch the frame state.
+// TestViewBusinessBoundary keeps views and business files on their sides of the app boundary.
 func TestViewBusinessBoundary(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
+	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
-		view := strings.HasSuffix(name, "_view.go") || strings.HasPrefix(name, "view_")
-		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
+		view := strings.HasSuffix(entry.Name(), "_view.go") || strings.HasPrefix(entry.Name(), "view_")
 		for _, imp := range file.Imports {
-			path := strings.Trim(imp.Path.Value, `"`)
+			importPath := strings.Trim(imp.Path.Value, `"`)
 			if view {
-				switch path {
-				case "lingzhu/internal/storage/store", "lingzhu/internal/assistant/llm", "database/sql", "net/http":
-					t.Errorf("%s imports %s", name, path)
+				switch {
+				case strings.HasPrefix(importPath, "lingzhu/internal/storage/"),
+					strings.HasPrefix(importPath, "lingzhu/internal/assistant/llm"),
+					importPath == "database/sql",
+					importPath == "net/http":
+					t.Errorf("%s imports %s", path, importPath)
 				}
 				continue
 			}
-			switch path {
-			case "github.com/egoist/mygo/ui", "lingzhu/internal/ui/components", "lingzhu/internal/ui/views":
-				t.Errorf("%s imports %s", name, path)
+			switch {
+			case strings.HasPrefix(importPath, "github.com/egoist/mygo/ui"),
+				strings.HasPrefix(importPath, "lingzhu/internal/ui/components"),
+				strings.HasPrefix(importPath, "lingzhu/internal/ui/views"):
+				t.Errorf("%s imports %s", path, importPath)
 			}
 		}
-		data, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if view {
-			for _, banned := range []string{"a.store.", "a.jobs.", "a.lister."} {
-				if strings.Contains(string(data), banned) {
-					t.Errorf("%s calls %s", name, strings.TrimSuffix(banned, "."))
+		ast.Inspect(file, func(node ast.Node) bool {
+			if view {
+				unary, ok := node.(*ast.UnaryExpr)
+				if !ok || unary.Op != token.AND {
+					return true
 				}
+				selector, ok := unary.X.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				receiver, ok := selector.X.(*ast.Ident)
+				if ok && receiver.Name == "a" && selector.Sel.Name != "view" && selector.Sel.Name != "Win" {
+					t.Errorf("%s exposes business state &a.%s", path, selector.Sel.Name)
+				}
+				return true
 			}
-			continue
-		}
-		if strings.Contains(string(data), "a.view.") {
-			t.Errorf("%s touches the frame state", name)
-		}
+			selector, ok := node.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			receiver, ok := selector.X.(*ast.Ident)
+			if ok && receiver.Name == "a" && selector.Sel.Name == "view" {
+				t.Errorf("%s touches the frame state", path)
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

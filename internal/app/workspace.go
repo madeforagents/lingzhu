@@ -129,47 +129,6 @@ func (a *App) chooseWorkspace(conv *agent.Conversation, path string) {
 	a.rememberWorkspace(path)
 }
 
-// pickWorkspace asks for a folder with the system's picker.
-func (a *App) pickWorkspace(conv *agent.Conversation) {
-	if a.Win == nil {
-		return
-	}
-	win := a.Win
-	title := a.text.ChooseWorkspace()
-	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent:      win,
-			Title:       title,
-			DefaultPath: conv.Workspace,
-			Directory:   true,
-		})
-		if err != nil {
-			a.update(func() {
-				a.chatErr = a.text.ErrWorkspace() + err.Error()
-			})
-			return
-		}
-		if len(paths) == 0 {
-			return
-		}
-		workspace := paths[0]
-		a.update(func() {
-			a.chatErr = ""
-			a.chooseWorkspace(conv, workspace)
-		})
-	}()
-}
-
-// workspaceName is the folder a chip or menu row names.
-func workspaceName(path string) string {
-	clean := filepath.Clean(path)
-	name := filepath.Base(clean)
-	if name == "" || name == "." || name == string(filepath.Separator) {
-		return clean
-	}
-	return name
-}
-
 // samePath reports whether a and b name the same folder.
 func samePath(a, b string) bool {
 	return pathKey(a) == pathKey(b)

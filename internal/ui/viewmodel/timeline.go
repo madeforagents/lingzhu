@@ -237,6 +237,29 @@ func ActivityKey(conv *agent.Conversation, first PartRef) string {
 	return fmt.Sprintf("%d:g%d:%d", conv.ID, first.Message.ID, first.Index)
 }
 
+// PartKey names one message part's open state.
+func PartKey(conv *agent.Conversation, ref PartRef) string {
+	return fmt.Sprintf("%d:%d:%d", conv.ID, ref.Message.ID, ref.Index)
+}
+
+// CallKeys finds a tool call and returns its row, group key and part key.
+func CallKeys(conv *agent.Conversation, rows []Row, callID string) (rowIndex int, groupKey, partKey string, ok bool) {
+	if callID == "" {
+		return 0, "", "", false
+	}
+	for i, row := range rows {
+		if row.Kind != RowActivity || len(row.Parts) == 0 {
+			continue
+		}
+		for _, ref := range row.Parts {
+			if ref.Part.Type == agent.PartTool && ref.Part.ToolCallID == callID {
+				return i, ActivityKey(conv, row.Parts[0]), PartKey(conv, ref), true
+			}
+		}
+	}
+	return 0, "", "", false
+}
+
 // ToolGroupCounts counts a group's calls, counting a file read or changed more than once only once.
 func ToolGroupCounts(tools []PartRef) (edits, reads, searches, shells, others int) {
 	edited := map[string]bool{}

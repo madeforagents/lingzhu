@@ -1,7 +1,6 @@
 package views
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -50,7 +49,7 @@ func messageActivity(c *ui.Context, host ChatHost, conv *agent.Conversation, par
 // toolRow draws one tool call as a line of activity, opening to its output, diff or error.
 func toolRow(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
 	t := c.Theme()
-	key := fmt.Sprintf("%d:%d:%d", conv.ID, m.ID, index)
+	key := viewmodel.PartKey(conv, viewmodel.PartRef{Message: m, Index: index, Part: part})
 	label := viewmodel.ToolLabel(part.Tool, host.Text())
 	summary := viewmodel.ToolSummary(part.Tool, part.Input)
 	name := label

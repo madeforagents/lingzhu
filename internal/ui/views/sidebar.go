@@ -20,7 +20,7 @@ type SidebarProps struct {
 	Selected      *string
 	Error         string
 	Title         func(*agent.Conversation) string
-	OnSelected    func()
+	OnSelected    func(string)
 	OnSearch      func()
 	OnNewChat     func()
 	OnPreferences func()
@@ -39,6 +39,8 @@ func Sidebar(c *ui.Context, props SidebarProps) {
 		Padding(8).
 		Gap(2).
 		Children(func() {
+			selected := *props.Selected
+			props.Selected = &selected
 			components.NavRow(c, components.NavRowProps{
 				Label:   props.Text.ChatHistory(),
 				Icon:    components.NavIconSearch,
@@ -62,7 +64,7 @@ func Sidebar(c *ui.Context, props SidebarProps) {
 				Margin(10, 0, 0, 0).
 				Grow(1)
 			if list.Changed() && props.OnSelected != nil {
-				props.OnSelected()
+				props.OnSelected(selected)
 			}
 			if props.Error != "" {
 				ui.Text(c, props.Error).

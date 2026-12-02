@@ -11,7 +11,6 @@ import (
 	"lingzhu/internal/assistant/permission"
 	"lingzhu/internal/assistant/provider"
 	"lingzhu/internal/locales"
-	"lingzhu/internal/storage/credentials"
 	"lingzhu/internal/storage/store"
 	"lingzhu/internal/workspace/instructions"
 	"lingzhu/internal/workspace/job"
@@ -32,11 +31,12 @@ type App struct {
 	dataDir  string
 	store    *store.Store
 	// instr caches each workspace's AGENTS.md files and watches them.
-	instr      *instructions.Cache
-	providers  []provider.Config
-	keys       map[string]string
-	rulesMu    sync.Mutex
-	savedRules []permission.Rule
+	instr          *instructions.Cache
+	providers      []provider.Config
+	keys           map[string]string
+	providerStatus map[string]providerStatus
+	rulesMu        sync.Mutex
+	savedRules     []permission.Rule
 	// queues holds queued prompts, steers and background notices by conversation.
 	queues *convqueue.Queue
 	// jobs runs shell commands in the background and reports each one to its conversation.
@@ -85,13 +85,14 @@ type App struct {
 // New starts with one empty conversation, in the source language until Load follows the system's.
 func New() *App {
 	a := &App{
-		view:          newViewState(),
-		keys:          map[string]string{},
-		lister:        newLister(),
-		catalogFetch:  fetchCatalog,
-		drafts:        map[uint64]*draftSave{},
-		outputs:       map[string]string{},
-		timelineStyle: timelineGrouped,
+		view:           newViewState(),
+		keys:           map[string]string{},
+		providerStatus: map[string]providerStatus{},
+		lister:         newLister(),
+		catalogFetch:   fetchCatalog,
+		drafts:         map[uint64]*draftSave{},
+		outputs:        map[string]string{},
+		timelineStyle:  timelineGrouped,
 	}
 	a.queues = convqueue.NewQueue(a.send, a.wake, a.saveChats, a.conversation, func() bool { return a.closed })
 	a.jobs = job.NewManager(nil, a.backgroundDone)
@@ -131,115 +132,4 @@ func (a *App) Load() {
 	a.loadChats()
 	a.initDefaultWorkspace()
 	a.preloadInstructions()
-}
-
-// loadProviderState reads the configured providers and the API keys.
-func (a *App) loadProviderState() {
-	providers, err := a.store.LoadProviders()
-	if err != nil {
-		a.loadErr = a.text.ErrLoadSettings() + err.Error()
-		return
-	}
-	a.providers = providers
-	a.loadLastModel()
-	for _, cfg := range providers {
-		key, err := credentials.LoadKey(cfg.ID)
-		if err != nil {
-			a.loadErr = a.text.ErrLoadKey() + err.Error()
-			continue
-		}
-		if key != "" {
-			a.keys[cfg.ID] = key
-		}
-	}
-	rules, err := a.store.LoadPermissionRules()
-	if err != nil {
-		a.loadErr = a.text.ErrLoadSettings() + err.Error()
-		return
-	}
-	a.savedRules = rules
-}
-
-// openStore opens the SQLite database once.
-func (a *App) openStore() error {
-	if a.store != nil {
-		return nil
-	}
-	s, err := store.Open(a.dataDir)
-	if err != nil {
-		return err
-	}
-	a.store = s
-	return nil
-}
-
-// Focus brings the window to the front, as a second launch does.
-func (a *App) Focus() {
-	if a.Win == nil {
-		return
-	}
-	a.Win.Show()
-	a.Win.Restore()
-	a.Win.Focus()
-}
-
-// Close stops late background updates and closes the database.
-func (a *App) Close() {
-	a.stopModelRefresh()
-	a.stopCatalogRefresh()
-	a.flushDrafts()
-	if a.instr != nil {
-		a.instr.Close()
-	}
-	a.closed = true
-	if a.jobs != nil {
-		a.jobs.Close()
-	}
-	if a.store != nil {
-		_ = a.store.Close()
-		a.store = nil
-	}
-}
-
-// postFor returns how a conversation's replies reach the view. Nothing reaches a closed app, so a reply that lands after the window went away cannot touch the state.
-func (a *App) postFor() func(func()) {
-	update := a.post()
-	if update == nil {
-		return nil
-	}
-	return func(f func()) {
-		update(func() {
-			if a.closed {
-				return
-			}
-			f()
-		})
-	}
-}
-
-// post returns how a reply reaches the view: through the window when there is one, and at once in tests.
-func (a *App) post() func(func()) {
-	if a.Win == nil {
-		return nil
-	}
-	return a.Win.Update
-}
-
-// invalidate asks for a frame when a window is open and the app has not closed.
-func (a *App) invalidate() {
-	if a.Win != nil && !a.closed {
-		a.Win.Invalidate()
-	}
-}
-
-// update runs f on the UI thread, or at once when there is no window.
-func (a *App) update(f func()) {
-	if a.closed {
-		return
-	}
-	if a.Win == nil {
-		f()
-		return
-	}
-	a.Win.Update(f)
 }

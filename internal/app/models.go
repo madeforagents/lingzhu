@@ -1,12 +1,25 @@
 package app
 
 import (
-	"errors"
-
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/llm"
 	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/ui/viewmodel"
 )
+
+// setConversationModel applies a model choice and remembers it as the default for new conversations.
+func (a *App) setConversationModel(convID uint64, ref provider.Ref) bool {
+	conv := a.conversation(convID)
+	if conv == nil {
+		return false
+	}
+	conv.ModelProvider = ref.Provider
+	conv.ModelID = ref.Model
+	a.dropUnsupportedReasoning(conv)
+	a.saveChats()
+	a.rememberModel(ref)
+	return true
+}
 
 // modelRef is the model that answers conv: its own choice, the model the user chose last, or the first model the configured providers offer.
 func (a *App) modelRef(conv *agent.Conversation) provider.Ref {
@@ -42,6 +55,23 @@ func (a *App) hasModel(conv *agent.Conversation) bool {
 	return a.modelFor(conv) != nil
 }
 
+// modelSupportsTools reports whether conv's model can call tools.
+func (a *App) modelSupportsTools(conv *agent.Conversation) bool {
+	ref := a.modelRef(conv)
+	if ref.Provider == "" || ref.Model == "" {
+		return false
+	}
+	cfg, ok := a.providerByID(ref.Provider)
+	if !ok {
+		return false
+	}
+	model, ok := cfg.Model(ref.Model)
+	if !ok {
+		return true
+	}
+	return model.Tools
+}
+
 // modelLimits returns the context window and output limit of conv's model, or zeros when its provider does not list them.
 func (a *App) modelLimits(conv *agent.Conversation) (contextWindow, maxOutput int) {
 	ref := a.modelRef(conv)
@@ -49,10 +79,8 @@ func (a *App) modelLimits(conv *agent.Conversation) (contextWindow, maxOutput in
 	if !ok {
 		return 0, 0
 	}
-	for _, model := range cfg.Models {
-		if model.ID == ref.Model {
-			return model.ContextWindow, model.MaxOutput
-		}
+	if model, ok := cfg.Model(ref.Model); ok {
+		return model.ContextWindow, model.MaxOutput
 	}
 	return 0, 0
 }
@@ -60,61 +88,17 @@ func (a *App) modelLimits(conv *agent.Conversation) (contextWindow, maxOutput in
 // modelLabel names what answers conv, or says that no model is available.
 func (a *App) modelLabel(conv *agent.Conversation) string {
 	ref := a.modelRef(conv)
-	if ref.Provider == "" || ref.Model == "" {
-		return a.text.NoModelsHint()
-	}
-	cfg, ok := a.providerByID(ref.Provider)
-	if !ok {
-		return a.text.ModelUnavailable()
-	}
-	for _, model := range cfg.Models {
-		if model.ID == ref.Model {
-			if model.Name != "" {
-				return model.Name
-			}
-			return model.ID
-		}
-	}
-	return ref.Model
+	cfg, _ := a.providerByID(ref.Provider)
+	return viewmodel.ModelLabel(cfg, ref, a.text)
 }
 
 // modelName is the provider-qualified label of a model.
 func (a *App) modelName(ref provider.Ref) string {
-	if cfg, ok := a.providerByID(ref.Provider); ok {
-		name := cfg.Name
-		if name == "" {
-			name = cfg.ID
-		}
-		for _, model := range cfg.Models {
-			if model.ID == ref.Model {
-				if model.Name != "" {
-					return name + " · " + model.Name
-				}
-				break
-			}
-		}
-		return name + " · " + ref.Model
-	}
-	return ref.Model
+	cfg, _ := a.providerByID(ref.Provider)
+	return viewmodel.ModelName(cfg, ref)
 }
 
 // modelError says a model request's failure in the interface's language.
 func (a *App) modelError(err error) string {
-	text := a.text
-	var model *llm.Error
-	if !errors.As(err, &model) {
-		return err.Error()
-	}
-	switch model.Kind {
-	case llm.ErrStatus:
-		return text.ModelStatus(model.Status, model.Body)
-	case llm.ErrParse:
-		return text.ModelParse(model.Err.Error())
-	case llm.ErrServer:
-		return text.ModelServer(model.Message)
-	case llm.ErrIdle:
-		return text.ModelIdle()
-	default:
-		return text.ModelRead(model.Err.Error())
-	}
+	return viewmodel.ModelError(err, a.text)
 }

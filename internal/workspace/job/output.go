@@ -52,6 +52,15 @@ func (o *Output) String() string {
 	return text
 }
 
+// CallOutput returns the preview text a finished call shows.
+func (r Record) CallOutput() string {
+	text := strings.TrimSpace(strings.TrimPrefix(r.Preview, "(output truncated)\n"))
+	if text == "" {
+		return "(no output)"
+	}
+	return text
+}
+
 // previewText returns the end of text, where a command says how it ended.
 func previewText(text string) string {
 	if len(text) <= previewBytes {

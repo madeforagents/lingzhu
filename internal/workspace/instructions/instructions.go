@@ -10,6 +10,18 @@ import (
 	"strings"
 )
 
+// RelativeLabel names an instruction file relative to its workspace when possible.
+func RelativeLabel(workspace, path string) string {
+	if workspace == "" {
+		return filepath.ToSlash(path)
+	}
+	rel, err := filepath.Rel(workspace, path)
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return filepath.ToSlash(rel)
+	}
+	return filepath.ToSlash(path)
+}
+
 // Snapshot is the instruction text a model reads and the digest of every file it came from. The digests let a conversation name what changed.
 type Snapshot struct {
 	Text    string
