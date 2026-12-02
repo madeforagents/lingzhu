@@ -57,6 +57,117 @@ func TestModelPicker(t *testing.T) {
 	}
 }
 
+// The model picker filters its list as the user types and chooses the highlighted match.
+func TestModelPickerSearch(t *testing.T) {
+	a := New()
+	a.replaceProvider(provider.Config{
+		ID: "openai", Preset: provider.OpenAI, Name: "OpenAI",
+		Models: []provider.Model{
+			{ID: "a", Name: "Alpha", Tools: true},
+			{ID: "b", Name: "Beta", Tools: true},
+		},
+	})
+	tt := ui.NewTester(a.View, 1000, 700)
+	a.openModelPicker(a.current())
+	tt.Frame()
+	if !tt.HasText("OpenAI · Alpha") || !tt.HasText("OpenAI · Beta") {
+		t.Fatalf("no models in %q", tt.Texts())
+	}
+	tt.Type("zzz")
+	tt.Frame()
+	if !tt.HasText(a.text.NoMatchingModels()) {
+		t.Fatalf("no empty result in %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.view.modelPicker.query != "" {
+		t.Errorf("query %q after Escape", a.view.modelPicker.query)
+	}
+	if !a.view.modelPicker.open {
+		t.Error("Escape closed the picker instead of clearing the search")
+	}
+	tt.Type("beta")
+	tt.Frame()
+	if tt.HasText("OpenAI · Alpha") {
+		t.Errorf("Alpha still shows after searching beta: %q", tt.Texts())
+	}
+	if !tt.HasText("OpenAI · Beta") {
+		t.Fatalf("no Beta after searching: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := a.current().ModelID; got != "b" {
+		t.Errorf("conversation model %q", got)
+	}
+	if a.view.modelPicker.open {
+		t.Error("the model picker stayed open")
+	}
+}
+
+// The model picker moves its highlight with the arrow keys.
+func TestModelPickerArrowKeys(t *testing.T) {
+	a := New()
+	a.replaceProvider(provider.Config{
+		ID: "openai", Preset: provider.OpenAI, Name: "OpenAI",
+		Models: []provider.Model{
+			{ID: "a", Name: "Alpha", Tools: true},
+			{ID: "b", Name: "Beta", Tools: true},
+		},
+	})
+	tt := ui.NewTester(a.View, 1000, 700)
+	a.openModelPicker(a.current())
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := a.current().ModelID; got != "b" {
+		t.Errorf("conversation model %q", got)
+	}
+}
+
+// The picker keeps a saved model that its provider no longer lists.
+func TestModelPickerKeepsSavedModel(t *testing.T) {
+	a := New()
+	a.providers = []provider.Config{{
+		ID: "openai", Preset: provider.OpenAI, Name: "OpenAI",
+		Models: []provider.Model{{ID: "a", Name: "A", Tools: true}},
+	}}
+	conv := a.current()
+	conv.ModelProvider = "openai"
+	conv.ModelID = "gone"
+	a.openModelPicker(conv)
+	if a.view.modelPicker.index != 0 {
+		t.Errorf("saved model at %d", a.view.modelPicker.index)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText("OpenAI · gone") {
+		t.Errorf("saved model missing from %q", tt.Texts())
+	}
+}
+
+// The palette's providers action opens the provider settings.
+func TestModelPickerManageRow(t *testing.T) {
+	a := New()
+	a.replaceProvider(provider.Config{
+		ID: "openai", Preset: provider.OpenAI, Name: "OpenAI",
+		Models: []provider.Model{{ID: "a", Name: "A", Tools: true}},
+	})
+	tt := ui.NewTester(a.View, 1000, 700)
+	a.openModelPicker(a.current())
+	tt.Frame()
+	if err := tt.Click(a.text.ManageProviders()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.view.modelPicker.open {
+		t.Error("the model picker stayed open")
+	}
+	if !a.view.settings.open {
+		t.Error("the provider settings did not open")
+	}
+}
+
 // A model without effort levels offers no reasoning chip.
 func TestComposerReasoningHidden(t *testing.T) {
 	for _, tc := range []struct {

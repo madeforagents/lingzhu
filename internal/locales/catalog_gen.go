@@ -1658,14 +1658,24 @@ func (msgs Messages) ChooseModel() string {
 	return Catalog.Format(msgs.locale, "chooseModel", nil)
 }
 
-// ChooseModelHint says "只影响当前会话；新会话沿用当前模型。"
+// SearchModels says "搜索模型"
 // in the language the app shows.
-func ChooseModelHint() string { return In(i18n.Locale()).ChooseModelHint() }
+func SearchModels() string { return In(i18n.Locale()).SearchModels() }
 
-// ChooseModelHint says "只影响当前会话；新会话沿用当前模型。"
+// SearchModels says "搜索模型"
 // in the language of msgs.
-func (msgs Messages) ChooseModelHint() string {
-	return Catalog.Format(msgs.locale, "chooseModelHint", nil)
+func (msgs Messages) SearchModels() string {
+	return Catalog.Format(msgs.locale, "searchModels", nil)
+}
+
+// NoMatchingModels says "没有匹配的模型"
+// in the language the app shows.
+func NoMatchingModels() string { return In(i18n.Locale()).NoMatchingModels() }
+
+// NoMatchingModels says "没有匹配的模型"
+// in the language of msgs.
+func (msgs Messages) NoMatchingModels() string {
+	return Catalog.Format(msgs.locale, "noMatchingModels", nil)
 }
 
 // ManageProviders says "管理供应商…"
@@ -1810,6 +1820,16 @@ func CloseSearch() string { return In(i18n.Locale()).CloseSearch() }
 // in the language of msgs.
 func (msgs Messages) CloseSearch() string {
 	return Catalog.Format(msgs.locale, "closeSearch", nil)
+}
+
+// ClearSearch says "清除搜索"
+// in the language the app shows.
+func ClearSearch() string { return In(i18n.Locale()).ClearSearch() }
+
+// ClearSearch says "清除搜索"
+// in the language of msgs.
+func (msgs Messages) ClearSearch() string {
+	return Catalog.Format(msgs.locale, "clearSearch", nil)
 }
 
 // WindowMinimize says "最小化"
