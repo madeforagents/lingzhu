@@ -254,17 +254,20 @@ func TestBackgroundTasks(t *testing.T) {
 		BackgroundTasks(c, BackgroundProps{
 			Open: &open,
 			Text: text,
-			Jobs: []job.Record{{ID: "job-1", Command: "go test ./..."}},
+			Jobs: []job.Record{
+				{ID: "job-1", Command: "go test ./..."},
+				{ID: "job-2", Command: "npm run dev", Stopping: true},
+			},
 			OnStop: func(id string) {
 				stopped = id
 			},
 		})
 	}, 700, 300)
 	tt.Frame()
-	if !tt.HasText(text.BackgroundTasks(1)) {
+	if !tt.HasText(text.BackgroundTasks(2)) {
 		t.Fatalf("texts %q", tt.Texts())
 	}
-	if err := tt.Click(text.BackgroundTasks(1)); err != nil {
+	if err := tt.Click(text.BackgroundTasks(2)); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -273,6 +276,9 @@ func TestBackgroundTasks(t *testing.T) {
 	}
 	if !tt.HasText("go test ./...") {
 		t.Fatalf("texts %q", tt.Texts())
+	}
+	if !tt.HasText(text.BackgroundStopping()) {
+		t.Errorf("no stopping label in %q", tt.Texts())
 	}
 	if err := tt.Click(text.BackgroundStop()); err != nil {
 		t.Fatal(err)

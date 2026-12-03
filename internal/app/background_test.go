@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/workspace/job"
@@ -169,7 +170,7 @@ func TestBackgroundDoneFillsCall(t *testing.T) {
 	}
 }
 
-// The background task list offers a stop control, which marks the command as stopping.
+// The background task list offers a stop control, which stops the command.
 func TestBackgroundTasksStop(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -220,13 +221,20 @@ func TestBackgroundTasksStop(t *testing.T) {
 	if err := tt.Click(a.text.BackgroundStop()); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	if !tt.HasText(a.text.BackgroundStopping()) {
-		t.Errorf("no stopping state in %q", tt.Texts())
-	}
-	jobs := manager.Running(conv.ID)
-	if len(jobs) != 1 || !jobs[0].Stopping || jobs[0].ID != record.ID {
-		t.Errorf("jobs %+v", jobs)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		tt.Frame()
+		jobs := manager.Running(conv.ID)
+		if len(jobs) == 0 {
+			break
+		}
+		if jobs[0].ID != record.ID || !jobs[0].Stopping {
+			t.Fatalf("jobs %+v", jobs)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the command did not stop: %+v", jobs)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

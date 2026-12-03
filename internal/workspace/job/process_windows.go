@@ -16,25 +16,17 @@ func configure(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNewProcessGroup}
 }
 
-// terminate asks the command's process tree to close.
+// terminate ends a command's process tree now; Windows has no signal a console command catches.
 func terminate(cmd *exec.Cmd) {
-	taskkill(cmd, false)
+	kill(cmd)
 }
 
 // kill stops the command's process tree now.
 func kill(cmd *exec.Cmd) {
-	taskkill(cmd, true)
-}
-
-// taskkill ends a process and its children.
-func taskkill(cmd *exec.Cmd, force bool) {
 	if cmd.Process == nil {
 		return
 	}
-	args := []string{"/PID", strconv.Itoa(cmd.Process.Pid), "/T"}
-	if force {
-		args = append(args, "/F")
-	}
+	args := []string{"/PID", strconv.Itoa(cmd.Process.Pid), "/T", "/F"}
 	kill := exec.Command("taskkill", args...)
 	kill.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	_ = kill.Run()

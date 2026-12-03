@@ -133,7 +133,7 @@ func TestRecoverMarksRunningInterrupted(t *testing.T) {
 	}
 }
 
-// Running lists only a conversation's active commands, and a stop shows before the command exits.
+// Running lists only a conversation's active commands, and a stop marks it or ends it at once.
 func TestRunningAndStop(t *testing.T) {
 	done := make(chan Record, 1)
 	manager := NewManager(nil, func(record Record) { done <- record })
@@ -162,8 +162,7 @@ func TestRunningAndStop(t *testing.T) {
 		t.Error("another conversation lists the command")
 	}
 	manager.Stop(record.ID, "test")
-	jobs = manager.Running(7)
-	if len(jobs) != 1 || !jobs[0].Stopping {
+	if jobs = manager.Running(7); len(jobs) > 1 || (len(jobs) == 1 && !jobs[0].Stopping) {
 		t.Fatalf("stopping %+v", jobs)
 	}
 	select {
