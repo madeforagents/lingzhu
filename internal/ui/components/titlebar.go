@@ -2,6 +2,7 @@ package components
 
 import (
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,52 +20,38 @@ type TitleBarProps struct {
 }
 
 // TitleBar draws the window's own title bar, which moves the window and replaces the system buttons.
-func TitleBar(c *ui.Context, p TitleBarProps) {
-	t := c.Theme()
-	ink := t.Text
-	if !c.WindowActive() {
-		ink = t.TextMuted
-	}
-	maximized := p.Window != nil && p.Window.IsMaximized()
-	ui.Row(c).
-		FillWidth().
-		Height(titleBarHeight).
-		AlignItems(ui.Center).
-		PaddingStart(14).
-		Background(t.Background).
-		BorderWidth(0, 0, 1, 0).
-		BorderColor(t.Border).
+func TitleBar(p TitleBarProps) {
+	c := ui.Current()
+	active := c.WindowActive()
+	ui.Row().
+		Style(
+			s.Width(s.Fill), s.Height(titleBarHeight), s.Align(s.Center),
+			s.PaddingStart(14), s.Background(s.Palette.Background),
+			s.BorderColor(s.Palette.Border), s.BorderWidth(0, 0, 1, 0),
+		).
 		DragWindow().
 		Children(func() {
-			ui.Text(c, p.Title).
-				FontSize(12).
-				FontWeight(500).
-				TextColor(ink).
-				MaxLines(1).
-				Grow(1)
-			windowButton(c, p.MinimizeLabel, controlMinimize, func() {
-				if p.Window != nil {
-					p.Window.Minimize()
+			ui.Text(p.Title).
+				Style(
+					s.FontSize(12), s.FontWeight(500), s.MaxLines(1), s.Grow(1),
+					s.TextColor(func() s.Color {
+						if active.Get() {
+							return s.Palette.Text
+						}
+						return s.Palette.TextMuted
+					}),
+				)
+			windowButton(p, active, p.MinimizeLabel, controlMinimize)
+			ui.Dynamic(func() {
+				size := c.Size()
+				size.Get()
+				if p.Window != nil && p.Window.IsMaximized() {
+					windowButton(p, active, p.RestoreLabel, controlRestore)
+					return
 				}
+				windowButton(p, active, p.MaximizeLabel, controlMaximize)
 			})
-			if maximized {
-				windowButton(c, p.RestoreLabel, controlRestore, func() {
-					if p.Window != nil {
-						p.Window.Unmaximize()
-					}
-				})
-			} else {
-				windowButton(c, p.MaximizeLabel, controlMaximize, func() {
-					if p.Window != nil {
-						p.Window.Maximize()
-					}
-				})
-			}
-			windowButton(c, p.CloseLabel, controlClose, func() {
-				if p.Window != nil {
-					p.Window.Close()
-				}
-			})
+			windowButton(p, active, p.CloseLabel, controlClose)
 		})
 }
 
@@ -79,71 +66,94 @@ const (
 )
 
 // windowButton draws one window control; maximize takes the platform button for snap layouts.
-func windowButton(c *ui.Context, label string, control windowControl, onClick func()) {
-	t := c.Theme()
+func windowButton(p TitleBarProps, active ui.Reader[bool], label string, control windowControl) {
 	const width float32 = 46
-	button := ui.ButtonBase(c).
-		Width(width).
-		Height(titleBarHeight).
-		Label(label).
-		Background(t.Background)
+	button := ui.ButtonBase().
+		Style(
+			s.Width(width), s.Height(titleBarHeight), s.Background(s.Palette.Background),
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+			s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		).
+		Label(label)
+	if control == controlClose {
+		button.Style(
+			s.Hover(s.Background(s.Palette.Danger)),
+			s.Pressed(s.Background(s.Palette.Danger)),
+		)
+	}
 	if control == controlMaximize || control == controlRestore {
 		button = button.MaximizeButton()
 	}
-	hovered, pressed := button.Hovered(), button.Pressed()
-	bg, ink := t.Background, t.Text
-	if !c.WindowActive() {
-		ink = t.TextMuted
-	}
-	switch {
-	case control == controlClose && (hovered || pressed):
-		bg, ink = t.Danger, t.AccentText
-	case pressed:
-		bg = t.SurfacePressed
-	case hovered:
-		bg = t.SurfaceHover
-	}
-	button.Background(bg).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Effect(func() {
+		active.Get()
+		button.Repaint()
+	})
+	button.Draw(func(painter *ui.Painter, r ui.Rect) {
+		ink := s.Palette.Text
+		if !active.Peek() {
+			ink = s.Palette.TextMuted
+		}
+		if control == controlClose && (painter.Hovered() || painter.Pressed()) {
+			ink = s.Palette.AccentText
+		}
 		switch control {
 		case controlMinimize:
-			drawMinimizeGlyph(p, r, ink)
+			drawMinimizeGlyph(painter, r, ink)
 		case controlMaximize:
-			drawMaximizeGlyph(p, r, ink)
+			drawMaximizeGlyph(painter, r, ink)
 		case controlRestore:
-			drawRestoreGlyph(p, r, ink, bg)
+			bg := s.Palette.Background
+			if painter.Pressed() {
+				bg = s.Palette.SurfacePressed
+			} else if painter.Hovered() {
+				bg = s.Palette.SurfaceHover
+			}
+			drawRestoreGlyph(painter, r, ink, bg)
 		case controlClose:
-			drawCloseGlyph(p, r, ink)
+			drawCloseGlyph(painter, r, ink)
 		}
 	})
-	if button.Clicked() {
-		onClick()
-	}
+	button.OnClick(func() {
+		if p.Window == nil {
+			return
+		}
+		switch control {
+		case controlMinimize:
+			p.Window.Minimize()
+		case controlMaximize:
+			p.Window.Maximize()
+		case controlRestore:
+			p.Window.Unmaximize()
+		case controlClose:
+			p.Window.Close()
+		}
+	})
 }
 
 // drawMinimizeGlyph draws a line in the middle of the button.
-func drawMinimizeGlyph(p *ui.Painter, r ui.Rect, ink ui.Color) {
+func drawMinimizeGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	p.Line(cx-5, cy, cx+5, cy, 1, ink)
 }
 
 // drawMaximizeGlyph draws an outlined square.
-func drawMaximizeGlyph(p *ui.Painter, r ui.Rect, ink ui.Color) {
+func drawMaximizeGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.Stroke(ui.Rect{X: cx - 5, Y: cy - 5, W: 10, H: 10}, ink, 0, 1)
+	p.Border(ui.Rect{X: cx - 5, Y: cy - 5, W: 10, H: 10}, ink, 1, 0)
 }
 
 // drawRestoreGlyph draws two overlapping squares, the front one filled with the button's background so only its outline shows over the back one.
-func drawRestoreGlyph(p *ui.Painter, r ui.Rect, ink, bg ui.Color) {
+func drawRestoreGlyph(p *ui.Painter, r ui.Rect, ink, bg s.Color) {
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	back := ui.Rect{X: cx - 3, Y: cy - 5, W: 8, H: 8}
 	front := ui.Rect{X: cx - 5, Y: cy - 3, W: 8, H: 8}
-	p.Stroke(back, ink, 0, 1)
+	p.Border(back, ink, 1, 0)
 	p.Fill(front, bg, 0)
-	p.Stroke(front, ink, 0, 1)
+	p.Border(front, ink, 1, 0)
 }
 
 // drawCloseGlyph draws a cross.
-func drawCloseGlyph(p *ui.Painter, r ui.Rect, ink ui.Color) {
+func drawCloseGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	p.StrokePolyline([][2]float32{{cx - 5, cy - 5}, {cx + 5, cy + 5}}, 1, ink)
 	p.StrokePolyline([][2]float32{{cx - 5, cy + 5}, {cx + 5, cy - 5}}, 1, ink)

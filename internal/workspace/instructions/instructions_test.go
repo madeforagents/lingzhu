@@ -24,7 +24,7 @@ func TestDiscoverScope(t *testing.T) {
 	snapshot := Discover(workspace, global, t.TempDir())
 	want := "global\n\nproject\n\nsub\n\nroot"
 	var got []string
-	for _, line := range strings.Split(snapshot.Text, "\n") {
+	for line := range strings.SplitSeq(snapshot.Text, "\n") {
 		switch line {
 		case "global", "project", "sub", "root":
 			got = append(got, line)

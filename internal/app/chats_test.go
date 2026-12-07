@@ -131,8 +131,8 @@ func TestCloseChat(t *testing.T) {
 	if !tt.HasText(a.text.NoChats()) {
 		t.Errorf("no empty view in %q", tt.Texts())
 	}
-	a.view.search.query = "第一个"
-	results := viewmodel.SearchResults(a.chats, a.view.search.query, a.text)
+	a.view.search.query.Set("第一个")
+	results := viewmodel.SearchResults(a.chats, a.view.search.query.Peek(), a.text)
 	if len(results) != 1 || results[0] != first {
 		t.Fatalf("search results %+v", results)
 	}
@@ -168,8 +168,8 @@ func TestCloseLastSavedChat(t *testing.T) {
 	if len(stored.Conversations) != 1 || !stored.Conversations[0].Closed {
 		t.Errorf("saved conversations after close: %+v", stored.Conversations)
 	}
-	a.view.search.query = "只有一个"
-	results := viewmodel.SearchResults(a.chats, a.view.search.query, a.text)
+	a.view.search.query.Set("只有一个")
+	results := viewmodel.SearchResults(a.chats, a.view.search.query.Peek(), a.text)
 	if len(results) != 1 || results[0] != closed {
 		t.Fatalf("search results %+v", results)
 	}
@@ -197,15 +197,12 @@ func TestHoverCloseChat(t *testing.T) {
 	}
 	tt.Type("保留的会话")
 	tt.Key(0, ui.KeyEnter)
-	rect, ok := tt.Find("要关闭的会话")
-	if !ok {
-		t.Fatal("conversation not found")
-	}
-	tt.Move(rect.X+20, rect.Y+rect.H/2)
+	tt.Hover("要关闭的会话")
 	tt.Frame()
 	if err := tt.Click("×"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
 	if len(a.chats) != 2 || !a.chats[0].Closed || a.current().Title != "保留的会话" {
 		t.Errorf("chats after hover close: %+v", a.chats)
 	}

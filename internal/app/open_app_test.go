@@ -26,7 +26,7 @@ func TestOpenAppNeedsWorkspace(t *testing.T) {
 	a := New()
 	a.useLanguage("en")
 	tt := ui.NewTester(a.View, 1000, 700)
-	if _, ok := tt.Access("Open in VS Code"); ok {
+	if _, ok := tt.AccessNamed("Open in VS Code"); ok {
 		t.Fatalf("control shown without a workspace: %v", tt.Texts())
 	}
 }
@@ -69,7 +69,7 @@ func TestOpenAppMenuLaunches(t *testing.T) {
 	if err := tt.Click("Open with"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("File Explorer"); err != nil {
+	if err := tt.Click("File Explorer"); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.openAppMenu(); got != openapp.Explorer {

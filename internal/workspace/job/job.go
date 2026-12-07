@@ -201,13 +201,11 @@ func (m *Manager) wait(id string, run *Run, done <-chan error) {
 	if item.stop != "" {
 		record.Status = item.stop
 		record.Error = item.stopError
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			record.ExitCode = exit.ExitCode()
 		}
 	} else if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			record.Status = Done
 			record.ExitCode = exit.ExitCode()
 		} else {

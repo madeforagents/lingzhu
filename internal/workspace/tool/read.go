@@ -128,7 +128,7 @@ func readFile(ctx context.Context, path string, offset, limit int) (string, erro
 		shown++
 	}
 	if shown == limit && offset-1+shown < len(lines) {
-		b.WriteString(fmt.Sprintf("\n(showing %d lines of %d; continue with offset %d)\n", shown, len(lines), offset+shown))
+		fmt.Fprintf(&b, "\n(showing %d lines of %d; continue with offset %d)\n", shown, len(lines), offset+shown)
 	}
 	return b.String(), nil
 }
@@ -172,7 +172,7 @@ func readDir(ctx context.Context, dir string, offset, limit int) (string, error)
 		shown++
 	}
 	if shown == limit && offset-1+shown < len(entries) {
-		b.WriteString(fmt.Sprintf("\n(showing %d entries of %d; continue with offset %d)\n", shown, len(entries), offset+shown))
+		fmt.Fprintf(&b, "\n(showing %d entries of %d; continue with offset %d)\n", shown, len(entries), offset+shown)
 	}
 	return b.String(), nil
 }

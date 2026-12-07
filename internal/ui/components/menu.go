@@ -1,40 +1,50 @@
 package components
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // MenuSurface is the face of a popup menu in the app's dropdown colors, OpenCode's layer-01: a step above the window in both appearances.
-func MenuSurface(t *ui.Theme) ui.Color {
+func MenuSurface(t *ui.Theme) s.Color {
 	if t.Dark {
-		return ui.Hex("#3a3a3a")
+		return s.Hex("#3a3a3a")
 	}
-	return ui.Hex("#eeeeee")
+	return s.Hex("#eeeeee")
 }
 
-// MenuPanel styles a drawn menu's panel as OpenCode's compact dropdown: a 6px card with a hairline ring and a soft floating shadow.
-func MenuPanel(c *ui.Context, panel ui.Element) {
-	t := c.Theme()
-	panel.Background(MenuSurface(t)).
-		Border(1, t.Text.Alpha(0.10)).
-		Radius(6).
-		Padding(2).
-		NoShadow()
+// MenuPanelStyle styles a drawn menu's panel as OpenCode's compact dropdown: a 6px card with a hairline ring and a soft floating shadow.
+func MenuPanelStyle(t *ui.Theme) s.Attr {
+	shadow := s.RGBA(0, 0, 0, 0.10)
 	if t.Dark {
-		panel.Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 0.45))
-	} else {
-		panel.Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 0.10))
+		shadow = s.RGBA(0, 0, 0, 0.45)
 	}
+	return s.Of(
+		s.Background(MenuSurface(t)),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Text.Alpha(0.10)),
+		s.Radius(6), s.Padding(2),
+		s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 18, Color: shadow}),
+	)
 }
 
-// MenuItem styles a drawn menu's row as OpenCode's dropdown item: 28px high, 4px corners and a faint neutral overlay while highlighted, rather than the theme's accent.
-func MenuItem(c *ui.Context, item ui.Element) {
-	t := c.Theme()
-	item.Height(28).Padding(0, 10).Radius(4)
-	if !item.Highlighted() {
-		return
-	}
+// MenuPanel styles a drawn menu's panel as OpenCode's compact dropdown.
+func MenuPanel(panel ui.Element) {
+	panel.Style(MenuPanelStyle(ui.Current().Theme()))
+}
+
+// MenuItemStyle styles a drawn menu's row as OpenCode's dropdown item: 28px high, 4px corners and a faint neutral overlay while highlighted, rather than the theme's accent.
+func MenuItemStyle(t *ui.Theme) s.Attr {
 	alpha := float32(0.04)
 	if t.Dark {
 		alpha = 0.06
 	}
-	item.Background(t.Text.Alpha(alpha)).TextColor(t.Text)
+	return s.Of(
+		s.Height(28), s.Padding(0, 10), s.Radius(4),
+		s.Focused(s.Background(s.Palette.Text.Alpha(alpha)), s.TextColor(s.Palette.Text)),
+	)
+}
+
+// MenuItem styles a drawn menu's row as OpenCode's dropdown item.
+func MenuItem(item ui.Element) {
+	item.Style(MenuItemStyle(ui.Current().Theme()))
 }

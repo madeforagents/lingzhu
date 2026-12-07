@@ -22,9 +22,9 @@ func (a *App) reasoningMenu(conv *agent.Conversation) func(*ui.Menu) {
 	return func(m *ui.Menu) {
 		current := a.reasoningEffort(conv)
 		for _, choice := range a.reasoningChoices(conv) {
-			if m.Item(choice.Label).Radio(current == choice.Value).Chosen() {
+			m.Item(choice.Label).Radio(current == choice.Value).OnClick(func() {
 				a.chooseReasoning(conv, choice.Value)
-			}
+			})
 		}
 	}
 }

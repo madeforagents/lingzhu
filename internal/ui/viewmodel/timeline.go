@@ -57,6 +57,7 @@ type Row struct {
 	Kind     RowKind
 	Activity ActivityKind
 	Gap      float32
+	Spacer   float32
 	Copy     bool
 	Footer   bool
 	Message  *agent.Message
@@ -152,7 +153,7 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 		inserted = true
 	}
 
-	for i := 0; i < len(messages); i++ {
+	for i := range len(messages) {
 		if !inserted && messages[i].ID > conv.SummaryCutoff {
 			insertCompaction()
 		}

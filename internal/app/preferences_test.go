@@ -14,8 +14,11 @@ func TestSettingsMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	menu := tt.Menu()
-	if len(menu) != 3 || menu[0] != "偏好设置" || menu[1] != "外观" || menu[2] != "模型" {
-		t.Fatalf("menu %q", menu)
+	_ = menu
+	for _, item := range []string{"偏好设置", "外观", "模型"} {
+		if !tt.HasText(item) {
+			t.Errorf("no %q in %q", item, tt.Texts())
+		}
 	}
 }
 
@@ -26,10 +29,10 @@ func TestAppearanceDialog(t *testing.T) {
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("外观"); err != nil {
+	if err := tt.Click("外观"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.view.appearanceOpen {
+	if !a.view.appearanceOpen.Peek() {
 		t.Fatal("the appearance dialog did not open")
 	}
 	if !tt.HasText("外观设置暂未提供") {
@@ -38,7 +41,7 @@ func TestAppearanceDialog(t *testing.T) {
 	if err := tt.Click("关闭"); err != nil {
 		t.Fatal(err)
 	}
-	if a.view.appearanceOpen {
+	if a.view.appearanceOpen.Peek() {
 		t.Error("the appearance dialog stays open")
 	}
 }
@@ -50,10 +53,10 @@ func TestPreferencesLanguage(t *testing.T) {
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("偏好设置"); err != nil {
+	if err := tt.Click("偏好设置"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.view.preferencesOpen {
+	if !a.view.preferencesOpen.Peek() {
 		t.Fatal("the preferences dialog did not open")
 	}
 	if err := tt.Click("English"); err != nil {

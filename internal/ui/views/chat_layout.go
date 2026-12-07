@@ -3,6 +3,7 @@ package views
 import (
 	"lingzhu/internal/ui/viewmodel"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,12 +30,6 @@ const (
 	chatListPadBottom float32 = 6
 )
 
-// chatTail is the space the list keeps between its last row and the dock floating over it.
-const chatTail float32 = 10
-
-// chatFadeHeight is how far above the dock the timeline dims out, so content scrolling under it never shows a cut edge.
-const chatFadeHeight float32 = 16
-
 // The lane below the timeline's last row keeps its height while empty, so the reply's status coming and going moves nothing.
 const (
 	ChatLane    float32 = 32
@@ -47,18 +42,11 @@ const chatCopyGap float32 = 6
 // chatActivityHeight is the room an activity line takes in the list, after its hit area borrows back the row padding.
 const chatActivityHeight float32 = 28 + 2*chatRowInset
 
-// holdPlaceOnChange keeps the list anchored for the layout that opens or closes a disclosure.
-func holdPlaceOnChange(host ChatHost, convID uint64, trigger ui.Element) {
-	if trigger.Changed() {
-		host.HoldPlace(convID)
-	}
-}
-
 // activityRow is the clickable line of a timeline row: it keeps its padding, and borrows it back from the gaps unless it sits inside an open group.
 func activityRow(row ui.Element, nested bool) ui.Element {
-	row.MinHeight(28).Padding(ChatRowPad, 0)
+	row.Style(s.MinHeight(28), s.Padding(ChatRowPad, 0))
 	if !nested {
-		row.Margin(chatRowInset, 0)
+		row.Style(s.Margin(chatRowInset, 0))
 	}
 	return row
 }
@@ -69,11 +57,4 @@ func detailsTopPadding(nested bool) float32 {
 		return ChatRowPad
 	}
 	return ChatRowPad - chatRowInset
-}
-
-// dockColumn draws the composer and its cards slightly wider than the message column.
-func dockColumn(c *ui.Context, top, bottom float32, children func()) {
-	ui.Column(c).FillWidth().Padding(top, chatDockGutter, bottom, chatDockGutter).Children(func() {
-		ui.Column(c).FillWidth().MaxWidth(chatDockWidth).AlignSelf(ui.Center).Children(children)
-	})
 }

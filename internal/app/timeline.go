@@ -32,4 +32,5 @@ func (a *App) setTimelineStyle(style string) {
 	if err := a.store.SaveTimelineStyle(style); err != nil {
 		a.settingsErr = a.text.ErrSaveSettings() + err.Error()
 	}
+	a.touch()
 }

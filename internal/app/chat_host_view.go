@@ -20,6 +20,9 @@ type chatHost struct {
 // ChatHost keeps the chat views drawing from the app's state and actions.
 var _ views.ChatHost = (*chatHost)(nil)
 
+// Revision returns the signal that wakes the views when the app changes.
+func (h *chatHost) Revision() *ui.Signal[uint64] { return h.a.view.rev }
+
 // Text returns the interface's wording.
 func (h *chatHost) Text() locales.Messages { return h.a.text }
 
@@ -32,32 +35,37 @@ func (h *chatHost) Rows(conv *agent.Conversation) []viewmodel.Row { return h.a.r
 // TurnView returns the timeline phase for a conversation.
 func (h *chatHost) TurnView(conv *agent.Conversation) viewmodel.TurnView { return h.a.turnView(conv) }
 
-// List returns a conversation's message list.
-func (h *chatHost) List(id uint64) *ui.ListState { return h.a.view.listFor(id) }
+// Draft returns a conversation's composer text.
+func (h *chatHost) Draft(id uint64) *ui.Signal[string] {
+	conv := h.a.conversation(id)
+	if conv == nil {
+		return ui.NewSignal("")
+	}
+	return h.a.view.draftFor(conv)
+}
 
-// HoldPlace keeps the list anchored for the next layout.
-func (h *chatHost) HoldPlace(id uint64) { h.a.view.listFor(id).HoldPlace() }
-
-// Scroll returns the timeline's scroll measurement.
-func (h *chatHost) Scroll() *views.ChatScroll { return &h.a.view.chatScroll }
-
-// DockHeight is the space the dock took last frame.
-func (h *chatHost) DockHeight() float32 { return h.a.view.dockHeight }
-
-// SetDockHeight records the space the dock took this frame.
-func (h *chatHost) SetDockHeight(height float32) { h.a.view.dockHeight = height }
+// SetDraft records the composer text before it is saved.
+func (h *chatHost) SetDraft(conv *agent.Conversation, text string) { conv.Draft = text }
 
 // Markdown returns the timeline's Markdown options.
 func (h *chatHost) Markdown() *markdown.Options { return &h.a.view.md }
 
+// SetList records the message list the chat view made.
+func (h *chatHost) SetList(list *ui.ListElement[viewmodel.Row, any]) { h.a.view.chatList = list }
+
 // OpenPart returns a timeline row's open state.
-func (h *chatHost) OpenPart(key string) *bool { return h.a.view.openPart(key) }
+func (h *chatHost) OpenPart(key string) *ui.Signal[bool] { return h.a.view.openPart(key) }
 
 // ScrollState returns a tool output's scroll state.
 func (h *chatHost) ScrollState(key string) *ui.ScrollState { return h.a.view.scrollFor(key) }
 
 // Copier builds a copy control for one piece of text.
 func (h *chatHost) Copier(key, text string) components.CopyProps { return h.a.copier(key, text) }
+
+// CopierFunc builds a copy control for text read when it is copied.
+func (h *chatHost) CopierFunc(key string, text func() string) components.CopyProps {
+	return h.a.copierFunc(key, text)
+}
 
 // CopierOutput builds a copy control that reads full output when pressed.
 func (h *chatHost) CopierOutput(key, id string) components.CopyProps {
@@ -67,24 +75,17 @@ func (h *chatHost) CopierOutput(key, id string) components.CopyProps {
 // OutputText returns the full output kept under id.
 func (h *chatHost) OutputText(id string) string { return h.a.outputText(id) }
 
-// RevealCall opens the call that started background work and scrolls to it.
-func (h *chatHost) RevealCall(conv *agent.Conversation, callID string) bool {
+// RevealCall opens the call that started background work and returns its row.
+func (h *chatHost) RevealCall(conv *agent.Conversation, callID string) (int, bool) {
 	rows := h.a.rowsFor(conv)
 	rowIndex, groupKey, partKey, ok := viewmodel.CallKeys(conv, rows, callID)
 	if !ok {
-		return false
+		return 0, false
 	}
-	*h.a.view.openPart(groupKey) = true
-	*h.a.view.openPart(partKey) = true
-	if list := h.a.view.lists[conv.ID]; list != nil {
-		list.ScrollTo(rowIndex, ui.Start)
-	}
-	h.a.invalidate()
-	return true
+	h.a.view.openPart(groupKey).Set(true)
+	h.a.view.openPart(partKey).Set(true)
+	return rowIndex, true
 }
-
-// Invalidate asks for a frame.
-func (h *chatHost) Invalidate() { h.a.invalidate() }
 
 // NewChat starts a conversation.
 func (h *chatHost) NewChat() { h.a.newChat() }
@@ -153,8 +154,8 @@ func (h *chatHost) SteerQueued(conv *agent.Conversation, index int) bool {
 // RemoveQueued drops one waiting prompt.
 func (h *chatHost) RemoveQueued(conv *agent.Conversation, index int) { h.a.removeQueued(conv, index) }
 
-// BackgroundState returns the running commands' chip state.
-func (h *chatHost) BackgroundState() *views.BackgroundState { return &h.a.view.background }
+// BackgroundOpen returns a conversation's background panel state.
+func (h *chatHost) BackgroundOpen(id uint64) *ui.Signal[bool] { return h.a.view.backgroundFor(id) }
 
 // BackgroundJobs lists the conversation's running commands.
 func (h *chatHost) BackgroundJobs(conv *agent.Conversation) []job.Record {

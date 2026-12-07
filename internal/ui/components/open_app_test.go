@@ -14,12 +14,12 @@ func TestOpenAppButton(t *testing.T) {
 	vscode := OpenAppOption{ID: "vscode", Label: "VS Code", Icon: testOpenAppIcon}
 	explorer := OpenAppOption{ID: "explorer", Label: "File Explorer", Icon: testOpenAppIcon}
 	var opened []string
-	menu := false
-	view := func(c *ui.Context) {
-		OpenAppButton(c, OpenAppProps{
+	menu := ui.NewSignal(false)
+	view := func() {
+		OpenAppButton(OpenAppProps{
 			Current:     vscode,
 			Options:     []OpenAppOption{vscode, explorer},
-			MenuOpen:    &menu,
+			MenuOpen:    menu,
 			ActionLabel: "Open in VS Code",
 			MenuLabel:   "Open with",
 			OnOpen: func(option OpenAppOption) {
@@ -37,7 +37,7 @@ func TestOpenAppButton(t *testing.T) {
 	if err := tt.Click("Open with"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("File Explorer"); err != nil {
+	if err := tt.Click("File Explorer"); err != nil {
 		t.Fatal(err)
 	}
 	if len(opened) != 2 || opened[1] != "explorer" {

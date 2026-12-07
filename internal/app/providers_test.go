@@ -20,7 +20,7 @@ func TestProviderSettings(t *testing.T) {
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("模型"); err != nil {
+	if err := tt.Click("模型"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("模型与供应商") {
@@ -132,7 +132,7 @@ func TestProviderDetail(t *testing.T) {
 	if !ok || !sw.Checked {
 		t.Fatalf("no enabled switch for GPT-5: %+v", sw)
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	tt.Frame()
 	if len(a.view.settings.form.models) == 0 || !a.view.settings.form.models[0].Disabled {
 		t.Errorf("model was not disabled: %+v", a.view.settings.form.models)
@@ -217,9 +217,9 @@ func TestCustomProvider(t *testing.T) {
 	a.dataDir = t.TempDir()
 	defer a.Close()
 	a.beginAddProvider()
-	a.view.settings.form.name = "Local"
-	a.view.settings.form.baseURL = "http://127.0.0.1:11434/v1"
-	a.view.settings.form.modelsPath = ""
+	a.view.settings.name.Set("Local")
+	a.view.settings.baseURL.Set("http://127.0.0.1:11434/v1")
+	a.view.settings.models.Set("")
 	if !a.saveProvider() {
 		t.Fatalf("save: %q", a.settingsErr)
 	}
@@ -241,7 +241,7 @@ func TestProviderKeyRequired(t *testing.T) {
 	a.dataDir = t.TempDir()
 	defer a.Close()
 	a.selectProvider(string(provider.OpenAI))
-	a.view.settings.form.key = ""
+	a.view.settings.key.Set("")
 	a.view.settings.form.keySet = false
 	if a.saveProvider() {
 		t.Fatal("saved OpenAI without a key")

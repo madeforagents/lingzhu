@@ -38,10 +38,15 @@ func (a *App) copyText(key, text string) {
 
 // copier is the copy control for one piece of text, keyed so its check shows on that control alone.
 func (a *App) copier(key, text string) components.CopyProps {
+	return a.copierFunc(key, func() string { return text })
+}
+
+// copierFunc is the copy control for text read when it is copied, as a reply still streaming.
+func (a *App) copierFunc(key string, text func() string) components.CopyProps {
 	return components.CopyProps{
 		Label:  a.text.Copy(),
 		Done:   a.text.Copied(),
-		Copied: a.view.copied == key,
+		Copied: func() bool { a.view.rev.Get(); return a.view.copied == key },
 		Text:   text,
 		OnCopy: func(text string) { a.copyText(key, text) },
 	}

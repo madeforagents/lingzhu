@@ -7,6 +7,8 @@ import (
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/workspace/openapp"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // openAppErrorDelay is how long a failed launch stays in the chat header.
@@ -15,7 +17,7 @@ const openAppErrorDelay = 5 * time.Second
 // openAppView is the chat header's selected application, menu and launch state.
 type openAppView struct {
 	current openapp.App
-	menu    bool
+	menu    *ui.Signal[bool]
 	busy    bool
 	err     string
 	token   uint64
@@ -75,7 +77,7 @@ func (a *App) openAppProps(conv *agent.Conversation) components.OpenAppProps {
 	return components.OpenAppProps{
 		Current:     current,
 		Options:     options,
-		MenuOpen:    &a.view.openApp.menu,
+		MenuOpen:    a.view.openApp.menu,
 		ActionLabel: a.text.OpenAppAction(current.Label),
 		MenuLabel:   a.text.OpenAppMenu(),
 		Error:       a.view.openApp.err,

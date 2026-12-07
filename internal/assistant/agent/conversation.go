@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"slices"
 	"strings"
 	"time"
 )
@@ -214,8 +215,8 @@ func (conv *Conversation) history(prompt string) []Message {
 		out = append(out, Message{Role: RoleSystem, Text: system})
 	}
 	lastUser := -1
-	for i := len(conv.Messages) - 1; i >= 0; i-- {
-		if conv.Messages[i].Role == RoleUser {
+	for i, m := range slices.Backward(conv.Messages) {
+		if m.Role == RoleUser {
 			lastUser = i
 			break
 		}

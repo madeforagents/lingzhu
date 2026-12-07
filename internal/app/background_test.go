@@ -97,8 +97,8 @@ func TestBackgroundNoticeLine(t *testing.T) {
 	}
 	groupKey := fmt.Sprintf("%d:g%d:%d", conv.ID, 2, 0)
 	partKey := fmt.Sprintf("%d:%d:%d", conv.ID, 2, 0)
-	if !*a.view.openPart(groupKey) || !*a.view.openPart(partKey) {
-		t.Errorf("the call stays closed: group %v, part %v", *a.view.openPart(groupKey), *a.view.openPart(partKey))
+	if !a.view.openPart(groupKey).Peek() || !a.view.openPart(partKey).Peek() {
+		t.Errorf("the call stays closed: group %v, part %v", a.view.openPart(groupKey).Peek(), a.view.openPart(partKey).Peek())
 	}
 }
 
@@ -211,10 +211,11 @@ func TestBackgroundTasksStop(t *testing.T) {
 	if !ok {
 		t.Fatalf("no command rect in %q", tt.Texts())
 	}
-	chip, ok := tt.Find(a.text.BackgroundTasks(1))
+	chipInfo, ok := tt.AccessByRole(ui.RoleButton, a.text.BackgroundTasks(1))
 	if !ok {
-		t.Fatalf("no chip rect in %q", tt.Texts())
+		t.Fatalf("no chip button in %q", tt.Texts())
 	}
+	chip := chipInfo.Bounds
 	if command.Y >= chip.Y {
 		t.Errorf("the panel at %v is not above the chip at %v", command, chip)
 	}

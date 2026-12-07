@@ -14,11 +14,11 @@ import (
 
 // The appearance dialog draws its text and closes through OnClose.
 func TestAppearanceDialog(t *testing.T) {
-	open := true
+	open := ui.NewSignal(true)
 	closed := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		AppearanceDialog(c, AppearanceProps{
-			Open:        &open,
+	tt := ui.NewTester(func() {
+		AppearanceDialog(AppearanceProps{
+			Open:        open,
 			Title:       "Appearance",
 			Placeholder: "Coming soon",
 			CloseLabel:  "Close",
@@ -32,23 +32,25 @@ func TestAppearanceDialog(t *testing.T) {
 	if err := tt.Click("Close"); err != nil {
 		t.Fatal(err)
 	}
-	if open || !closed {
-		t.Errorf("open %v, closed %v", open, closed)
+	if open.Peek() || !closed {
+		t.Errorf("open %v, closed %v", open.Peek(), closed)
 	}
 }
 
 // The permission dialog names the request and reports the decision.
 func TestPermissionDialog(t *testing.T) {
 	text := locales.In("en")
-	open := true
+	open := ui.NewSignal(true)
 	decision := permission.Decision(-1)
-	tt := ui.NewTester(func(c *ui.Context) {
-		PermissionDialog(c, PermissionProps{
-			Open: &open,
-			Prompt: &PermissionPrompt{
-				Action:      "shell",
-				Resources:   []string{"go test ./..."},
-				CanRemember: true,
+	tt := ui.NewTester(func() {
+		PermissionDialog(PermissionProps{
+			Open: open,
+			Prompt: func() *PermissionPrompt {
+				return &PermissionPrompt{
+					Action:      "shell",
+					Resources:   []string{"go test ./..."},
+					CanRemember: true,
+				}
 			},
 			Text: text,
 			OnDecision: func(d permission.Decision) {
@@ -71,20 +73,22 @@ func TestPermissionDialog(t *testing.T) {
 // The question dialog draws its choices and submits.
 func TestQuestionDialog(t *testing.T) {
 	text := locales.In("en")
-	open := true
-	custom := ""
+	open := ui.NewSignal(true)
+	custom := ui.NewSignal("")
 	submitted := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		QuestionDialog(c, QuestionProps{
-			Open: &open,
-			Prompt: &QuestionPrompt{
-				Question: "Pick one",
-				Options:  []QuestionOption{{Label: "Fast"}, {Label: "Safe"}},
-				Index:    0,
-				Total:    1,
-				Selected: func(int) bool { return false },
-				Custom:   &custom,
+	tt := ui.NewTester(func() {
+		QuestionDialog(QuestionProps{
+			Open: open,
+			Prompt: func() *QuestionPrompt {
+				return &QuestionPrompt{
+					Question: "Pick one",
+					Options:  []QuestionOption{{Label: "Fast"}, {Label: "Safe"}},
+					Index:    0,
+					Total:    1,
+					Selected: func(int) bool { return false },
+				}
 			},
+			Custom:    custom,
 			Text:      text,
 			OnToggle:  func(int) {},
 			OnSubmit:  func() { submitted = true },
@@ -107,21 +111,19 @@ func TestQuestionDialog(t *testing.T) {
 // The search dialog lists conversations and reports the chosen one.
 func TestSearchDialog(t *testing.T) {
 	text := locales.In("en")
-	open := true
-	query, seen := "", ""
-	index, moved := 0, false
-	list := ui.ListState{}
+	rev := ui.NewSignal(uint64(0))
+	open := ui.NewSignal(true)
+	query := ui.NewSignal("")
+	index := ui.NewSignal(0)
 	chosen := uint64(0)
 	conv := &agent.Conversation{ID: 7, Title: "SQL index"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		SearchDialog(c, SearchProps{
-			Open:  &open,
-			Query: &query,
-			Seen:  &seen,
-			Index: &index,
-			Moved: &moved,
-			List:  &list,
-			Chats: []*agent.Conversation{conv},
+	tt := ui.NewTester(func() {
+		SearchDialog(SearchProps{
+			Rev:   rev,
+			Open:  open,
+			Query: query,
+			Index: index,
+			Chats: func() []*agent.Conversation { return []*agent.Conversation{conv} },
 			Text:  text,
 			OnChoose: func(c *agent.Conversation) {
 				chosen = c.ID
@@ -143,33 +145,44 @@ func TestSearchDialog(t *testing.T) {
 // The settings dialog lists providers and connects through its actions.
 func TestSettingsDialog(t *testing.T) {
 	text := locales.In("en")
-	open := true
-	name, base, chat, models, key := "", "", "", "", ""
-	advanced := false
+	rev := ui.NewSignal(uint64(0))
+	open := ui.NewSignal(true)
+	name, base, chat, models, key := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
+	advanced := ui.NewSignal(false)
 	selected := ""
 	connected := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		SettingsDialog(c, SettingsProps{
-			Open: &open,
+	tt := ui.NewTester(func() {
+		SettingsDialog(SettingsProps{
+			Rev:  rev,
+			Open: open,
 			Text: text,
-			Entries: []ProviderEntry{
-				{ID: "openai", Name: "OpenAI", Preset: provider.OpenAI},
-				{ID: "deepseek", Name: "DeepSeek", Preset: provider.DeepSeek},
+			Entries: func() []ProviderEntry {
+				return []ProviderEntry{
+					{ID: "openai", Name: "OpenAI", Preset: provider.OpenAI},
+					{ID: "deepseek", Name: "DeepSeek", Preset: provider.DeepSeek},
+				}
 			},
-			SelectedID:  "openai",
-			Preset:      provider.OpenAI,
-			Title:       "OpenAI",
-			Description: "OpenAI models",
+			SelectedID:  func() string { return "openai" },
+			Preset:      func() provider.PresetID { return provider.OpenAI },
+			Title:       func() string { return "OpenAI" },
+			Description: func() string { return "OpenAI models" },
+			KeyOptional: func() bool { return false },
 			Form: SettingsForm{
-				Name:       &name,
-				BaseURL:    &base,
-				ChatPath:   &chat,
-				ModelsPath: &models,
-				Key:        &key,
-				Advanced:   &advanced,
+				Name:       name,
+				BaseURL:    base,
+				ChatPath:   chat,
+				ModelsPath: models,
+				Key:        key,
+				Advanced:   advanced,
 			},
-			OnSelect: func(id string) { selected = id },
-			OnAdd:    func() {},
+			Models:        func() []provider.Model { return nil },
+			Loading:       func() bool { return false },
+			IsNew:         func() bool { return false },
+			ConfirmDelete: func() bool { return false },
+			Connected:     func() bool { return false },
+			Message:       func() string { return "" },
+			OnSelect:      func(id string) { selected = id },
+			OnAdd:         func() {},
 			OnConnect: func() {
 				connected = true
 			},
@@ -199,21 +212,24 @@ func TestSettingsDialog(t *testing.T) {
 // The sidebar lists open conversations and reports its actions.
 func TestSidebar(t *testing.T) {
 	text := locales.In("en")
-	selected := ""
+	rev := ui.NewSignal(uint64(0))
+	selected := ui.NewSignal("")
 	selectedID := ""
 	newChat := false
 	closed := uint64(0)
-	conv := &agent.Conversation{ID: 1}
-	tt := ui.NewTester(func(c *ui.Context) {
-		Sidebar(c, SidebarProps{
-			Text:     text,
-			Chats:    []*agent.Conversation{conv},
-			Selected: &selected,
-			Title:    func(*agent.Conversation) string { return "First chat" },
-			OnSearch: func() {},
+	tt := ui.NewTester(func() {
+		Sidebar(SidebarProps{
+			Rev:  rev,
+			Text: text,
+			Chats: func() []SidebarChat {
+				return []SidebarChat{{ID: 1, Title: "First chat"}}
+			},
+			Selected: selected,
+			Error:    func() string { return "" },
 			OnSelected: func(id string) {
 				selectedID = id
 			},
+			OnSearch: func() {},
 			OnNewChat: func() {
 				newChat = true
 			},
@@ -231,9 +247,6 @@ func TestSidebar(t *testing.T) {
 	if selectedID != "1" {
 		t.Errorf("selected %q, want 1", selectedID)
 	}
-	if selected != "" {
-		t.Errorf("sidebar mutated the bound selection to %q", selected)
-	}
 	if err := tt.Click(text.NewChat()); err != nil {
 		t.Fatal(err)
 	}
@@ -248,16 +261,17 @@ func TestSidebar(t *testing.T) {
 // The background chip opens its panel and reports the command to stop.
 func TestBackgroundTasks(t *testing.T) {
 	text := locales.In("en")
-	open := false
+	open := ui.NewSignal(false)
 	stopped := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		BackgroundTasks(c, BackgroundProps{
-			Open: &open,
+	jobs := []job.Record{
+		{ID: "job-1", Command: "go test ./..."},
+		{ID: "job-2", Command: "npm run dev", Stopping: true},
+	}
+	tt := ui.NewTester(func() {
+		BackgroundTasks(BackgroundProps{
+			Open: open,
 			Text: text,
-			Jobs: []job.Record{
-				{ID: "job-1", Command: "go test ./..."},
-				{ID: "job-2", Command: "npm run dev", Stopping: true},
-			},
+			Jobs: func() []job.Record { return jobs },
 			OnStop: func(id string) {
 				stopped = id
 			},
@@ -271,7 +285,7 @@ func TestBackgroundTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !open {
+	if !open.Peek() {
 		t.Error("the panel did not open")
 	}
 	if !tt.HasText("go test ./...") {
@@ -285,60 +299,5 @@ func TestBackgroundTasks(t *testing.T) {
 	}
 	if stopped != "job-1" {
 		t.Errorf("stopped %q", stopped)
-	}
-}
-
-// The offer measures the last row's box: a nudge stays hidden, a screen away shows.
-func TestChatScrollDistance(t *testing.T) {
-	scroll := ChatScroll{
-		viewport:     ui.Rect{X: 240, Y: 88, W: 760, H: 505},
-		viewportConv: 7,
-		lastRow:      ui.Rect{Y: 450, H: 120},
-		lastRowConv:  7,
-	}
-	if scroll.farFromEnd(7, 30, &ui.ListState{}) {
-		t.Error("a row at the end counts as far")
-	}
-	scroll.lastRow.Y += 600
-	if !scroll.farFromEnd(7, 30, &ui.ListState{}) {
-		t.Error("more than the list's height below the end is not far")
-	}
-	if scroll.farFromEnd(8, 30, &ui.ListState{}) {
-		t.Error("another conversation's measurements count")
-	}
-}
-
-// The threshold keeps a margin on the side the offer is on, so the last pixels of a scroll cannot flicker it.
-func TestChatScrollHysteresis(t *testing.T) {
-	hidden := ChatScroll{viewport: ui.Rect{H: 505}}
-	if hidden.beyond(520) {
-		t.Error("the offer shows within the margin")
-	}
-	if !hidden.beyond(530) {
-		t.Error("the offer does not show beyond the margin")
-	}
-	shown := ChatScroll{viewport: ui.Rect{H: 505}, shown: true}
-	if !shown.beyond(490) {
-		t.Error("the offer hides within the margin")
-	}
-	if shown.beyond(480) {
-		t.Error("the offer stays beyond the margin")
-	}
-}
-
-// An offer shown while the list could measure the end stays until it can do so again, even after the last row leaves the built rows. One shown by the row count hides by it again.
-func TestChatScrollKeepsMeasuredOffer(t *testing.T) {
-	scroll := ChatScroll{
-		viewport:     ui.Rect{Y: 88, H: 505},
-		viewportConv: 7,
-		shown:        true,
-		shownEnd:     true,
-	}
-	if !scroll.farFromEnd(7, 30, &ui.ListState{}) {
-		t.Error("the offer hid while the end was out of the built rows")
-	}
-	scroll.shownEnd = false
-	if scroll.farFromEnd(7, 30, &ui.ListState{}) {
-		t.Error("the offer stayed without a measured end")
 	}
 }

@@ -1,6 +1,9 @@
 package components
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // OpenAppOption is one application the chat can open its workspace in.
 type OpenAppOption struct {
@@ -13,7 +16,7 @@ type OpenAppOption struct {
 type OpenAppProps struct {
 	Current     OpenAppOption
 	Options     []OpenAppOption
-	MenuOpen    *bool
+	MenuOpen    *ui.Signal[bool]
 	ActionLabel string
 	MenuLabel   string
 	Error       string
@@ -22,50 +25,41 @@ type OpenAppProps struct {
 }
 
 // OpenAppButton draws the chosen app's icon beside a menu of the alternatives.
-func OpenAppButton(c *ui.Context, p OpenAppProps) {
+func OpenAppButton(p OpenAppProps) {
 	if p.Current.Label == "" {
 		return
 	}
-	parts := ui.SplitButton(c, "")
-	parts.Group.Label(p.Current.Label).Height(28)
+	t := ui.Current().Theme()
+	parts := ui.SplitButton("")
+	parts.Group.Label(p.Current.Label).Style(s.Height(28))
 	parts.Group.Disabled(p.Busy)
-	parts.Button.Label(p.ActionLabel).Tooltip(p.ActionLabel).PaddingX(7)
+	parts.Button.Label(p.ActionLabel).Tooltip(p.ActionLabel).Style(s.PaddingX(7))
 	parts.Arrow.Label(p.MenuLabel)
+	parts.Button.OnClick(func() {
+		if p.OnOpen != nil {
+			p.OnOpen(p.Current)
+		}
+	})
 	parts.Button.Children(func() {
 		if p.Current.Icon != nil {
-			ui.Image(c, p.Current.Icon).Size(18, 18).AccessHidden(true)
+			ui.Image(p.Current.Icon).Style(s.Width(18), s.Height(18)).AccessHidden(true)
 		}
 	})
 	parts.Arrow.PopoverMenuButton(func(m *ui.Menu) {
 		for _, option := range p.Options {
-			item := m.Item(option.Label).ID(option.ID).Radio(option.ID == p.Current.ID)
-			item.Content(func(content ui.MenuItemContent) {
-				ui.Row(content.Context).Gap(8).AlignItems(ui.Center).Children(func() {
-					if option.Icon != nil {
-						ui.Image(content.Context, option.Icon).Size(16, 16).AccessHidden(true)
+			m.Item(option.Label).
+				ID(option.ID).
+				Radio(option.ID == p.Current.ID).
+				OnClick(func() {
+					if p.OnOpen != nil {
+						p.OnOpen(option)
 					}
-					ui.Text(content.Context, option.Label).
-						FontSize(13).
-						TextColor(content.Text).
-						MaxLines(1)
 				})
-			})
-			if item.Chosen() && p.OnOpen != nil {
-				p.OnOpen(option)
-			}
 		}
 	}, ui.PopoverMenuButtonOptions{
-		At:   ui.AnchorBottomEnd,
-		Self: ui.AnchorTopEnd,
-		Open: p.MenuOpen,
-		Panel: func(panel ui.Element) {
-			MenuPanel(c, panel)
-		},
-		Item: func(item ui.Element) {
-			MenuItem(c, item)
-		},
+		Placement: ui.Placement{Side: ui.SideBottom, Align: s.End},
+		Open:      p.MenuOpen,
+		Panel:     MenuPanelStyle(t),
+		Item:      MenuItemStyle(t),
 	})
-	if parts.Button.Clicked() && p.OnOpen != nil {
-		p.OnOpen(p.Current)
-	}
 }

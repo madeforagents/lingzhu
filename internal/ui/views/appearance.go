@@ -4,12 +4,13 @@ package views
 import (
 	"lingzhu/internal/ui/components"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // AppearanceProps is the appearance dialog's text and close action.
 type AppearanceProps struct {
-	Open        *bool
+	Open        *ui.Signal[bool]
 	Title       string
 	Placeholder string
 	CloseLabel  string
@@ -17,22 +18,17 @@ type AppearanceProps struct {
 }
 
 // AppearanceDialog shows the appearance settings over the window.
-func AppearanceDialog(c *ui.Context, props AppearanceProps) {
-	ui.Modal(c, props.Open, func() {
-		t := c.Theme()
-		ui.Column(c).Width(360).Gap(12).Children(func() {
-			ui.Text(c, props.Title).FontSize(18).Bold()
-			ui.Text(c, props.Placeholder).
-				FontSize(12).
-				TextColor(t.TextMuted).
-				LineHeight(1.5)
-			ui.Row(c).Justify(ui.End).Children(func() {
-				components.ContrastButton(c, props.CloseLabel, func() {
-					*props.Open = false
-					if props.OnClose != nil {
-						props.OnClose()
-					}
-				})
+func AppearanceDialog(props AppearanceProps) {
+	ui.Dialog(props.Open, func(panel ui.Element) {
+		panel.Style(s.Width(360), s.Gap(12))
+		ui.Text(props.Title).Style(s.FontSize(18), s.FontWeight(s.Bold))
+		ui.Text(props.Placeholder).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
+		ui.Row().Style(s.Justify(s.End)).Children(func() {
+			components.ContrastButton(props.CloseLabel, func() {
+				props.Open.Set(false)
+				if props.OnClose != nil {
+					props.OnClose()
+				}
 			})
 		})
 	})

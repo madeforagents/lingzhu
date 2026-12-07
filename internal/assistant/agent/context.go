@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -77,13 +78,8 @@ func (conv *Conversation) contextBudget(opts SendOptions) int {
 		output = opts.ContextWindow / 2
 	}
 	budget := opts.ContextWindow - output
-	reserve := budget / 8
-	if reserve > 16_384 {
-		reserve = 16_384
-	}
-	if reserve < 1024 {
-		reserve = 1024
-	}
+	reserve := min(budget/8, 16_384)
+	reserve = max(reserve, 1024)
 	if budget <= reserve+1024 {
 		return max(256, budget/2)
 	}
@@ -93,8 +89,7 @@ func (conv *Conversation) contextBudget(opts SendOptions) int {
 // requestTokens estimates what the next request carries: a measured prompt when the provider reported one, plus an estimate of what came after it.
 func (conv *Conversation) requestTokens(messages []Message, tools []ToolDef, opts SendOptions) int {
 	anchor := -1
-	for i := len(messages) - 1; i >= 0; i-- {
-		m := messages[i]
+	for i, m := range slices.Backward(messages) {
 		if m.Role != RoleAssistant || m.Meta == nil || m.Meta.Tokens == nil {
 			continue
 		}
@@ -143,19 +138,10 @@ func messageCost(m *Message) int {
 
 // compactKeepTokens is how much recent history stays verbatim beside the summary.
 func compactKeepTokens(budget int) int {
-	keep := budget / compactKeepShare
-	if keep > compactKeepMax {
-		keep = compactKeepMax
-	}
-	if keep < compactKeepMin {
-		keep = compactKeepMin
-	}
-	if keep > budget/2 {
-		keep = budget / 2
-	}
-	if keep < 1 {
-		keep = 1
-	}
+	keep := min(budget/compactKeepShare, compactKeepMax)
+	keep = max(keep, compactKeepMin)
+	keep = min(keep, budget/2)
+	keep = max(keep, 1)
 	return keep
 }
 
@@ -168,10 +154,7 @@ func overflowTarget(current, attempt int) int {
 		attempt = len(overflowShrinkPercents)
 	}
 	target := current * overflowShrinkPercents[attempt-1] / 100
-	if target < 256 {
-		target = 256
-	}
-	return target
+	return max(target, 256)
 }
 
 // fitMessages caps tool results when a single turn is too large to compact. The stored conversation keeps the full text.
@@ -222,11 +205,8 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 
 	changed := false
 	keep := compactKeepTokens(budget)
-	for attempt := 0; attempt < 3; attempt++ {
-		use := keep >> attempt
-		if use < 500 {
-			use = 500
-		}
+	for attempt := range 3 {
+		use := max(keep>>attempt, 500)
 		compacted, possible := conv.compact(ctx, opts, budget, use)
 		if !possible {
 			continue
@@ -389,17 +369,9 @@ func (conv *Conversation) compactionTranscript(cutoff uint64, budget int) string
 		body.WriteString(renderForSummary(m))
 		body.WriteString("\n")
 	}
-	limit := budget * 2
-	if limit > compactMaxTranscriptChars {
-		limit = compactMaxTranscriptChars
-	}
-	if limit < 8_000 {
-		limit = 8_000
-	}
-	room := limit - base.Len()
-	if room < 2_000 {
-		room = 2_000
-	}
+	limit := min(budget*2, compactMaxTranscriptChars)
+	limit = max(limit, 8_000)
+	room := max(limit-base.Len(), 2_000)
 	text := body.String()
 	if len(text) > room {
 		text = "(earlier messages omitted)\n" + tailRunes(text, room)

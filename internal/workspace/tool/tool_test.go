@@ -260,7 +260,7 @@ func TestDiffLinesKeepsChangedDashes(t *testing.T) {
 func TestDiffLinesBound(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("--- a/x\n+++ b/x\n")
-	for i := 0; i < diffMaxLines+10; i++ {
+	for range diffMaxLines + 10 {
 		b.WriteString("+line\n")
 	}
 	lines := DiffLines(b.String())

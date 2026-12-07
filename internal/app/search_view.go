@@ -7,36 +7,39 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// searchView is the conversation search dialog's state: whether it is open, what the field edits, and which result Enter opens.
+// searchView is the conversation search dialog's state.
 type searchView struct {
-	open  bool
-	query string
-	seen  string
-	index int
-	moved bool
-	list  ui.ListState
+	open  *ui.Signal[bool]
+	query *ui.Signal[string]
+	index *ui.Signal[int]
+}
+
+// newSearchView returns a search dialog's state.
+func newSearchView() searchView {
+	return searchView{
+		open:  ui.NewSignal(false),
+		query: ui.NewSignal(""),
+		index: ui.NewSignal(0),
+	}
 }
 
 // reset clears the search field and the results built for it.
 func (v *searchView) reset() {
-	v.query = ""
-	v.seen = ""
-	v.index = 0
-	v.moved = false
-	v.list = ui.ListState{}
+	v.query.Set("")
+	v.index.Set(0)
 }
 
 // openSearch shows the conversation search dialog.
 func (a *App) openSearch() {
 	a.view.search.reset()
-	a.view.search.open = true
+	a.view.search.open.Set(true)
 }
 
 // closeSearch closes the conversation search dialog.
 func (a *App) closeSearch() {
 	a.view.search.reset()
-	a.view.search.open = false
-	a.view.search.index = -1
+	a.view.search.open.Set(false)
+	a.view.search.index.Set(-1)
 }
 
 // chooseSearchResult opens conv and closes the search.
@@ -46,15 +49,13 @@ func (a *App) chooseSearchResult(conv *agent.Conversation) {
 }
 
 // searchDialog draws the conversation search dialog.
-func (a *App) searchDialog(c *ui.Context) {
-	views.SearchDialog(c, views.SearchProps{
-		Open:     &a.view.search.open,
-		Query:    &a.view.search.query,
-		Seen:     &a.view.search.seen,
-		Index:    &a.view.search.index,
-		Moved:    &a.view.search.moved,
-		List:     &a.view.search.list,
-		Chats:    a.chats,
+func (a *App) searchDialog() {
+	views.SearchDialog(views.SearchProps{
+		Rev:      a.view.rev,
+		Open:     a.view.search.open,
+		Query:    a.view.search.query,
+		Index:    a.view.search.index,
+		Chats:    func() []*agent.Conversation { return a.chats },
 		Text:     a.text,
 		OnClose:  a.closeSearch,
 		OnChoose: a.chooseSearchResult,

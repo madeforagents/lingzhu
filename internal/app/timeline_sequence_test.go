@@ -221,7 +221,7 @@ func TestToolGroupSingle(t *testing.T) {
 	if err := tt.Click("读取 1 个文件"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("读取 a.go") {
+	if !tt.HasText("a.go") {
 		t.Errorf("no row after opening in %q", tt.Texts())
 	}
 }

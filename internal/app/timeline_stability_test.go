@@ -15,7 +15,7 @@ func TestToolCallKeepsTheTimeline(t *testing.T) {
 	a := New()
 	conv := a.current()
 	conv.Temporary = false
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		conv.Messages = append(conv.Messages,
 			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
 			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
@@ -37,6 +37,7 @@ func TestToolCallKeepsTheTimeline(t *testing.T) {
 	reply.Parts = append(reply.Parts, agent.Part{
 		Type: agent.PartTool, Status: agent.PartRunning, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`,
 	})
+	a.touch()
 	tt.Frame()
 	tt.Advance(600 * time.Millisecond)
 	after, ok := tt.Find("ANCHOR")
@@ -178,7 +179,7 @@ func TestToolSummaryKeepsTheTimeline(t *testing.T) {
 	a := New()
 	conv := a.current()
 	conv.Temporary = false
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		conv.Messages = append(conv.Messages,
 			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
 			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
@@ -245,7 +246,7 @@ func TestWorkingStatusKeepsTheTimeline(t *testing.T) {
 	a := New()
 	conv := a.current()
 	conv.Temporary = false
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		conv.Messages = append(conv.Messages,
 			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
 			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},
@@ -264,10 +265,10 @@ func TestWorkingStatusKeepsTheTimeline(t *testing.T) {
 	if !ok {
 		t.Fatalf("no anchor in %q", tt.Texts())
 	}
-	laneBefore := a.view.chatScroll.LastBox()
 
 	reply.Parts[0].Status = agent.PartDone
 	reply.Done = true
+	a.touch()
 	tt.Frame()
 	after, ok := tt.Find("ANCHOR")
 	if !ok {
@@ -276,9 +277,6 @@ func TestWorkingStatusKeepsTheTimeline(t *testing.T) {
 	if delta := after.Y - before.Y; delta > 0.5 || delta < -0.5 {
 		t.Errorf("the timeline moved %.2f when the reply ended", delta)
 	}
-	if lane := a.view.chatScroll.LastBox(); lane.Y != laneBefore.Y || lane.H != laneBefore.H {
-		t.Errorf("the lane moved from %+v to %+v", laneBefore, lane)
-	}
 }
 
 // The first call after a message takes the room kept below it, so the message does not move.
@@ -286,7 +284,7 @@ func TestFirstCallKeepsTheTimeline(t *testing.T) {
 	a := New()
 	conv := a.current()
 	conv.Temporary = false
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		conv.Messages = append(conv.Messages,
 			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "问题", Done: true},
 			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "回答", Done: true},

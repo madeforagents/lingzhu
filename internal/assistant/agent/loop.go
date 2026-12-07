@@ -620,7 +620,7 @@ func orderedCalls(pending map[int]*pendingCall) []readyCall {
 		if arguments == "" {
 			arguments = "{}"
 		}
-		calls = append(calls, readyCall{ToolCall: ToolCall{ID: id, Name: name, Arguments: arguments}, part: call.part})
+		calls = append(calls, readyCall{ID: id, Name: name, Arguments: arguments, part: call.part})
 	}
 	return calls
 }

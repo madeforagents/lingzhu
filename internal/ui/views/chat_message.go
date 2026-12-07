@@ -8,57 +8,60 @@ import (
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
 
 // message builds one turn: the user's in a quiet bubble on the right, the assistant's as Markdown, streaming while it comes.
-func message(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Message, copyable, footer bool) {
-	t := c.Theme()
+func message(host ChatHost, conv *agent.Conversation, m *agent.Message, copyable, footer bool, list *ui.ListElement[viewmodel.Row, any]) {
 	if m.Role == agent.RoleNotice {
 		if part := m.NoticePart(); part != nil {
-			noticeLine(c, host, conv, m, part)
+			noticeLine(host, conv, m, part, list)
 			return
 		}
-		ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Children(func() {
-			ui.Text(c, m.Text).FontSize(12).TextColor(t.TextMuted).Selectable()
+		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
+			ui.Text(m.Text).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)).Selectable()
 		})
 		return
 	}
 	if m.Role == agent.RoleUser {
-		ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Children(func() {
-			row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8)
+		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
+			hovered := ui.NewSignal(false)
+			row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).OnHover(hovered.Set)
 			row.Children(func() {
-				ui.Spacer(c)
-				if row.Hovered() {
-					components.CopyButton(c, host.Copier(fmt.Sprintf("%d:%d:user", conv.ID, m.ID), m.Text))
-				}
-				ui.Text(c, m.Text).
+				ui.Spacer()
+				ui.Show(hovered, func() {
+					components.CopyButton(host.Copier(fmt.Sprintf("%d:%d:user", conv.ID, m.ID), m.Text))
+				})
+				ui.Text(m.Text).
 					Selectable().
-					Padding(8, 12).
-					Radius(10).
-					Background(t.Surface).
-					MaxWidth(560).
-					MaxWidthPercent(82)
+					Style(s.Padding(8, 12), s.Radius(10), s.Background(s.Palette.Surface), s.MaxWidth(s.Percent(82)))
 			})
 		})
 		return
 	}
-	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Gap(chatGapInline).Children(func() {
-		var body ui.Element
+	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center), s.Gap(chatGapInline)).Children(func() {
+		var body *markdown.ViewElement
 		if m.Done {
-			body = markdown.View(c, m.Text, host.Markdown())
+			body = markdown.View(func() string { host.Revision().Get(); return m.Text }, host.Markdown())
 		} else {
-			body = markdown.Stream(c, m.Text, host.Markdown())
+			body = markdown.Stream(
+				func() string { host.Revision().Get(); return m.Text },
+				func() bool { host.Revision().Get(); return m.Done },
+				host.Markdown(),
+			)
 		}
 		if footer {
-			copyFooter(c, host, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), m.Text, !copyable || !m.Done || !markdown.Revealed(body))
+			copyFooter(host, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), func() string { return m.Text }, func() bool {
+				return copyable && m.Done && body.Revealed().Get()
+			})
 		}
 	})
 }
 
 // messageError draws the stable error row that follows a failed reply's content.
-func messageError(c *ui.Context, host ChatHost, m *agent.Message) {
+func messageError(host ChatHost, m *agent.Message) {
 	if m == nil || m.Err == "" {
 		return
 	}
@@ -66,79 +69,83 @@ func messageError(c *ui.Context, host ChatHost, m *agent.Message) {
 	if text == agent.ErrToolLimit {
 		text = host.Text().ToolLimit()
 	}
-	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Children(func() {
-		ui.Text(c, text).FontSize(12).TextColor(c.Theme().Danger).Selectable()
+	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
+		ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.Danger)).Selectable()
 	})
 }
 
 // messagePart draws one text part as a row of its own, so text between calls breaks the run around it rather than joining it.
-func messagePart(c *ui.Context, host ChatHost, conv *agent.Conversation, part viewmodel.PartRef, copyable, footer bool) {
+func messagePart(host ChatHost, conv *agent.Conversation, part viewmodel.PartRef, copyable, footer bool) {
 	key := fmt.Sprintf("%d:%d:%d", conv.ID, part.Message.ID, part.Index)
-	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Children(func() {
-		var body ui.Element
+	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
+		var body *markdown.ViewElement
 		if part.Part.Status == agent.PartStreaming {
-			body = markdown.Stream(c, part.Part.Text, host.Markdown())
+			body = markdown.Stream(
+				func() string { host.Revision().Get(); return part.Part.Text },
+				func() bool { host.Revision().Get(); return part.Part.Status != agent.PartStreaming },
+				host.Markdown(),
+			)
 		} else {
-			body = markdown.View(c, part.Part.Text, host.Markdown())
+			body = markdown.View(func() string { host.Revision().Get(); return part.Part.Text }, host.Markdown())
 		}
 		if footer {
-			copyFooter(c, host, key, part.Part.Text, !copyable || part.Part.Status == agent.PartStreaming || !markdown.Revealed(body))
+			copyFooter(host, key, func() string { return part.Part.Text }, func() bool {
+				return copyable && part.Part.Status != agent.PartStreaming && body.Revealed().Get()
+			})
 		}
 	})
 }
 
 // copyFooter is the quiet copy control under a block of text, which keeps its space while the text streams or the turn goes on.
-func copyFooter(c *ui.Context, host ChatHost, key, text string, waiting bool) {
-	ui.Row(c).FillWidth().Height(22).Margin(chatCopyGap, 0, 0, 0).Children(func() {
-		if !waiting {
-			components.CopyButton(c, host.Copier(key, text))
-		}
+func copyFooter(host ChatHost, key string, text func() string, ready func() bool) {
+	ui.Row().Style(s.Width(s.Fill), s.Height(22), s.Margin(chatCopyGap, 0, 0, 0)).Children(func() {
+		ui.Show(ready, func() {
+			components.CopyButton(host.CopierFunc(key, text))
+		})
 	})
 }
 
 // reasoningRow draws a step's thinking as a row, open to its text.
-func reasoningRow(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
+func reasoningRow(host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
 	if !viewmodel.ReasoningVisible(*part) {
 		return
 	}
-	t := c.Theme()
+
 	key := fmt.Sprintf("%d:%d:r%d", conv.ID, m.ID, index)
 	open := host.OpenPart(key)
 	label := host.Text().ReasoningDone()
 
-	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
-		disclosure := ui.CollapsibleBase(c, open)
-		row := activityRow(disclosure.Trigger.FillWidth(), nested).
-			Radius(6).
-			AlignItems(ui.Center).
-			Gap(8).
-			Cursor(ui.CursorPointer)
-		if row.Hovered() {
-			row.Background(t.SurfaceHover)
-		}
+	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
+		disclosure := ui.CollapsibleBase(open)
+		row := activityRow(disclosure.Trigger, nested).
+			Style(
+				s.Radius(6), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(s.Palette.SurfaceHover)),
+			)
 		row.Label(label)
 		row.Children(func() {
-			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.TextMuted).MaxLines(1).Grow(1)
-			toolArrow(c, *open)
+			ui.Text(label).Style(s.FontSize(12), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+			toolArrow(open)
 		})
-		holdPlaceOnChange(host, conv.ID, disclosure.Trigger)
-		disclosure.Panel(func() { reasoningDetails(c, part, nested) }).FillWidth()
+		disclosure.Panel(func(panel ui.Element) {
+			panel.Style(s.Width(s.Fill))
+			reasoningDetails(part, nested)
+		})
 	})
 }
 
 // reasoningDetails shows a step's thinking.
-func reasoningDetails(c *ui.Context, part *agent.Part, nested bool) {
-	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(detailsTopPadding(nested), 0, 6, 0).Children(func() {
-		ui.Column(c).FillWidth().
-			Margin(0, 0, 0, 6).
-			Padding(0, 0, 0, 10).
-			BorderWidth(0, 0, 0, 1).
-			BorderColor(t.Border).
+func reasoningDetails(part *agent.Part, nested bool) {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(nested), 0, 6, 0)).Children(func() {
+		ui.Column().
+			Style(
+				s.Width(s.Fill), s.Margin(0, 0, 0, 6), s.Padding(0, 0, 0, 10),
+				s.BorderColor(s.Palette.Border), s.BorderWidth(0, 0, 0, 1),
+			).
 			Children(func() {
-				ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
-					ui.Scroll(c).MaxHeight(320).Children(func() {
-						ui.Text(c, part.Text).FontSize(12).TextColor(t.TextMuted).Selectable()
+				ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(6), s.Padding(6, 8)).Children(func() {
+					ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
+						ui.Text(part.Text).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)).Selectable()
 					})
 				})
 			})
@@ -146,58 +153,51 @@ func reasoningDetails(c *ui.Context, part *agent.Part, nested bool) {
 }
 
 // reasoningGroup draws thoughts one after another as one row, opening to each of them.
-func reasoningGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, parts []viewmodel.PartRef) {
+func reasoningGroup(host ChatHost, conv *agent.Conversation, parts []viewmodel.PartRef) {
 	if len(parts) == 0 {
 		return
 	}
-	t := c.Theme()
+
 	first := parts[0]
 	key := fmt.Sprintf("%d:t%d:%d", conv.ID, first.Message.ID, first.Index)
 	open := host.OpenPart(key)
 	label := host.Text().ReasoningDone()
 
-	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
-		disclosure := ui.CollapsibleBase(c, open)
-		row := disclosure.Trigger.
-			FillWidth().
-			MinHeight(28).
-			Padding(ChatRowPad, 0).
-			Margin(chatRowInset, 0).
-			Radius(6).
-			AlignItems(ui.Center).
-			Gap(8).
-			Cursor(ui.CursorPointer)
-		if row.Hovered() {
-			row.Background(t.SurfaceHover)
-		}
+	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
+		disclosure := ui.CollapsibleBase(open)
+		row := activityRow(disclosure.Trigger, false).
+			Style(
+				s.Radius(6), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(s.Palette.SurfaceHover)),
+			)
 		row.Label(label)
 		row.Children(func() {
-			ui.Text(c, label).FontSize(12).FontWeight(440).TextColor(t.TextMuted).MaxLines(1).Grow(1)
-			toolArrow(c, *open)
+			ui.Text(label).Style(s.FontSize(12), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+			toolArrow(open)
 		})
-		holdPlaceOnChange(host, conv.ID, disclosure.Trigger)
-		disclosure.Panel(func() { reasoningGroupDetails(c, parts) }).FillWidth()
+		disclosure.Panel(func(panel ui.Element) {
+			panel.Style(s.Width(s.Fill))
+			reasoningGroupDetails(parts)
+		})
 	})
 }
 
 // reasoningGroupDetails shows each thought of a run, a paragraph apart.
-func reasoningGroupDetails(c *ui.Context, parts []viewmodel.PartRef) {
-	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(detailsTopPadding(false), 0, 6, 0).Children(func() {
-		ui.Column(c).FillWidth().
-			Margin(0, 0, 0, 6).
-			Padding(0, 0, 0, 10).
-			BorderWidth(0, 0, 0, 1).
-			BorderColor(t.Border).
-			Gap(6).
+func reasoningGroupDetails(parts []viewmodel.PartRef) {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(false), 0, 6, 0)).Children(func() {
+		ui.Column().
+			Style(
+				s.Width(s.Fill), s.Margin(0, 0, 0, 6), s.Padding(0, 0, 0, 10),
+				s.BorderColor(s.Palette.Border), s.Gap(6), s.BorderWidth(0, 0, 0, 1),
+			).
 			Children(func() {
 				for _, part := range parts {
 					if strings.TrimSpace(part.Part.Text) == "" {
 						continue
 					}
-					ui.Column(c).FillWidth().Background(t.Surface).Radius(6).Padding(6, 8).Children(func() {
-						ui.Scroll(c).MaxHeight(320).Children(func() {
-							ui.Text(c, part.Part.Text).FontSize(12).TextColor(t.TextMuted).Selectable()
+					ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(6), s.Padding(6, 8)).Children(func() {
+						ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
+							ui.Text(part.Part.Text).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)).Selectable()
 						})
 					})
 				}

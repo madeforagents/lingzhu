@@ -10,12 +10,13 @@ import (
 	"lingzhu/internal/ui/viewmodel"
 	toolpkg "lingzhu/internal/workspace/tool"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // messageActivity draws a run of thoughts and calls as a summary line, with thought rows when there are no calls.
-func messageActivity(c *ui.Context, host ChatHost, conv *agent.Conversation, parts []viewmodel.PartRef, kind viewmodel.ActivityKind) {
-	ui.Column(c).FillWidth().MaxWidth(ChatColumnWidth).AlignSelf(ui.Center).Shrink(0).Children(func() {
+func messageActivity(host ChatHost, conv *agent.Conversation, parts []viewmodel.PartRef, kind viewmodel.ActivityKind) {
+	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center), s.NoShrink(true)).Children(func() {
 		if len(parts) == 0 {
 			return
 		}
@@ -29,26 +30,25 @@ func messageActivity(c *ui.Context, host ChatHost, conv *agent.Conversation, par
 		if calls {
 			switch kind {
 			case viewmodel.ActivityRead:
-				activityGroup(c, host, conv, parts, readGroupLabel(host, parts))
+				activityGroup(host, conv, parts, readGroupLabel(host, parts))
 			case viewmodel.ActivityFile:
-				activityGroup(c, host, conv, parts, fileGroupLabel(host, parts))
+				activityGroup(host, conv, parts, fileGroupLabel(host, parts))
 			default:
-				toolGroup(c, host, conv, parts)
+				toolGroup(host, conv, parts)
 			}
 			return
 		}
 		if len(parts) == 1 {
 			part := parts[0]
-			reasoningRow(c, host, conv, part.Message, part.Part, part.Index, false)
+			reasoningRow(host, conv, part.Message, part.Part, part.Index, false)
 			return
 		}
-		reasoningGroup(c, host, conv, parts)
+		reasoningGroup(host, conv, parts)
 	})
 }
 
 // toolRow draws one tool call as a line of activity, opening to its output, diff or error.
-func toolRow(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
-	t := c.Theme()
+func toolRow(host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
 	key := viewmodel.PartKey(conv, viewmodel.PartRef{Message: m, Index: index, Part: part})
 	label := viewmodel.ToolLabel(part.Tool, host.Text())
 	summary := viewmodel.ToolSummary(part.Tool, part.Input)
@@ -60,56 +60,53 @@ func toolRow(c *ui.Context, host ChatHost, conv *agent.Conversation, m *agent.Me
 		part.Status == agent.PartRunning || part.Status == agent.PartStreaming
 	open := host.OpenPart(key)
 
-	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
+	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
 		if !detail {
-			activityRow(ui.Row(c).FillWidth(), nested).
-				AlignItems(ui.Center).
-				Gap(8).
+			activityRow(ui.Row().Style(s.Width(s.Fill)), nested).
+				Style(s.Align(s.Center), s.Gap(8)).
 				Children(func() {
-					toolRowText(c, host, part, label, summary, false, false)
+					toolRowText(host, part, label, summary, false, open)
 				})
 			return
 		}
-		disclosure := ui.CollapsibleBase(c, open)
-		row := activityRow(disclosure.Trigger.FillWidth(), nested).
-			Radius(6).
-			AlignItems(ui.Center).
-			Gap(8).
-			Cursor(ui.CursorPointer)
-		if row.Hovered() {
-			row.Background(t.SurfaceHover)
-		}
+		disclosure := ui.CollapsibleBase(open)
+		row := activityRow(disclosure.Trigger, nested).
+			Style(
+				s.Radius(6), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(s.Palette.SurfaceHover)),
+			)
 		row.Label(name)
-		row.Children(func() { toolRowText(c, host, part, label, summary, true, *open) })
-		holdPlaceOnChange(host, conv.ID, disclosure.Trigger)
-		disclosure.Panel(func() { toolDetails(c, host, part, summary, key, nested) }).FillWidth()
+		row.Children(func() { toolRowText(host, part, label, summary, true, open) })
+		disclosure.Panel(func(panel ui.Element) {
+			panel.Style(s.Width(s.Fill))
+			toolDetails(host, part, summary, key, nested)
+		})
 	})
 }
 
 // toolRowText is the line a tool call shows: its name, what it touched, how it ended, and the arrow that opens it.
-func toolRowText(c *ui.Context, host ChatHost, part *agent.Part, label, summary string, expandable, open bool) {
-	t := c.Theme()
-	ui.Text(c, label).FontSize(12).FontWeight(530).TextColor(t.Text).MaxLines(1).Shrink(0)
+func toolRowText(host ChatHost, part *agent.Part, label, summary string, expandable bool, open *ui.Signal[bool]) {
+	ui.Text(label).Style(s.FontSize(12), s.FontWeight(530), s.TextColor(s.Palette.Text), s.MaxLines(1), s.NoShrink(true))
 	if summary == "" {
-		ui.Spacer(c)
+		ui.Spacer()
 	} else {
-		text := ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).MaxLines(1).Grow(1)
+		text := ui.Text(summary).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
 		if part.Tool == "shell" {
-			text.Font("monospace")
+			text.Style(s.Font("monospace"))
 		}
 	}
-	toolRowStatus(c, host, part, open)
-	toolDuration(c, host, part)
+	toolRowStatus(host, part, open)
+	toolDuration(host, part)
 	if part.Truncated {
-		ui.Text(c, host.Text().ToolOutputTruncated()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(host.Text().ToolOutputTruncated()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 	}
 	if expandable {
-		toolArrow(c, open)
+		toolArrow(open)
 	}
 }
 
 // toolDuration says how long a finished call took.
-func toolDuration(c *ui.Context, host ChatHost, part *agent.Part) {
+func toolDuration(host ChatHost, part *agent.Part) {
 	if part.StartedAt == 0 || part.Type != agent.PartTool || part.Status != agent.PartDone {
 		return
 	}
@@ -120,13 +117,21 @@ func toolDuration(c *ui.Context, host ChatHost, part *agent.Part) {
 	if seconds <= 0 {
 		return
 	}
-	ui.Text(c, host.Text().ElapsedSeconds(seconds)).FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
+	ui.Text(host.Text().ElapsedSeconds(seconds)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 }
 
 // toolArrow draws the chevron that opens a tool row.
-func toolArrow(c *ui.Context, open bool) {
-	t := c.Theme()
-	ui.Box(c).Size(10, 10).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+func toolArrow(open *ui.Signal[bool]) {
+	ui.Show(
+		func() bool { return open.Get() },
+		func() { drawToolArrow(true) },
+		func() { drawToolArrow(false) },
+	)
+}
+
+// drawToolArrow draws the chevron in one direction.
+func drawToolArrow(open bool) {
+	ui.Box().Style(s.Width(10), s.Height(10), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		var path ui.Path
 		if open {
@@ -134,20 +139,19 @@ func toolArrow(c *ui.Context, open bool) {
 		} else {
 			path.MoveTo(cx-1.5, cy-3).LineTo(cx+1.5, cy).LineTo(cx-1.5, cy+3)
 		}
-		p.StrokePath(&path, 1.3, t.TextMuted)
+		p.StrokePath(&path, 1.3, s.Palette.TextMuted)
 	})
 }
 
 // toolRowStatus says how a call ended, or counts a diff while it is closed.
-func toolRowStatus(c *ui.Context, host ChatHost, part *agent.Part, open bool) {
-	t := c.Theme()
+func toolRowStatus(host ChatHost, part *agent.Part, open *ui.Signal[bool]) {
 	text := host.Text()
 	switch part.Status {
 	case agent.PartStreaming:
-		ui.Text(c, text.ToolStreaming()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(text.ToolStreaming()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		return
 	case agent.PartRunning:
-		ui.Text(c, text.ToolRunning()).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(text.ToolRunning()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		return
 	case agent.PartError:
 		label, tone := text.ToolFailed(), components.BadgeDanger
@@ -159,80 +163,83 @@ func toolRowStatus(c *ui.Context, host ChatHost, part *agent.Part, open bool) {
 		case agent.ErrorDismissed:
 			label, tone = text.ToolDismissed(), components.BadgeNeutral
 		}
-		components.Badge(c, components.BadgeProps{Label: label, Tone: tone})
+		components.Badge(components.BadgeProps{Label: label, Tone: tone})
 		return
 	}
 	if part.Tool == "shell" && part.Status == agent.PartDone {
 		if toolpkg.ShellTimedOut(part.Output) {
-			components.Badge(c, components.BadgeProps{Label: text.ToolTimeout(), Tone: components.BadgeDanger})
+			components.Badge(components.BadgeProps{Label: text.ToolTimeout(), Tone: components.BadgeDanger})
 			return
 		}
 		if code, ok := toolpkg.ShellExit(part.Output); ok && code != 0 {
-			components.Badge(c, components.BadgeProps{Label: text.ToolExit(code), Tone: components.BadgeDanger})
+			components.Badge(components.BadgeProps{Label: text.ToolExit(code), Tone: components.BadgeDanger})
 			return
 		}
 	}
-	if part.Diff == "" || open {
+	if part.Diff == "" {
 		return
 	}
 	_, additions, deletions := toolpkg.DiffStats(part.Diff)
-	if additions > 0 {
-		ui.Text(c, "+"+strconv.Itoa(additions)).FontSize(11).TextColor(t.Success).Shrink(0)
-	}
-	if deletions > 0 {
-		ui.Text(c, "−"+strconv.Itoa(deletions)).FontSize(11).TextColor(t.Danger).Shrink(0)
-	}
+	ui.Show(
+		func() bool { return !open.Get() },
+		func() {
+			if additions > 0 {
+				ui.Text("+"+strconv.Itoa(additions)).Style(s.FontSize(11), s.TextColor(s.Palette.Success), s.NoShrink(true))
+			}
+			if deletions > 0 {
+				ui.Text("−"+strconv.Itoa(deletions)).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.NoShrink(true))
+			}
+		},
+	)
 }
 
 // toolOutput shows a call's output, a shell's command above it, scrolling inside a bounded box rather than cutting it off.
-func toolOutput(c *ui.Context, host ChatHost, part *agent.Part, key string) {
-	t := c.Theme()
-	components.Panel(c, func() {
+func toolOutput(host ChatHost, part *agent.Part, key string) {
+	components.Panel(func() {
 		if command := viewmodel.InputValue(part.Input, "command"); command != "" {
 			command = strings.ReplaceAll(command, "\r\n", "\n")
-			ui.Text(c, command).Font("monospace").FontSize(12).MaxLines(8).Selectable()
-			ui.Box(c).FillWidth().Height(1).Background(t.Border)
+			ui.Text(command).Style(s.Font("monospace"), s.FontSize(12), s.MaxLines(8)).Selectable()
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 		}
 		scroll := host.ScrollState(key)
 		if part.Status == agent.PartRunning || part.Status == agent.PartStreaming {
-			if scroll.MaxY == 0 || scroll.Y >= scroll.MaxY {
-				scroll.Y = math.MaxFloat32
-			}
+			ui.Effect(func() {
+				y, maxY := scroll.Y(), scroll.MaxY()
+				if maxY == 0 || y >= maxY-4 {
+					scroll.ScrollTo(0, math.MaxFloat32)
+				}
+			})
 		}
-		ui.Scroll(c).TrackScroll(scroll).MaxHeight(240).Children(func() {
-			ui.Text(c, viewmodel.TrimToolText(part.Output)).Font("monospace").FontSize(12).TextColor(t.TextMuted).Selectable()
+		ui.ScrollView().TrackScroll(scroll).Style(s.MaxHeight(240)).Children(func() {
+			ui.Text(viewmodel.TrimToolText(part.Output)).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted)).Selectable()
 		})
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			if part.OutputID != "" {
-				ui.Text(c, host.Text().ToolOutputKept()).
-					FontSize(11).
-					TextColor(t.TextMuted).
-					MaxLines(2).
-					Grow(1).
+				ui.Text(host.Text().ToolOutputKept()).
+					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(2), s.Grow(1)).
 					Selectable()
 			} else {
-				ui.Spacer(c)
+				ui.Spacer()
 			}
 			copier := host.Copier("output:"+key, viewmodel.TrimToolText(part.Output))
 			if part.OutputID != "" {
 				copier = host.CopierOutput("output:"+key, part.OutputID)
 			}
-			components.CopyButton(c, copier)
+			components.CopyButton(copier)
 		})
 	})
 }
 
 // toolError shows what a failed call said.
-func toolError(c *ui.Context, host ChatHost, part *agent.Part) {
-	t := c.Theme()
-	color := t.Danger
+func toolError(part *agent.Part) {
+	color := s.Palette.Danger
 	switch part.ErrorKind {
 	case agent.ErrorCanceled, agent.ErrorDismissed, agent.ErrorDenied:
-		color = t.TextMuted
+		color = s.Palette.TextMuted
 	}
-	components.Panel(c, func() {
-		ui.Scroll(c).MaxHeight(200).Children(func() {
-			ui.Text(c, viewmodel.TrimToolText(part.Error)).Font("monospace").FontSize(12).TextColor(color).Selectable()
+	components.Panel(func() {
+		ui.ScrollView().Style(s.MaxHeight(200)).Children(func() {
+			ui.Text(viewmodel.TrimToolText(part.Error)).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(color)).Selectable()
 		})
 	})
 }

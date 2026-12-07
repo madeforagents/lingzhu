@@ -7,19 +7,38 @@ import (
 )
 
 // sidebar draws the conversation list: search and a new chat above, the conversations, and settings below.
-func (a *App) sidebar(c *ui.Context) {
-	selected := a.selected
-	views.Sidebar(c, views.SidebarProps{
-		Text:          a.text,
-		Chats:         a.chats,
-		Selected:      &selected,
-		Error:         a.chatErr,
-		Title:         a.chatTitle,
+func (a *App) sidebar() {
+	ui.Watch(a.view.rev.Get, func(_, _ uint64) {
+		a.view.selectedSig.Set(a.selected)
+	})
+	views.Sidebar(views.SidebarProps{
+		Rev:  a.view.rev,
+		Text: a.text,
+		Chats: func() []views.SidebarChat {
+			a.view.rev.Get()
+			out := make([]views.SidebarChat, 0, len(a.chats))
+			for _, conv := range a.chats {
+				if conv.Closed {
+					continue
+				}
+				out = append(out, views.SidebarChat{
+					ID:    conv.ID,
+					Title: a.chatTitle(conv),
+					Busy:  conv.Busy(),
+				})
+			}
+			return out
+		},
+		Selected: a.view.selectedSig,
+		Error: func() string {
+			a.view.rev.Get()
+			return a.chatErr
+		},
 		OnSelected:    a.selectChatID,
 		OnSearch:      a.openSearch,
 		OnNewChat:     func() { a.newChat() },
 		OnPreferences: a.openPreferences,
-		OnAppearance:  func() { a.view.appearanceOpen = true },
+		OnAppearance:  func() { a.view.appearanceOpen.Set(true) },
 		OnSettings:    a.openSettings,
 		OnCloseChat:   a.closeChat,
 	})

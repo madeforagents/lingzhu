@@ -1,10 +1,13 @@
 package components
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // SearchFieldProps is a search field: the query it edits, what it says while empty, and what closing it does.
 type SearchFieldProps struct {
-	Text        *string
+	Text        *ui.Signal[string]
 	Placeholder string
 	// Label names the search field, and CloseLabel its close button, for assistive technology.
 	Label      string
@@ -17,31 +20,22 @@ type SearchFieldProps struct {
 }
 
 // SearchField draws a quiet search row: a magnifier, the query, and a close button. Escape closes it too.
-func SearchField(c *ui.Context, p SearchFieldProps) {
-	t := c.Theme()
+func SearchField(p SearchFieldProps) {
 	height := p.Height
 	if height == 0 {
 		height = 28
 	}
-	ui.Row(c).
-		FillWidth().
-		Height(height).
-		PaddingX(6).
-		Gap(6).
-		Radius(6).
+	ui.Row().
+		Style(s.Width(s.Fill), s.Height(height), s.Padding(0, 6), s.Gap(6), s.Radius(6)).
 		Children(func() {
-			icon := ui.Box(c).Size(16, 16).AccessHidden(true)
+			icon := ui.Box().Style(s.Width(16), s.Height(16)).AccessHidden(true)
 			icon.Draw(func(painter *ui.Painter, r ui.Rect) {
-				drawSearchGlyph(painter, r, t.TextMuted)
+				drawSearchGlyph(painter, r, s.Palette.TextMuted)
 			})
-			in := ui.TextInputBase(c, p.Text).
-				Grow(1).
-				MinHeight(0).
-				FontSize(13).
-				Placeholder(p.Placeholder).
-				PlaceholderColor(t.Text.Alpha(0.5)).
-				Label(p.Label).
-				AutoFocus()
+			in := ui.TextInputBase(p.Text).
+				Placeholder(p.Placeholder)
+			in.Label(p.Label)
+			in.AutoFocus()
 			in.OnTextKey(func(k ui.TextKey) bool {
 				if p.OnKey != nil && p.OnKey(k) {
 					return true
@@ -54,19 +48,23 @@ func SearchField(c *ui.Context, p SearchFieldProps) {
 				}
 				return true
 			})
-			close := ui.ButtonBase(c).
-				Size(18, 18).
-				Radius(4).
+			in.Style(
+				s.Grow(1), s.MinHeight(0), s.FontSize(13),
+				s.PlaceholderColor(s.Palette.Text.Alpha(0.5)),
+			)
+			close := ui.ButtonBase().
+				Style(
+					s.Width(18), s.Height(18), s.Radius(4), s.Background(s.Transparent),
+					s.Hover(s.Background(s.Palette.Text.Alpha(0.06))),
+				).
 				Label(p.CloseLabel)
-			close.Background(ui.Transparent)
-			if close.Hovered() {
-				close.Background(t.Text.Alpha(0.06))
-			}
 			close.Draw(func(painter *ui.Painter, r ui.Rect) {
-				drawCloseGlyph(painter, r, t.TextMuted)
+				drawCloseGlyph(painter, r, s.Palette.TextMuted)
 			})
-			if close.Clicked() && p.OnClose != nil {
-				p.OnClose()
-			}
+			close.OnClick(func() {
+				if p.OnClose != nil {
+					p.OnClose()
+				}
+			})
 		})
 }

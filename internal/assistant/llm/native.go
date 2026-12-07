@@ -3,6 +3,7 @@ package llm
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 
 	"lingzhu/internal/assistant/agent"
 )
@@ -79,9 +80,7 @@ func mergeReasoningDetail(previous, next map[string]json.RawMessage) (map[string
 		return nil, false
 	}
 	merged := make(map[string]json.RawMessage, len(previous)+len(next))
-	for key, value := range previous {
-		merged[key] = value
-	}
+	maps.Copy(merged, previous)
 	for key, value := range next {
 		if key == textKey {
 			continue

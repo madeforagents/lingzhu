@@ -1,6 +1,9 @@
 package agent
 
-import "sort"
+import (
+	"maps"
+	"sort"
+)
 
 // observeInstructions records a snapshot and names the files that differ from the conversation's baseline. The first snapshot is the baseline and is not a change, as at the start of a session.
 func (conv *Conversation) observeInstructions(snapshot InstructionSnapshot) (InstructionChange, bool) {
@@ -38,8 +41,6 @@ func (conv *Conversation) observeInstructions(snapshot InstructionSnapshot) (Ins
 
 func cloneDigests(digests map[string]string) map[string]string {
 	copied := make(map[string]string, len(digests))
-	for path, digest := range digests {
-		copied[path] = digest
-	}
+	maps.Copy(copied, digests)
 	return copied
 }

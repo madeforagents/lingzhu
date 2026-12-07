@@ -1,6 +1,8 @@
 package viewmodel
 
 import (
+	"slices"
+
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/locales"
 )
@@ -87,8 +89,8 @@ func DeriveTurnView(conv *agent.Conversation, signals TurnSignals) TurnView {
 
 // lastAssistant returns the newest assistant message and its index, if there is one.
 func lastAssistant(conv *agent.Conversation) (*agent.Message, int) {
-	for i := len(conv.Messages) - 1; i >= 0; i-- {
-		if conv.Messages[i].Role == agent.RoleAssistant {
+	for i, m := range slices.Backward(conv.Messages) {
+		if m.Role == agent.RoleAssistant {
 			return conv.Messages[i], i
 		}
 	}

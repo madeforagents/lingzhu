@@ -3,8 +3,6 @@ package app
 import (
 	"lingzhu/internal/assistant/provider"
 	"lingzhu/internal/ui/views"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // providerEntries lists the built-in providers and the custom providers.
@@ -69,35 +67,40 @@ func (a *App) providerConnected() bool {
 }
 
 // settingsDialog draws the provider and model settings over the window while open.
-func (a *App) settingsDialog(c *ui.Context) {
-	f := &a.view.settings.form
-	models := f.models
-	if cfg, ok := a.providerByID(f.id); ok {
-		models = cfg.Models
-	}
-	views.SettingsDialog(c, views.SettingsProps{
-		Open:        &a.view.settings.open,
-		Text:        a.text,
-		Entries:     a.providerEntries(),
-		SelectedID:  f.id,
-		Preset:      f.preset,
-		Title:       a.providerTitle(),
-		Description: a.providerDescription(),
-		KeyOptional: !a.providerPreset().KeyRequired,
-		Form: views.SettingsForm{
-			Name:       &f.name,
-			BaseURL:    &f.baseURL,
-			ChatPath:   &f.chatPath,
-			ModelsPath: &f.modelsPath,
-			Key:        &f.key,
-			Advanced:   &a.view.settings.advanced,
+func (a *App) settingsDialog() {
+	views.SettingsDialog(views.SettingsProps{
+		Rev:  a.view.rev,
+		Open: a.view.settings.open,
+		Text: a.text,
+		Entries: func() []views.ProviderEntry {
+			a.view.rev.Get()
+			return a.providerEntries()
 		},
-		Models:        models,
-		Loading:       a.providerStatus[f.id].loading,
-		IsNew:         f.isNew,
-		ConfirmDelete: f.confirmDelete,
-		Connected:     a.providerConnected(),
-		Message:       a.providerMessage(),
+		SelectedID:  func() string { return a.view.settings.form.id },
+		Preset:      func() provider.PresetID { return a.view.settings.form.preset },
+		Title:       a.providerTitle,
+		Description: a.providerDescription,
+		KeyOptional: func() bool { return !a.providerPreset().KeyRequired },
+		Form: views.SettingsForm{
+			Name:       a.view.settings.name,
+			BaseURL:    a.view.settings.baseURL,
+			ChatPath:   a.view.settings.chatPath,
+			ModelsPath: a.view.settings.models,
+			Key:        a.view.settings.key,
+			Advanced:   a.view.settings.advanced,
+		},
+		Models: func() []provider.Model {
+			a.view.rev.Get()
+			if cfg, ok := a.providerByID(a.view.settings.form.id); ok {
+				return cfg.Models
+			}
+			return a.view.settings.form.models
+		},
+		Loading:       func() bool { return a.providerStatus[a.view.settings.form.id].loading },
+		IsNew:         func() bool { return a.view.settings.form.isNew },
+		ConfirmDelete: func() bool { return a.view.settings.form.confirmDelete },
+		Connected:     a.providerConnected,
+		Message:       a.providerMessage,
 		OnSelect:      a.selectProvider,
 		OnAdd:         a.beginAddProvider,
 		OnConnect:     a.connectProvider,
@@ -109,11 +112,12 @@ func (a *App) settingsDialog(c *ui.Context) {
 
 // providerTitle names the selected provider.
 func (a *App) providerTitle() string {
+	a.view.rev.Get()
 	if a.view.settings.form.isNew {
 		return a.text.AddProvider()
 	}
-	if a.view.settings.form.name != "" {
-		return a.view.settings.form.name
+	if name := a.view.settings.name.Get(); name != "" {
+		return name
 	}
 	return a.providerPreset().Name
 }

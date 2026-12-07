@@ -4,6 +4,7 @@ import (
 	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,13 +23,13 @@ type QuestionPrompt struct {
 	Index    int
 	Total    int
 	Selected func(int) bool
-	Custom   *string
 }
 
 // QuestionProps is the question dialog's state and actions.
 type QuestionProps struct {
-	Open      *bool
-	Prompt    *QuestionPrompt
+	Open      *ui.Signal[bool]
+	Prompt    func() *QuestionPrompt
+	Custom    *ui.Signal[string]
 	Text      locales.Messages
 	OnToggle  func(int)
 	OnCustom  func(string)
@@ -38,36 +39,37 @@ type QuestionProps struct {
 }
 
 // QuestionDialog asks the agent's questions one at a time.
-func QuestionDialog(c *ui.Context, props QuestionProps) {
-	modal := ui.Modal(c, props.Open, func() {
-		prompt := props.Prompt
-		if prompt == nil {
-			return
+func QuestionDialog(props QuestionProps) {
+	ui.Watch(props.Open.Get, func(open, prev bool) {
+		if prev && !open && props.Prompt() != nil && props.OnDismiss != nil {
+			props.OnDismiss()
 		}
-		t := c.Theme()
-		_, height := c.Size()
-		ui.Column(c).Width(520).Gap(14).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, props.Text.QuestionTitle()).FontSize(18).Bold().Grow(1)
+	})
+	ui.Dialog(props.Open, func(panel ui.Element) {
+		panel.Style(s.Width(520), s.Gap(14))
+		ui.Dynamic(func() {
+			prompt := props.Prompt()
+			if prompt == nil {
+				return
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(props.Text.QuestionTitle()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
 				if prompt.Total > 1 {
-					components.Badge(c, components.BadgeProps{
+					components.Badge(components.BadgeProps{
 						Label: props.Text.QuestionProgress(prompt.Index+1, prompt.Total),
 					})
 				}
 				if prompt.Multiple {
-					components.Badge(c, components.BadgeProps{Label: props.Text.QuestionMultiple()})
+					components.Badge(components.BadgeProps{Label: props.Text.QuestionMultiple()})
 				}
 			})
-			ui.Scroll(c).FillWidth().MaxHeight(min(float32(420), height*0.55)).Gap(12).Children(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(420), s.Gap(12)).Children(func() {
 				if prompt.Header != "" {
-					ui.Text(c, prompt.Header).FontSize(12).TextColor(t.TextMuted)
+					ui.Text(prompt.Header).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				}
-				ui.Text(c, prompt.Question).
-					FontSize(15).
-					FontWeight(560).
-					LineHeight(1.45)
+				ui.Text(prompt.Question).Style(s.FontSize(15), s.FontWeight(560), s.LineHeight(1.45))
 				if len(prompt.Options) > 0 {
-					options := ui.Column(c).FillWidth().Gap(6)
+					options := ui.Column().Style(s.Width(s.Fill), s.Gap(6))
 					if prompt.Multiple {
 						options.Role(ui.RoleGroup).Label(prompt.Question)
 					} else {
@@ -75,77 +77,70 @@ func QuestionDialog(c *ui.Context, props QuestionProps) {
 					}
 					options.Children(func() {
 						for i := range prompt.Options {
-							questionOption(c, props, i)
+							questionOption(props, prompt, i)
 						}
 					})
 				}
-				questionCustomInput(c, props)
+				questionCustomInput(props, prompt)
 			})
-			ui.Row(c).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(8).
-				Padding(12, 0, 0, 0).
-				BorderWidth(1, 0, 0, 0).
-				BorderColor(t.Border).
+			ui.Row().
+				Style(
+					s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(12, 0, 0, 0),
+					s.BorderColor(s.Palette.Border), s.BorderWidth(1, 0, 0, 0),
+				).
 				Children(func() {
-					skip := ui.ButtonBase(c).
-						Height(32).
-						Padding(0, 10).
-						Radius(6).
+					skip := ui.ButtonBase().
+						Style(
+							s.Height(32), s.Padding(0, 10), s.Radius(6),
+							s.Hover(s.Background(s.Palette.SurfaceHover)),
+						).
 						Label(props.Text.QuestionSkip())
-					if skip.Hovered() {
-						skip.Background(t.SurfaceHover)
-					}
-					skip.Children(func() {
-						ui.Text(c, props.Text.QuestionSkip()).FontSize(13).TextColor(t.TextMuted)
-					})
 					if props.OnSkip != nil {
 						skip.OnClick(props.OnSkip)
 					}
-					ui.Spacer(c)
+					skip.Children(func() {
+						ui.Text(props.Text.QuestionSkip()).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					})
+					ui.Spacer()
 					label := props.Text.QuestionNext()
 					if prompt.Index == prompt.Total-1 {
 						label = props.Text.QuestionSubmit()
 					}
-					components.ContrastButton(c, label, func() {
-						submitQuestion(c, props)
+					components.ContrastButton(label, func() {
+						submitQuestion(props)
 					})
 				})
 		})
 	})
-	if modal.Dismissed() && props.Prompt != nil && props.OnDismiss != nil {
-		props.OnDismiss()
-	}
 }
 
 // questionCustomInput draws the free-form answer field.
-func questionCustomInput(c *ui.Context, props QuestionProps) {
-	prompt := props.Prompt
-	in := components.QuietTextInput(c.Key(prompt.Index), prompt.Custom).
-		FillWidth().
-		Height(34).
-		Placeholder(props.Text.QuestionOther()).
-		Label(props.Text.QuestionOther())
-	if len(prompt.Options) == 0 {
-		in.AutoFocus()
-	}
-	if in.Changed() && props.OnCustom != nil && prompt.Custom != nil {
-		props.OnCustom(*prompt.Custom)
-	}
+func questionCustomInput(props QuestionProps, prompt *QuestionPrompt) {
+	in := components.QuietTextInput(props.Custom)
+	in.Placeholder(props.Text.QuestionOther())
+	in.Label(props.Text.QuestionOther())
+	in.OnChange(func() {
+		if props.OnCustom != nil {
+			props.OnCustom(props.Custom.Peek())
+		}
+	})
 	in.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key == ui.KeyEnter && k.Mods == 0 {
-			submitQuestion(c, props)
+			submitQuestion(props)
 			return true
 		}
 		return false
 	})
+	in.Style(s.Width(s.Fill), s.Height(34))
+	if len(prompt.Options) == 0 {
+		in.AutoFocus()
+	}
 }
 
 // submitQuestion commits the custom answer before advancing.
-func submitQuestion(c *ui.Context, props QuestionProps) {
-	if props.Prompt != nil && props.Prompt.Custom != nil && props.OnCustom != nil {
-		props.OnCustom(*props.Prompt.Custom)
+func submitQuestion(props QuestionProps) {
+	if props.Custom != nil && props.OnCustom != nil {
+		props.OnCustom(props.Custom.Peek())
 	}
 	if props.OnSubmit != nil {
 		props.OnSubmit()
@@ -153,51 +148,46 @@ func submitQuestion(c *ui.Context, props QuestionProps) {
 }
 
 // questionOption draws one choice, marked while selected.
-func questionOption(c *ui.Context, props QuestionProps, option int) {
-	t := c.Theme()
-	prompt := props.Prompt
+func questionOption(props QuestionProps, prompt *QuestionPrompt, option int) {
 	choice := prompt.Options[option]
 	selected := prompt.Selected(option)
 	role := ui.RoleRadio
 	if prompt.Multiple {
 		role = ui.RoleCheckBox
 	}
-	row := ui.ButtonBase(c).
-		FillWidth().
-		Justify(ui.Start).
-		Padding(9, 10).
-		Radius(8).
-		Background(t.Surface).
-		Border(1, t.Border).
+	row := ui.ButtonBase().
+		Style(
+			s.Width(s.Fill), s.Justify(s.Start), s.Padding(9, 10), s.Radius(8),
+			s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+			s.Checked(s.Background(s.Palette.Text.Alpha(0.07)), s.BorderColor(s.Palette.Text.Alpha(0.28))),
+		).
 		Label(choice.Label).
 		Role(role).
-		AccessSelected(selected)
-	if selected {
-		row.Background(t.Text.Alpha(0.07)).BorderColor(t.Text.Alpha(0.28))
-	} else if row.Hovered() {
-		row.Background(t.SurfaceHover)
-	}
+		AccessSelected(selected).
+		Checked(selected)
+	row.OnClick(func() {
+		if props.OnToggle != nil {
+			props.OnToggle(option)
+		}
+	})
 	row.Children(func() {
-		ui.Box(c).Size(16, 16).Shrink(0).AccessHidden(true).Draw(func(painter *ui.Painter, r ui.Rect) {
-			drawChoiceGlyph(painter, r, prompt.Multiple, selected, t.Text, t.TextMuted)
+		ui.Box().Style(s.Width(16), s.Height(16), s.NoShrink(true)).AccessHidden(true).Draw(func(painter *ui.Painter, r ui.Rect) {
+			drawChoiceGlyph(painter, r, prompt.Multiple, selected, s.Palette.Text, s.Palette.TextMuted)
 		})
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			ui.Text(c, choice.Label).FontSize(13).FontWeight(500).TextColor(t.Text)
+		ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+			ui.Text(choice.Label).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(s.Palette.Text))
 			if choice.Description != "" {
-				ui.Text(c, choice.Description).
-					FontSize(11).
-					TextColor(t.TextMuted).
-					LineHeight(1.4)
+				ui.Text(choice.Description).
+					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.4))
 			}
 		})
 	})
-	if props.OnToggle != nil {
-		row.OnClick(func() { props.OnToggle(option) })
-	}
 }
 
 // drawChoiceGlyph draws a radio or checkbox selection mark.
-func drawChoiceGlyph(p *ui.Painter, r ui.Rect, multiple, selected bool, ink, muted ui.Color) {
+func drawChoiceGlyph(p *ui.Painter, r ui.Rect, multiple, selected bool, ink, muted s.Color) {
 	box := ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}
 	if multiple {
 		if selected {
@@ -209,14 +199,14 @@ func drawChoiceGlyph(p *ui.Painter, r ui.Rect, multiple, selected bool, ink, mut
 			}, 1.6, p.Theme().Background)
 			return
 		}
-		p.Stroke(box, muted, 3, 1.2)
+		p.Border(box, muted, 1.2, 3)
 		return
 	}
 	color := muted
 	if selected {
 		color = ink
 	}
-	p.Stroke(box, color, box.W/2, 1.2)
+	p.Border(box, color, 1.2, box.W/2)
 	if selected {
 		inner := ui.Rect{X: box.X + 5, Y: box.Y + 5, W: box.W - 10, H: box.H - 10}
 		p.Fill(inner, ink, inner.W/2)

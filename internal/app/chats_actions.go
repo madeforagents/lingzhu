@@ -29,6 +29,7 @@ func (a *App) newChat() *agent.Conversation {
 	a.chats = append(a.chats, conv)
 	a.selected = strconv.FormatUint(conv.ID, 10)
 	a.saveChats()
+	a.touch()
 	return conv
 }
 
@@ -43,6 +44,7 @@ func (a *App) selectChatID(id string) {
 	}
 	a.selected = id
 	a.saveSelected()
+	a.touch()
 }
 
 // selectChat shows conv and remembers it. Opening a closed conversation from search brings it back to the sidebar.
@@ -52,6 +54,7 @@ func (a *App) selectChat(conv *agent.Conversation) {
 		conv.Closed = false
 	}
 	a.saveChats()
+	a.touch()
 }
 
 // closeChat hides a conversation. Saved conversations keep their history in the database and can be found and reopened through search; temporary ones are dropped from memory.
@@ -95,6 +98,7 @@ func (a *App) closeChat(id uint64) {
 		}
 	}
 	a.saveChats()
+	a.touch()
 }
 
 // send sends text in conv, saves the draft and the finished reply, and continues a test send's queue.
@@ -116,6 +120,7 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 	if post == nil {
 		a.afterTurn(conv)
 	}
+	a.touch()
 	return true
 }
 
@@ -180,6 +185,7 @@ func (a *App) stop(conv *agent.Conversation) {
 	a.pauseQueue(conv)
 	conv.Stop()
 	a.saveChats()
+	a.touch()
 }
 
 // finishTurn saves a finished reply and continues its queue; a test send reaches this from send.

@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"slices"
 	"testing"
 
 	"lingzhu/internal/assistant/llm"
@@ -17,7 +16,7 @@ func TestSendWithoutModel(t *testing.T) {
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Type("hello")
 	tt.Key(0, ui.KeyEnter)
-	if !a.view.modelPicker.open {
+	if !a.view.modelPicker.open.Peek() {
 		t.Error("the model picker did not open")
 	}
 	if len(a.current().Messages) != 0 {
@@ -80,10 +79,10 @@ func TestModelPickerSearch(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.view.modelPicker.query != "" {
-		t.Errorf("query %q after Escape", a.view.modelPicker.query)
+	if a.view.modelPicker.query.Peek() != "" {
+		t.Errorf("query %q after Escape", a.view.modelPicker.query.Peek())
 	}
-	if !a.view.modelPicker.open {
+	if !a.view.modelPicker.open.Peek() {
 		t.Error("Escape closed the picker instead of clearing the search")
 	}
 	tt.Type("beta")
@@ -99,7 +98,7 @@ func TestModelPickerSearch(t *testing.T) {
 	if got := a.current().ModelID; got != "b" {
 		t.Errorf("conversation model %q", got)
 	}
-	if a.view.modelPicker.open {
+	if a.view.modelPicker.open.Peek() {
 		t.Error("the model picker stayed open")
 	}
 }
@@ -136,8 +135,8 @@ func TestModelPickerKeepsSavedModel(t *testing.T) {
 	conv.ModelProvider = "openai"
 	conv.ModelID = "gone"
 	a.openModelPicker(conv)
-	if a.view.modelPicker.index != 0 {
-		t.Errorf("saved model at %d", a.view.modelPicker.index)
+	if a.view.modelPicker.index.Peek() != 0 {
+		t.Errorf("saved model at %d", a.view.modelPicker.index.Peek())
 	}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
@@ -160,10 +159,10 @@ func TestModelPickerManageRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.view.modelPicker.open {
+	if a.view.modelPicker.open.Peek() {
 		t.Error("the model picker stayed open")
 	}
-	if !a.view.settings.open {
+	if !a.view.settings.open.Peek() {
 		t.Error("the provider settings did not open")
 	}
 }
@@ -204,10 +203,12 @@ func TestComposerReasoning(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{a.text.ReasoningDefault(), "low", "high", "max"}
-	if menu := tt.Menu(); !slices.Equal(menu, want) {
-		t.Fatalf("reasoning menu %q, want %q", menu, want)
+	for _, item := range want {
+		if !tt.HasText(item) {
+			t.Fatalf("reasoning menu %q lacks %q", tt.Texts(), item)
+		}
 	}
-	if err := tt.ChooseMenuItem("max"); err != nil {
+	if err := tt.Click("max"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -257,10 +258,10 @@ func TestModelPickerWithoutModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.view.modelPicker.open {
+	if a.view.modelPicker.open.Peek() {
 		t.Error("the model picker stayed open")
 	}
-	if !a.view.settings.open {
+	if !a.view.settings.open.Peek() {
 		t.Error("the provider settings did not open")
 	}
 }

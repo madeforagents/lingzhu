@@ -65,11 +65,9 @@ func (a *App) post() func(func()) {
 	return a.Win.Update
 }
 
-// invalidate asks for a frame when a window is open and the app has not closed.
+// touch wakes the bindings that read the app's state.
 func (a *App) invalidate() {
-	if a.Win != nil && !a.closed {
-		a.Win.Invalidate()
-	}
+	a.touch()
 }
 
 // update runs f on the UI thread, or at once when there is no window.
@@ -79,7 +77,14 @@ func (a *App) update(f func()) {
 	}
 	if a.Win == nil {
 		f()
+		a.touch()
 		return
 	}
-	a.Win.Update(f)
+	a.Win.Update(func() {
+		if a.closed {
+			return
+		}
+		f()
+		a.touch()
+	})
 }

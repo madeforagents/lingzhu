@@ -76,12 +76,14 @@ func TestToolGroupStreamingPathDoesNotInflateFileCount(t *testing.T) {
 	}
 
 	reply.Parts[1].Input = `{"path":"a.go"}`
+	a.touch()
 	tt.Frame()
 	if !tt.HasText("编辑 1 个文件") {
 		t.Fatalf("the same file counted twice: %q", tt.Texts())
 	}
 
 	reply.Parts[1].Input = `{"path":"b.go"}`
+	a.touch()
 	tt.Frame()
 	if !tt.HasText("编辑 2 个文件") {
 		t.Fatalf("a newly known file did not grow the group label: %q", tt.Texts())

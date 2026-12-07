@@ -18,4 +18,5 @@ func (a *App) setLanguage(tag string) {
 	if a.Win != nil {
 		mygo.App.SetLocale(tag)
 	}
+	a.touch()
 }

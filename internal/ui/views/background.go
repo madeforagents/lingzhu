@@ -4,116 +4,89 @@ import (
 	"lingzhu/internal/locales"
 	"lingzhu/internal/workspace/job"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// BackgroundState is the chip's open state and the conversation it belongs to.
-type BackgroundState struct {
-	conv uint64
-	open bool
-}
-
 // BackgroundProps is the running commands' chip and panel state.
 type BackgroundProps struct {
-	Open   *bool
+	Open   *ui.Signal[bool]
 	Text   locales.Messages
-	Jobs   []job.Record
+	Jobs   func() []job.Record
 	OnStop func(string)
 }
 
 // BackgroundTasks floats one chip naming the running commands, with a panel that stops them.
-func BackgroundTasks(c *ui.Context, props BackgroundProps) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().Shrink(0).Children(func() {
-		label := props.Text.BackgroundTasks(len(props.Jobs))
-		chip := ui.ButtonBase(c).
-			Height(28).
-			Padding(0, 12).
-			Radius(8).
-			Label(label).
-			Background(t.Surface).
-			Border(1, t.Border)
-		if chip.Hovered() || *props.Open {
-			chip.Background(t.SurfaceHover)
-		}
-		chip.Children(func() {
-			ui.Text(c, label).FontSize(12).TextColor(t.TextMuted)
-		})
-		if chip.Clicked() {
-			*props.Open = !*props.Open
-		}
-		if !*props.Open {
-			return
-		}
-		backgroundPanel(c, props, chip)
-	})
-}
-
-// backgroundPanel lists the running commands above the chip and closes on a press outside or Escape.
-func backgroundPanel(c *ui.Context, props BackgroundProps, chip ui.Element) {
-	t := c.Theme()
-	ui.Overlay(c, func() {
-		panel := ui.Column(c).
-			AttachTo(chip, ui.AnchorTopStart, ui.AnchorBottomStart).
-			Margin(0, 0, 6, 0).
-			Width(320).
-			Padding(4).
-			Radius(10).
-			Background(t.Background).
-			Border(1, t.Border).
-			Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.18)).
-			Role(ui.RolePopup).
-			Label(props.Text.BackgroundTasks(len(props.Jobs)))
-		panel.Children(func() {
-			ui.Scroll(c).FillWidth().MaxHeight(228).Children(func() {
-				ui.Column(c).FillWidth().Gap(2).Children(func() {
-					for _, record := range props.Jobs {
-						backgroundRow(c, props, record)
-					}
+func BackgroundTasks(props BackgroundProps) {
+	ui.Show(
+		func() bool { return len(props.Jobs()) > 0 },
+		func() {
+			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+				ui.Show(props.Open, func() {
+					panel := ui.Column().
+						Style(
+							s.Width(s.Fill), s.MaxWidth(320), s.AlignSelf(s.Center),
+							s.Padding(4), s.Gap(2), s.Radius(10),
+							s.Background(s.Palette.Background),
+							s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+							s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.18)}),
+						).
+						Role(ui.RolePopup).
+						Label(props.Text.BackgroundTasks(len(props.Jobs())))
+					panel.Children(func() {
+						ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(228)).Children(func() {
+							ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+								ui.For(props.Jobs, func(record job.Record) string { return record.ID }, func(record job.Record) {
+									backgroundRow(props, record)
+								})
+							})
+						})
+					})
+				})
+				label := props.Text.BackgroundTasks(len(props.Jobs()))
+				chip := ui.ButtonBase().
+					Style(
+						s.Height(28), s.Padding(0, 12), s.Radius(8),
+						s.Background(s.Palette.Surface),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+						s.Hover(s.Background(s.Palette.SurfaceHover)),
+					).
+					Label(label)
+				chip.OnClick(func() { props.Open.Set(!props.Open.Peek()) })
+				chip.Children(func() {
+					ui.Text(func() string { return props.Text.BackgroundTasks(len(props.Jobs())) }).
+						Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
 			})
-		})
-		if panel.PressedOutside() || panel.OverlayShortcut(0, ui.KeyEscape) {
-			*props.Open = false
-		}
-	})
+		},
+	)
 }
 
 // backgroundRow draws one command with its state and a stop control.
-func backgroundRow(c *ui.Context, props BackgroundProps, record job.Record) {
-	t := c.Theme()
-	ui.Row(c).
-		FillWidth().
-		AlignItems(ui.Center).
-		Padding(6, 8).
-		Gap(8).
-		Radius(6).
+func backgroundRow(props BackgroundProps, record job.Record) {
+	ui.Row().
+		Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(6, 8), s.Gap(8), s.Radius(6)).
 		Children(func() {
-			ui.Text(c, record.Command).
-				Font("monospace").
-				FontSize(12).
-				TextColor(t.Text).
-				MaxLines(1).
-				Grow(1)
+			ui.Text(record.Command).
+				Style(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
 			if record.Stopping {
-				ui.Text(c, props.Text.BackgroundStopping()).
-					FontSize(11).
-					TextColor(t.TextMuted).
-					Shrink(0)
+				ui.Text(props.Text.BackgroundStopping()).
+					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 				return
 			}
-			stop := ui.ButtonBase(c).
-				Size(18, 18).
-				Radius(6).
+			stop := ui.ButtonBase().
+				Style(
+					s.Width(18), s.Height(18), s.Radius(6),
+					s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
+				).
 				Label(props.Text.BackgroundStop())
-			if stop.Hovered() {
-				stop.Background(t.Text.Alpha(0.08))
-			}
-			stop.Children(func() {
-				ui.Text(c, "×").FontSize(12).TextColor(t.TextMuted)
+			stop.OnClick(func() {
+				if props.OnStop != nil {
+					props.OnStop(record.ID)
+				}
 			})
-			if stop.Clicked() && props.OnStop != nil {
-				props.OnStop(record.ID)
-			}
+			stop.Children(func() {
+				ui.Text("×").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			})
 		})
 }

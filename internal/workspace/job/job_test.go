@@ -231,7 +231,7 @@ func TestPreviewCutsAtLineStart(t *testing.T) {
 // A long command's output keeps its end, and says where its start went.
 func TestOutputKeepsTheEnd(t *testing.T) {
 	out := newOutput(16)
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		if _, err := out.Write([]byte("0123456789")); err != nil {
 			t.Fatal(err)
 		}

@@ -5,47 +5,46 @@ import (
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // toolGroup draws thoughts and calls as one activity line; a lone question keeps its own row.
-func toolGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef) {
+func toolGroup(host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef) {
 	if len(tools) == 0 {
 		return
 	}
 	if len(tools) == 1 && tools[0].Part.Type == agent.PartTool && tools[0].Part.Tool == "question" {
 		tool := tools[0]
-		toolRow(c, host, conv, tool.Message, tool.Part, tool.Index, false)
+		toolRow(host, conv, tool.Message, tool.Part, tool.Index, false)
 		return
 	}
-	activityGroup(c, host, conv, tools, viewmodel.ToolGroupLabel(tools, host.Text()))
+	activityGroup(host, conv, tools, viewmodel.ToolGroupLabel(tools, host.Text()))
 }
 
 // activityGroup draws a run of calls as one line with label, opening to the calls and thoughts it holds.
-func activityGroup(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef, label string) {
-	t := c.Theme()
+func activityGroup(host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef, label string) {
 	first := tools[0]
 	key := viewmodel.ActivityKey(conv, first)
 	open := host.OpenPart(key)
 
-	ui.Column(c).Key(key).FillWidth().Shrink(0).Gap(0).Children(func() {
-		disclosure := ui.CollapsibleBase(c, open)
-		row := activityRow(disclosure.Trigger.FillWidth(), false).
-			Radius(6).
-			AlignItems(ui.Center).
-			Gap(8).
-			Cursor(ui.CursorPointer)
-		if row.Hovered() {
-			row.Background(t.SurfaceHover)
-		}
+	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
+		disclosure := ui.CollapsibleBase(open)
+		row := activityRow(disclosure.Trigger, false).
+			Style(
+				s.Radius(6), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(s.Palette.SurfaceHover)),
+			)
 		row.Label(label)
 		row.Children(func() {
-			ui.Text(c, label).FontSize(12).FontWeight(530).TextColor(t.Text).MaxLines(1).Grow(1)
-			toolGroupStatus(c, host, tools)
-			toolArrow(c, *open)
+			ui.Text(label).Style(s.FontSize(12), s.FontWeight(530), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
+			toolGroupStatus(host, tools)
+			toolArrow(open)
 		})
-		holdPlaceOnChange(host, conv.ID, disclosure.Trigger)
-		disclosure.Panel(func() { toolGroupDetails(c, host, conv, tools) }).FillWidth()
+		disclosure.Panel(func(panel ui.Element) {
+			panel.Style(s.Width(s.Fill))
+			toolGroupDetails(host, conv, tools)
+		})
 	})
 }
 
@@ -60,29 +59,27 @@ func fileGroupLabel(host ChatHost, tools []viewmodel.PartRef) string {
 }
 
 // toolGroupDetails lists a group's calls and thoughts, each a row of its own.
-func toolGroupDetails(c *ui.Context, host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef) {
-	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(ChatRowPad, 0, 6, 0).Children(func() {
-		ui.Column(c).FillWidth().
-			Margin(0, 0, 0, 6).
-			Padding(0, 0, 0, 10).
-			BorderWidth(0, 0, 0, 1).
-			BorderColor(t.Border).
-			Gap(2).
+func toolGroupDetails(host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef) {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(ChatRowPad, 0, 6, 0)).Children(func() {
+		ui.Column().
+			Style(
+				s.Width(s.Fill), s.Margin(0, 0, 0, 6), s.Padding(0, 0, 0, 10),
+				s.BorderColor(s.Palette.Border), s.Gap(2), s.BorderWidth(0, 0, 0, 1),
+			).
 			Children(func() {
 				for _, tool := range tools {
 					if tool.Part.Type == agent.PartReasoning {
-						reasoningRow(c, host, conv, tool.Message, tool.Part, tool.Index, true)
+						reasoningRow(host, conv, tool.Message, tool.Part, tool.Index, true)
 						continue
 					}
-					toolRow(c, host, conv, tool.Message, tool.Part, tool.Index, true)
+					toolRow(host, conv, tool.Message, tool.Part, tool.Index, true)
 				}
 			})
 	})
 }
 
 // toolGroupStatus says whether a group failed, or was stopped or denied.
-func toolGroupStatus(c *ui.Context, host ChatHost, tools []viewmodel.PartRef) {
+func toolGroupStatus(host ChatHost, tools []viewmodel.PartRef) {
 	failed, canceled, denied := false, false, false
 	streaming, running := false, false
 	for _, tool := range tools {
@@ -108,15 +105,15 @@ func toolGroupStatus(c *ui.Context, host ChatHost, tools []viewmodel.PartRef) {
 	}
 	text := host.Text()
 	if failed {
-		components.Badge(c, components.BadgeProps{Label: text.ToolFailed(), Tone: components.BadgeDanger})
+		components.Badge(components.BadgeProps{Label: text.ToolFailed(), Tone: components.BadgeDanger})
 		return
 	}
 	if canceled {
-		components.Badge(c, components.BadgeProps{Label: text.ToolCanceled(), Tone: components.BadgeNeutral})
+		components.Badge(components.BadgeProps{Label: text.ToolCanceled(), Tone: components.BadgeNeutral})
 		return
 	}
 	if denied {
-		components.Badge(c, components.BadgeProps{Label: text.ToolDenied(), Tone: components.BadgeNeutral})
+		components.Badge(components.BadgeProps{Label: text.ToolDenied(), Tone: components.BadgeNeutral})
 		return
 	}
 	label := ""
@@ -126,6 +123,6 @@ func toolGroupStatus(c *ui.Context, host ChatHost, tools []viewmodel.PartRef) {
 		label = text.ToolRunning()
 	}
 	if label != "" {
-		ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
+		ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 	}
 }

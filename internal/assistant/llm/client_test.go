@@ -626,7 +626,7 @@ func TestStreamIdleTimeout(t *testing.T) {
 func TestStreamIdleTimeoutResets(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
-		for i := 0; i < 5; i++ {
+		for range 5 {
 			io.WriteString(w, `data: {"choices":[{"delta":{"content":"x"}}]}`+"\n\n")
 			w.(http.Flusher).Flush()
 			time.Sleep(40 * time.Millisecond)

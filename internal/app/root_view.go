@@ -8,9 +8,9 @@ import (
 )
 
 // View builds the window: its title bar, the conversations beside the chat.
-func (a *App) View(c *ui.Context) {
+func (a *App) View() {
 	a.view.sync(a.chats)
-	views.Root(c, views.RootProps{
+	views.Root(views.RootProps{
 		TitleBar: components.TitleBarProps{
 			Title:         "Lingzhu Agent",
 			Window:        a.Win,
@@ -19,18 +19,34 @@ func (a *App) View(c *ui.Context) {
 			RestoreLabel:  a.text.WindowRestore(),
 			CloseLabel:    a.text.WindowClose(),
 		},
-		Body: func(c *ui.Context) {
-			a.sidebar(c)
-			a.chat(c)
+		Body: func() {
+			ui.DynamicOn(
+				func() string {
+					a.view.rev.Get()
+					return a.language
+				},
+				func(string) {
+					a.sidebar()
+					a.chat()
+				},
+			)
 		},
-		Dialogs: func(c *ui.Context) {
-			a.searchDialog(c)
-			a.settingsDialog(c)
-			a.modelPickerDialog(c)
-			a.permissionDialog(c)
-			a.questionDialog(c)
-			a.appearanceDialog(c)
-			a.preferencesDialog(c)
+		Dialogs: func() {
+			ui.DynamicOn(
+				func() string {
+					a.view.rev.Get()
+					return a.language
+				},
+				func(string) {
+					a.searchDialog()
+					a.settingsDialog()
+					a.modelPickerDialog()
+					a.permissionDialog()
+					a.questionDialog()
+					a.appearanceDialog()
+					a.preferencesDialog()
+				},
+			)
 		},
 	})
 }

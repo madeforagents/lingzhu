@@ -9,8 +9,8 @@ import (
 // A navigation row reports its click, and its label names it.
 func TestNavRow(t *testing.T) {
 	clicked := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		NavRow(c, NavRowProps{
+	tt := ui.NewTester(func() {
+		NavRow(NavRowProps{
 			Label:   "New chat",
 			Icon:    NavIconNewChat,
 			Primary: true,
@@ -32,9 +32,9 @@ func TestNavRow(t *testing.T) {
 // A contrast action reports its click, and a disabled one does not.
 func TestContrastAction(t *testing.T) {
 	clicks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ContrastAction(c, ContrastActionProps{Label: "Send", OnClick: func() { clicks++ }})
-		ContrastAction(c, ContrastActionProps{Label: "Off", Disabled: true, OnClick: func() { clicks++ }})
+	tt := ui.NewTester(func() {
+		ContrastAction(ContrastActionProps{Label: "Send", OnClick: func() { clicks++ }})
+		ContrastAction(ContrastActionProps{Label: "Off", Disabled: true, OnClick: func() { clicks++ }})
 	}, 400, 200)
 	tt.Frame()
 	if err := tt.Click("Send"); err != nil {
@@ -52,8 +52,8 @@ func TestContrastAction(t *testing.T) {
 // A chip shows its label and reports its click.
 func TestChip(t *testing.T) {
 	clicked := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		Chip(c, ChipProps{
+	tt := ui.NewTester(func() {
+		Chip(ChipProps{
 			Label:   "chip",
 			Chevron: true,
 			OnClick: func() { clicked = true },
@@ -73,25 +73,25 @@ func TestChip(t *testing.T) {
 
 // The quiet input keeps the caret but shows no focus ring.
 func TestQuietTextInput(t *testing.T) {
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		QuietTextInput(c, &value).AutoFocus()
+	value := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		QuietTextInput(value).AutoFocus()
 	}, 400, 200)
 	tt.Frame()
 	tt.Type("typing")
-	if value != "typing" {
-		t.Errorf("value %q", value)
+	if value.Peek() != "typing" {
+		t.Errorf("value %q", value.Peek())
 	}
 }
 
 // The search field reports keys it takes and closes on Escape.
 func TestSearchFieldKeys(t *testing.T) {
-	query := ""
+	query := ui.NewSignal("")
 	closed := false
 	var seen []ui.Key
-	tt := ui.NewTester(func(c *ui.Context) {
-		SearchField(c, SearchFieldProps{
-			Text:        &query,
+	tt := ui.NewTester(func() {
+		SearchField(SearchFieldProps{
+			Text:        query,
 			Placeholder: "search",
 			Label:       "search",
 			CloseLabel:  "close",
@@ -115,8 +115,8 @@ func TestSearchFieldKeys(t *testing.T) {
 
 // The title bar names its window and draws a button for each control.
 func TestTitleBarLabels(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		TitleBar(c, TitleBarProps{
+	tt := ui.NewTester(func() {
+		TitleBar(TitleBarProps{
 			Title:         "Lingzhu Agent",
 			MinimizeLabel: "minimize",
 			MaximizeLabel: "maximize",
@@ -134,13 +134,13 @@ func TestTitleBarLabels(t *testing.T) {
 
 // Enter sends the draft, and the field clears once the send went.
 func TestComposerSend(t *testing.T) {
-	text := ""
+	text := ui.NewSignal("")
 	sent := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		Composer(c, ComposerProps{
-			Text:        &text,
+	tt := ui.NewTester(func() {
+		Composer(ComposerProps{
+			Text:        text,
 			Placeholder: "message",
-			ModelLabel:  "model",
+			ModelLabel:  func() string { return "model" },
 			SendLabel:   "Send",
 			StopLabel:   "Stop",
 			OnSend: func(s string) bool {
@@ -155,25 +155,24 @@ func TestComposerSend(t *testing.T) {
 	if sent != "hello" {
 		t.Fatalf("sent %q", sent)
 	}
-	if text != "" {
-		t.Fatalf("draft %q after sending", text)
+	if text.Peek() != "" {
+		t.Fatalf("draft %q after sending", text.Peek())
 	}
 }
 
 // While busy, Enter queues the draft instead of sending it.
 func TestComposerQueue(t *testing.T) {
-	text := "next"
+	text := ui.NewSignal("next")
 	queued := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		Composer(c, ComposerProps{
-			Text:             &text,
-			ModelLabel:       "model",
-			Busy:             true,
+	tt := ui.NewTester(func() {
+		Composer(ComposerProps{
+			Text:             text,
+			ModelLabel:       func() string { return "model" },
+			Busy:             func() bool { return true },
 			QueueLabel:       "Queue",
 			QueuePlaceholder: "queue",
 			OnQueue: func(value string) bool {
 				queued = value
-				text = ""
 				return true
 			},
 		})
@@ -182,21 +181,21 @@ func TestComposerQueue(t *testing.T) {
 	if queued != "next" {
 		t.Fatalf("queued %q", queued)
 	}
-	if text != "" {
-		t.Fatalf("draft %q after queueing", text)
+	if text.Peek() != "" {
+		t.Fatalf("draft %q after queueing", text.Peek())
 	}
 }
 
 // The busy composer reports the stop button, and does not send.
 func TestComposerStop(t *testing.T) {
-	text := "still here"
+	text := ui.NewSignal("still here")
 	stopped := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		Composer(c, ComposerProps{
-			Text:       &text,
-			ModelLabel: "model",
+	tt := ui.NewTester(func() {
+		Composer(ComposerProps{
+			Text:       text,
+			ModelLabel: func() string { return "model" },
 			StopLabel:  "Stop",
-			Busy:       true,
+			Busy:       func() bool { return true },
 			OnSend: func(string) bool {
 				t.Error("sent while busy")
 				return false

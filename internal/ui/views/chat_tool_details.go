@@ -9,70 +9,68 @@ import (
 	"lingzhu/internal/ui/components"
 	toolpkg "lingzhu/internal/workspace/tool"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // toolDetails hangs a call's output, diff or error under its row, along a quiet rail.
-func toolDetails(c *ui.Context, host ChatHost, part *agent.Part, summary, key string, nested bool) {
-	t := c.Theme()
-	ui.Column(c).FillWidth().Padding(detailsTopPadding(nested), 0, 6, 0).Children(func() {
-		ui.Column(c).FillWidth().
-			Margin(0, 0, 0, 6).
-			Padding(0, 0, 0, 10).
-			BorderWidth(0, 0, 0, 1).
-			BorderColor(t.Border).
-			Gap(6).
+func toolDetails(host ChatHost, part *agent.Part, summary, key string, nested bool) {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(nested), 0, 6, 0)).Children(func() {
+		ui.Column().
+			Style(
+				s.Width(s.Fill), s.Margin(0, 0, 0, 6), s.Padding(0, 0, 0, 10),
+				s.BorderColor(s.Palette.Border), s.Gap(6), s.BorderWidth(0, 0, 0, 1),
+			).
 			Children(func() {
 				switch {
 				case part.Error != "":
-					toolError(c, host, part)
+					toolError(part)
 				case part.Diff != "":
-					toolDiff(c, host, part, summary)
+					toolDiff(part, summary)
 				case part.Output != "":
-					toolOutput(c, host, part, key)
+					toolOutput(host, part, key)
 				}
 			})
 	})
 }
 
 // toolDiff shows a file's change: its path and line counts, then the diff.
-func toolDiff(c *ui.Context, host ChatHost, part *agent.Part, summary string) {
-	t := c.Theme()
+func toolDiff(part *agent.Part, summary string) {
 	path, additions, deletions := toolpkg.DiffStats(part.Diff)
 	if path == "" {
 		path = summary
 	}
 	directory := strings.ReplaceAll(filepath.Dir(path), "\\", "/")
-	components.Panel(c, func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Gap(0).Shrink(1).Children(func() {
+	components.Panel(func() {
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(0), s.Shrink(1)).Children(func() {
 				if directory != "" && directory != "." {
-					ui.Text(c, directory+"/").FontSize(11).TextColor(t.TextMuted).MaxLines(1)
+					ui.Text(directory+"/").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
 				}
-				ui.Text(c, filepath.Base(path)).FontSize(12).FontWeight(530).MaxLines(1)
+				ui.Text(filepath.Base(path)).Style(s.FontSize(12), s.FontWeight(530), s.MaxLines(1))
 			})
-			ui.Spacer(c)
-			ui.Row(c).Gap(4).Shrink(0).Children(func() {
+			ui.Spacer()
+			ui.Row().Style(s.Gap(4), s.NoShrink(true)).Children(func() {
 				if additions > 0 {
-					ui.Text(c, "+"+strconv.Itoa(additions)).FontSize(11).TextColor(t.Success)
+					ui.Text("+"+strconv.Itoa(additions)).Style(s.FontSize(11), s.TextColor(s.Palette.Success))
 				}
 				if deletions > 0 {
-					ui.Text(c, "−"+strconv.Itoa(deletions)).FontSize(11).TextColor(t.Danger)
+					ui.Text("−"+strconv.Itoa(deletions)).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 				}
 			})
 		})
-		ui.Scroll(c).MaxHeight(320).Children(func() {
-			ui.Column(c).Gap(1).Children(func() {
+		ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
+			ui.Column().Style(s.Gap(1)).Children(func() {
 				for _, line := range toolpkg.DiffLines(part.Diff) {
-					color := t.TextMuted
+					color := s.Palette.TextMuted
 					switch {
 					case strings.HasPrefix(line, "@@"):
 					case strings.HasPrefix(line, "+"):
-						color = t.Success
+						color = s.Palette.Success
 					case strings.HasPrefix(line, "-"):
-						color = t.Danger
+						color = s.Palette.Danger
 					}
-					ui.Text(c, line).Font("monospace").FontSize(12).TextColor(color).MaxLines(1).Selectable()
+					ui.Text(line).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(color), s.MaxLines(1)).Selectable()
 				}
 			})
 		})

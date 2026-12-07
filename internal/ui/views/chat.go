@@ -1,35 +1,37 @@
 package views
 
 import (
+	"fmt"
+
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/workspace/job"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
 
 // ChatHost is the app state and actions the chat timeline draws from.
 type ChatHost interface {
+	Revision() *ui.Signal[uint64]
 	Text() locales.Messages
 	Title(*agent.Conversation) string
 	Rows(*agent.Conversation) []viewmodel.Row
 	TurnView(*agent.Conversation) viewmodel.TurnView
-	List(uint64) *ui.ListState
-	HoldPlace(uint64)
-	Scroll() *ChatScroll
-	DockHeight() float32
-	SetDockHeight(float32)
+	Draft(uint64) *ui.Signal[string]
+	SetDraft(*agent.Conversation, string)
 	Markdown() *markdown.Options
-	OpenPart(string) *bool
+	SetList(*ui.ListElement[viewmodel.Row, any])
+	OpenPart(string) *ui.Signal[bool]
 	ScrollState(string) *ui.ScrollState
 	Copier(string, string) components.CopyProps
+	CopierFunc(string, func() string) components.CopyProps
 	CopierOutput(string, string) components.CopyProps
 	OutputText(string) string
-	RevealCall(*agent.Conversation, string) bool
-	Invalidate()
+	RevealCall(*agent.Conversation, string) (int, bool)
 	NewChat()
 	WorkspaceLabel(*agent.Conversation) string
 	WorkspaceMenu(*agent.Conversation) func(*ui.Menu)
@@ -48,292 +50,299 @@ type ChatHost interface {
 	SendQueued(*agent.Conversation) bool
 	SteerQueued(*agent.Conversation, int) bool
 	RemoveQueued(*agent.Conversation, int)
-	BackgroundState() *BackgroundState
+	BackgroundOpen(uint64) *ui.Signal[bool]
 	BackgroundJobs(*agent.Conversation) []job.Record
 	StopBackground(string)
 }
 
 // Chat draws the chosen conversation, its messages, and the composer.
-func Chat(c *ui.Context, host ChatHost, conv *agent.Conversation) {
+func Chat(host ChatHost, conv *agent.Conversation) {
 	if conv == nil {
-		emptyChat(c, host)
+		emptyChat(host)
 		return
 	}
-	draft := conv.Temporary && len(conv.Messages) == 0
-	ui.Column(c.Key(conv.ID)).Grow(1).FillHeight().Children(func() {
-		ui.Row(c).
-			Height(48).
-			PaddingX(20).
-			Gap(8).
-			AlignItems(ui.Center).
-			Children(func() {
-				ui.Text(c, host.Title(conv)).
-					FontSize(13).
-					FontWeight(530).
-					MaxLines(1).
-					Grow(1).
-					Shrink(1)
+	rev := host.Revision()
+	draft := host.Draft(conv.ID)
+	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+		chatHeader(host, conv)
+		ui.Show(
+			func() bool {
+				rev.Get()
+				return conv.Temporary && len(conv.Messages) == 0
+			},
+			func() { draftPane(host, conv, draft) },
+			func() { conversationPane(host, conv, draft) },
+		)
+	})
+}
+
+// chatHeader draws the conversation's title and open-in-app control.
+func chatHeader(host ChatHost, conv *agent.Conversation) {
+	rev := host.Revision()
+	ui.Row().
+		Style(s.Height(48), s.Padding(0, 20), s.Gap(8), s.Align(s.Center)).
+		Children(func() {
+			ui.Text(func() string {
+				rev.Get()
+				return host.Title(conv)
+			}).Style(s.FontSize(13), s.FontWeight(530), s.MaxLines(1), s.Grow(1), s.Shrink(1))
+			ui.Dynamic(func() {
+				rev.Get()
 				openApp := host.OpenApp(conv)
 				if openApp.Error != "" {
-					ui.Text(c, openApp.Error).
-						FontSize(11).
-						TextColor(c.Theme().Danger).
-						MaxLines(1).
-						MaxWidth(260).
-						Shrink(1).
+					ui.Text(openApp.Error).
+						Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.MaxLines(1), s.MaxWidth(260), s.Shrink(1)).
 						Role(ui.RoleAlert)
 				}
-				components.OpenAppButton(c, openApp)
+				components.OpenAppButton(openApp)
 			})
-		if draft {
-			ui.Column(c).Grow(1).Center().Children(func() {
-				ui.Column(c).FillWidth().Gap(chatGapInline).Children(func() {
-					welcome(c, host)
-					DraftWorkspace(c, WorkspaceProps{
-						Text:        host.Text(),
-						Label:       host.WorkspaceLabel(conv),
-						AccessLabel: host.Text().ChooseWorkspace(),
-						Menu:        host.WorkspaceMenu(conv),
-					})
-					composer(c, host, conv)
-				})
-			})
-			return
-		}
-		list := host.List(conv.ID)
-		rows := host.Rows(conv)
-		turn := host.TurnView(conv)
-		count := len(rows)
-		if count > 0 || turn.Live {
-			count++
-		}
-		prev := *host.Scroll()
-		scroll := host.Scroll()
-		*scroll = ChatScroll{screenRows: prev.screenRows, screenConv: prev.screenConv}
-		pad := chatListPadBottom + host.DockHeight() + chatTail
-		var reserve float32
-		if n := len(rows); n > 0 && rows[n-1].Kind != viewmodel.RowActivity {
-			reserve = chatActivityHeight
-		}
-		list.Key = func(i int) any {
-			if i >= len(rows) {
-				return "lane"
-			}
-			return rows[i].Key
-		}
-		list.FollowEnd = true
-		list.FollowAnimation = &ui.Smooth
-		atEnd := list.AtEnd()
-		if atEnd {
-			if first, last := list.Visible(); last >= first {
-				scroll.screenRows = last - first + 1
-				scroll.screenConv = conv.ID
-			}
-		}
-		if count == 0 {
-			ui.Column(c).Grow(1).Center().Children(func() {
-				welcome(c, host)
-			})
-		} else {
-			ui.Column(c).Grow(1).
-				Draw(func(_ *ui.Painter, r ui.Rect) {
-					scroll.viewport = ui.Rect{X: r.X, Y: r.Y, W: r.W, H: max(0, r.H-pad)}
-					scroll.viewportConv = conv.ID
-				}).
-				Children(func() {
-					ui.List(c, list, count, func(i int) {
-						last := i == count-1
-						column := ui.Column(c).FillWidth()
-						if i < len(rows) {
-							column.Padding(0, 0, rows[i].Gap, 0)
-						}
-						if last {
-							column.Draw(func(_ *ui.Painter, r ui.Rect) {
-								if scroll.measureLastRow(conv.ID, r, atEnd) {
-									host.Invalidate()
-								}
-							})
-						}
-						if i >= len(rows) {
-							column.Children(func() { statusLane(c, host, turn, reserve) })
-							return
-						}
-						column.Children(func() { drawChatRow(c, host, conv, rows[i]) })
-					}).
-						Grow(1).
-						Padding(chatListPadTop, chatGutter, pad, chatGutter).
-						ScrollbarInsets(0, 0, pad, 0).
-						Gap(0)
-					chatFade(c, host)
-					show := !atEnd && prev.farFromEnd(conv.ID, count, list)
-					if show {
-						jumpToLatest(c, host, list)
-					}
-					_, measured := prev.endDistance()
-					scroll.shown = show
-					scroll.shownEnd = show && measured
-				})
-		}
-		dock(c, host, conv)
-	})
+		})
 }
 
-// dock floats the chips, the queue and the composer over the timeline's end, so the conversation scrolls on underneath it.
-func dock(c *ui.Context, host ChatHost, conv *agent.Conversation) {
-	dock := ui.Column(c).Attach(ui.AnchorBottom, ui.AnchorBottom).FillWidth()
-	dock.Draw(func(_ *ui.Painter, r ui.Rect) {
-		if r.H != host.DockHeight() {
-			host.SetDockHeight(r.H)
-			host.Invalidate()
-		}
-	})
-	dock.Children(func() {
-		backgroundTasks(c, host, conv)
-		queuedPrompts(c, host, conv)
-		composer(c, host, conv)
-	})
-}
-
-// backgroundTasks floats one chip above the composer naming the running commands.
-func backgroundTasks(c *ui.Context, host ChatHost, conv *agent.Conversation) {
-	state := host.BackgroundState()
-	if state.conv != conv.ID {
-		state.conv, state.open = conv.ID, false
-	}
-	jobs := host.BackgroundJobs(conv)
-	if len(jobs) == 0 {
-		state.open = false
-		return
-	}
-	dockColumn(c, 0, ChatRowPad, func() {
-		BackgroundTasks(c, BackgroundProps{
-			Open:   &state.open,
-			Text:   host.Text(),
-			Jobs:   jobs,
-			OnStop: host.StopBackground,
+// draftPane fills an empty conversation: a welcome, the workspace chip and the composer.
+func draftPane(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string]) {
+	rev := host.Revision()
+	ui.Column().Style(s.Grow(1), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(chatGapInline)).Children(func() {
+			welcome(host)
+			DraftWorkspace(WorkspaceProps{
+				Text:        host.Text(),
+				Label:       func() string { rev.Get(); return host.WorkspaceLabel(conv) },
+				AccessLabel: host.Text().ChooseWorkspace(),
+				Menu:        host.WorkspaceMenu(conv),
+			})
+			composer(host, conv, draft)
 		})
 	})
 }
 
-// chatFade dims the timeline's end into the background, so content scrolling under the dock fades instead of cutting at its edge.
-func chatFade(c *ui.Context, host ChatHost) {
-	t := c.Theme()
-	ui.Box(c).
-		Attach(ui.AnchorBottom, ui.AnchorBottom).
-		FillWidth().
-		Height(host.DockHeight()+chatFadeHeight).
-		Gradient(t.Background.Alpha(0), t.Background, 180).
-		IgnoreInput(true).
-		AccessHidden(true)
+// conversationPane draws the message list and the composer under it.
+func conversationPane(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string]) {
+	rev := host.Revision()
+	rows := ui.NewMemoFunc(func() []viewmodel.Row {
+		rev.Get()
+		rows := host.Rows(conv)
+		if host.TurnView(conv).Live && (len(rows) == 0 || rows[len(rows)-1].Kind != viewmodel.RowActivity) {
+			rows = append(rows, viewmodel.Row{Key: "reserve", Spacer: chatActivityHeight})
+		}
+		return rows
+	}, nil)
+	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+		var list *ui.ListElement[viewmodel.Row, any]
+		list = ui.List(rows, func(row viewmodel.Row) any { return rowKey(row) }, func(row viewmodel.Row, _ ui.ListRow) {
+			if row.Spacer > 0 {
+				ui.Box().Style(s.Width(s.Fill), s.Height(row.Spacer))
+				return
+			}
+			column := ui.Column().Style(s.Width(s.Fill))
+			if row.Gap > 0 {
+				column.Style(s.Padding(0, 0, row.Gap, 0))
+			}
+			column.Children(func() { drawChatRow(host, conv, row, list) })
+		}).
+			FollowEnd().
+			FollowAnimation(ui.Smooth).
+			Style(s.Grow(1), s.Padding(chatListPadTop, chatGutter, chatListPadBottom, chatGutter), s.Gap(0))
+		host.SetList(list)
+		ui.Show(
+			func() bool {
+				rev.Get()
+				return len(rows.Peek()) == 0
+			},
+			func() {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center)).Children(func() { welcome(host) })
+			},
+		)
+		ui.Show(
+			func() bool { return !list.AtEnd() },
+			func() { jumpToLatest(host, list) },
+		)
+		ui.Dynamic(func() {
+			rev.Get()
+			statusLane(host, conv)
+		})
+		ui.Column().
+			Style(s.Width(s.Fill), s.Padding(0, chatDockGutter)).
+			Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(chatDockWidth), s.AlignSelf(s.Center)).Children(func() {
+					backgroundTasks(host, conv)
+					queuedPrompts(host, conv)
+					composer(host, conv, draft)
+				})
+			})
+	})
 }
 
-// drawChatRow draws one projected row.
-func drawChatRow(c *ui.Context, host ChatHost, conv *agent.Conversation, row viewmodel.Row) {
-	switch row.Kind {
-	case viewmodel.RowCompaction:
-		compactionRow(c, host, conv)
-	case viewmodel.RowMessage:
-		message(c, host, conv, row.Message, row.Copy, row.Footer)
-	case viewmodel.RowError:
-		messageError(c, host, row.Message)
-	case viewmodel.RowText:
-		messagePart(c, host, conv, row.Parts[0], row.Copy, row.Footer)
-	case viewmodel.RowActivity:
-		messageActivity(c, host, conv, row.Parts, row.Activity)
-	}
+// backgroundTasks floats one chip above the composer naming the running commands.
+func backgroundTasks(host ChatHost, conv *agent.Conversation) {
+	BackgroundTasks(BackgroundProps{
+		Open: host.BackgroundOpen(conv.ID),
+		Text: host.Text(),
+		Jobs: func() []job.Record {
+			host.Revision().Get()
+			return host.BackgroundJobs(conv)
+		},
+		OnStop: host.StopBackground,
+	})
 }
 
-// statusLane draws the reply's status in the lane the timeline keeps below its last row, with room for a call that may follow.
-func statusLane(c *ui.Context, host ChatHost, turn viewmodel.TurnView, reserve float32) {
-	t := c.Theme()
-	lane := ui.Column(c).
-		FillWidth().
-		MaxWidth(ChatColumnWidth).
-		AlignSelf(ui.Center).
-		Height(ChatLane+reserve).
-		Padding(chatLanePad+reserve, 0, 0, 0)
+// jumpToLatest floats an offer over the list to return to the newest message.
+func jumpToLatest(host ChatHost, list *ui.ListElement[viewmodel.Row, any]) {
+	ui.Row().Style(s.Justify(s.Center), s.Padding(0, 0, 6, 0)).Children(func() {
+		button := ui.ButtonBase().
+			Style(
+				s.Height(28), s.Padding(0, 10), s.Radius(8),
+				s.Background(s.Palette.Surface),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Hover(s.Background(s.Palette.SurfaceHover)),
+			).
+			Label(host.Text().JumpToLatest())
+		button.OnClick(func() { list.ScrollToEnd() })
+		button.Children(func() {
+			ui.Text(host.Text().JumpToLatest()).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
+		})
+	})
+}
+
+// statusLane draws the reply's status below the timeline.
+func statusLane(host ChatHost, conv *agent.Conversation) {
+	turn := host.TurnView(conv)
 	label := turn.Status(host.Text())
+	lane := ui.Column().
+		Style(
+			s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center),
+			s.Height(ChatLane), s.Padding(chatLanePad, 0, 0, 0),
+		)
 	if label == "" {
 		return
 	}
 	lane.Role(ui.RoleStatus).Label(label)
 	lane.Children(func() {
 		if turn.Live {
-			components.Shimmer(c, components.ShimmerProps{
+			components.Shimmer(components.ShimmerProps{
 				Text: label,
-				Base: t.TextMuted,
-				Peak: t.Text,
-			}).FontSize(13).FontWeight(530).AccessHidden(true)
+				Base: s.Palette.TextMuted,
+				Peak: s.Palette.Text,
+			}).Style(s.FontSize(13), s.FontWeight(530)).AccessHidden(true)
 			return
 		}
-		ui.Text(c, label).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	})
-}
-
-// jumpToLatest floats an offer over the list to return to the newest message.
-func jumpToLatest(c *ui.Context, host ChatHost, list *ui.ListState) {
-	t := c.Theme()
-	button := ui.ButtonBase(c).
-		Attach(ui.AnchorBottom, ui.AnchorBottom).
-		Bottom(host.DockHeight()+12).
-		Height(28).
-		Padding(0, 10).
-		Radius(8).
-		Label(host.Text().JumpToLatest())
-	button.Background(t.Surface).Border(1, t.Border)
-	if button.Hovered() {
-		button.Background(t.SurfaceHover)
-	}
-	button.Children(func() {
-		ui.Text(c, host.Text().JumpToLatest()).FontSize(12).TextColor(t.Text)
-	})
-	clicked := button.Clicked()
-	if clicked || button.Pressed() {
-		list.ScrollToEnd()
-	}
 }
 
 // emptyChat fills the window when no conversation is open.
-func emptyChat(c *ui.Context, host ChatHost) {
-	t := c.Theme()
+func emptyChat(host ChatHost) {
 	text := host.Text()
-	ui.Column(c).Grow(1).FillHeight().Center().Children(func() {
-		ui.Column(c).MaxWidth(420).Gap(10).Children(func() {
-			ui.Text(c, text.WelcomeTitle()).
-				FontSize(22).
-				FontWeight(600).
-				TextAlign(ui.Center)
-			ui.Text(c, text.NoChats()).
-				TextColor(t.TextMuted).
-				TextAlign(ui.Center)
-			ui.Row(c).Justify(ui.Center).Children(func() {
-				components.ContrastButton(c, text.NewChat(), host.NewChat)
+	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Column().Style(s.MaxWidth(420), s.Gap(10)).Children(func() {
+			ui.Text(text.WelcomeTitle()).Style(s.FontSize(22), s.FontWeight(600), s.TextAlign(s.Center))
+			ui.Text(text.NoChats()).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+			ui.Row().Style(s.Justify(s.Center)).Children(func() {
+				components.ContrastButton(text.NewChat(), host.NewChat)
 			})
 		})
 	})
 }
 
 // welcome fills an empty conversation.
-func welcome(c *ui.Context, host ChatHost) {
-	ui.Column(c).MaxWidth(400).AlignSelf(ui.Center).Children(func() {
-		ui.Text(c, host.Text().WelcomeTitle()).
-			FontSize(22).
-			FontWeight(600).
-			TextAlign(ui.Center)
+func welcome(host ChatHost) {
+	ui.Column().Style(s.MaxWidth(400), s.AlignSelf(s.Center)).Children(func() {
+		ui.Text(host.Text().WelcomeTitle()).
+			Style(s.FontSize(22), s.FontWeight(600), s.TextAlign(s.Center))
 	})
 }
 
-// composer maps the conversation to the composer component: its draft, what answers it, and the actions the buttons report.
-func composer(c *ui.Context, host ChatHost, conv *agent.Conversation) {
+// rowKey names a row by its place and what it shows, so a changed row is made anew.
+func rowKey(row viewmodel.Row) any {
+	const (
+		offset64 = 14695981039346656037
+		prime64  = 1099511628211
+	)
+	h := uint64(offset64)
+	mix := func(value uint64) {
+		h ^= value
+		h *= prime64
+	}
+	mixString := func(value string) {
+		for i := 0; i < len(value); i++ {
+			mix(uint64(value[i]))
+		}
+		mix(0)
+	}
+	mix(uint64(row.Kind))
+	mix(uint64(row.Activity))
+	mix(uint64(row.Gap * 100))
+	mix(uint64(row.Spacer * 100))
+	if row.Copy {
+		mix(1)
+	}
+	if row.Footer {
+		mix(2)
+	}
+	markdownRow := row.Kind == viewmodel.RowText ||
+		row.Kind == viewmodel.RowMessage && row.Message != nil && row.Message.Role == agent.RoleAssistant
+	if row.Message != nil {
+		mix(row.Message.ID)
+		mix(uint64(row.Message.Role))
+		if !markdownRow {
+			mixString(row.Message.Text)
+		}
+		mixString(row.Message.Err)
+		if row.Message.Done {
+			mix(3)
+		}
+	}
+	for _, ref := range row.Parts {
+		mix(uint64(ref.Index))
+		part := ref.Part
+		mixString(part.Type)
+		mixString(part.Status)
+		mixString(part.Tool)
+		if !markdownRow {
+			mixString(part.Text)
+		}
+		mixString(part.Input)
+		mixString(part.Output)
+		mixString(part.Diff)
+		mixString(part.Error)
+		mixString(part.OutputID)
+		mix(uint64(part.StartedAt))
+		mix(uint64(part.CompletedAt))
+		if part.Truncated {
+			mix(4)
+		}
+	}
+	return fmt.Sprintf("%v:%x", row.Key, h)
+}
+
+// drawChatRow draws one projected row.
+func drawChatRow(host ChatHost, conv *agent.Conversation, row viewmodel.Row, list *ui.ListElement[viewmodel.Row, any]) {
+	switch row.Kind {
+	case viewmodel.RowCompaction:
+		compactionRow(host, conv)
+	case viewmodel.RowMessage:
+		message(host, conv, row.Message, row.Copy, row.Footer, list)
+	case viewmodel.RowError:
+		messageError(host, row.Message)
+	case viewmodel.RowText:
+		messagePart(host, conv, row.Parts[0], row.Copy, row.Footer)
+	case viewmodel.RowActivity:
+		messageActivity(host, conv, row.Parts, row.Activity)
+	}
+}
+
+// composer maps the conversation to the composer component.
+func composer(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string]) {
 	text := host.Text()
+	rev := host.Revision()
 	props := components.ComposerProps{
-		Text:             &conv.Draft,
+		Text:             draft,
 		Placeholder:      text.ComposerPlaceholder(),
 		QueuePlaceholder: text.QueuePlaceholder(),
-		ModelLabel:       host.ModelLabel(conv),
-		ModelLive:        host.HasModel(conv),
+		ModelLabel:       func() string { rev.Get(); return host.ModelLabel(conv) },
+		ModelLive:        func() bool { rev.Get(); return host.HasModel(conv) },
 		ModelAccessLabel: text.ChooseModel(),
-		Busy:             conv.Busy(),
+		Busy:             func() bool { rev.Get(); return conv.Busy() },
 		SendLabel:        text.Send(),
 		QueueLabel:       text.QueueLabel(),
 		StopLabel:        text.Stop(),
@@ -341,12 +350,16 @@ func composer(c *ui.Context, host ChatHost, conv *agent.Conversation) {
 		OnQueue:          func(t string) bool { return host.Queue(conv, t) },
 		OnStop:           func() { host.Stop(conv) },
 		OnModel:          func() { host.OpenModelPicker(conv) },
-		OnChange:         func(string) { host.SaveDraft(conv) },
+		OnChange:         func(t string) { host.SetDraft(conv, t); host.SaveDraft(conv) },
 	}
 	if host.HasReasoning(conv) {
-		props.ReasoningLabel = host.ReasoningLabel(conv)
+		props.ReasoningLabel = func() string { rev.Get(); return host.ReasoningLabel(conv) }
 		props.ReasoningAccessLabel = text.ReasoningLevel()
 		props.ReasoningMenu = host.ReasoningMenu(conv)
 	}
-	dockColumn(c, 0, 0, func() { components.Composer(c, props) })
+	ui.Column().Style(s.Padding(8, 0, 16, 0)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(chatDockWidth), s.AlignSelf(s.Center)).Children(func() {
+			components.Composer(props)
+		})
+	})
 }

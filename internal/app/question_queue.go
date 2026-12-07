@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"lingzhu/internal/assistant/agent"
@@ -82,9 +83,11 @@ func (a *App) submitQuestion() {
 	}
 	if prompt.index < len(prompt.questions)-1 {
 		prompt.index++
+		a.touch()
 		return
 	}
 	a.finishQuestion(prompt.answers())
+	a.touch()
 }
 
 // skipQuestion leaves the current question unanswered.
@@ -114,6 +117,7 @@ func (a *App) dismissQuestion() {
 		return
 	}
 	prompt.reply <- questionResult{err: errQuestionDismissed}
+	a.touch()
 }
 
 // toggleQuestionOption selects or clears one choice of the current question.
@@ -122,6 +126,7 @@ func (a *App) toggleQuestionOption(prompt *questionPrompt, option int) {
 		return
 	}
 	prompt.toggleOption(option)
+	a.touch()
 }
 
 // setQuestionCustom stores the current question's custom answer.
@@ -149,12 +154,7 @@ func (p *questionPrompt) toggleOption(option int) {
 }
 
 func (p *questionPrompt) optionSelected(option int) bool {
-	for _, current := range p.selected[p.index] {
-		if current == option {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.selected[p.index], option)
 }
 
 // answers collects what the user chose and typed for every question.

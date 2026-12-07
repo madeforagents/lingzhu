@@ -2,6 +2,7 @@ package instructions
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -197,8 +198,6 @@ func copySnapshot(snapshot Snapshot) Snapshot {
 		return snapshot
 	}
 	digests := make(map[string]string, len(snapshot.Digests))
-	for path, digest := range snapshot.Digests {
-		digests[path] = digest
-	}
+	maps.Copy(digests, snapshot.Digests)
 	return Snapshot{Text: snapshot.Text, Digests: digests}
 }

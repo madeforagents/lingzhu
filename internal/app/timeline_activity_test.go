@@ -41,6 +41,7 @@ func TestWorkingIndicator(t *testing.T) {
 		t.Fatalf("no working status in %q", tt.Texts())
 	}
 	conv.Messages[0].Done = true
+	a.touch()
 	tt.Frame()
 	if tt.HasText(a.text.Working()) {
 		t.Errorf("the working status stayed after the reply: %q", tt.Texts())
@@ -61,6 +62,7 @@ func TestTurnStatusLabels(t *testing.T) {
 	}
 	reply.Meta.Retry = nil
 	conv.Compacting = true
+	a.touch()
 	tt.Frame()
 	if !tt.HasText(a.text.Compacting()) {
 		t.Fatalf("no compaction status in %q", tt.Texts())
@@ -69,6 +71,7 @@ func TestTurnStatusLabels(t *testing.T) {
 	reply.Done = true
 	reply.Parts[0].Status = agent.PartDone
 	reply.Meta.Error = &agent.MessageError{Kind: agent.ErrorCanceled}
+	a.touch()
 	tt.Frame()
 	if !tt.HasText(a.text.ToolCanceled()) {
 		t.Fatalf("no interrupted status in %q", tt.Texts())
@@ -98,6 +101,7 @@ func TestReasoningRow(t *testing.T) {
 		t.Errorf("no thought after opening in %q", tt.Texts())
 	}
 	conv.Messages[0].Parts[0].Status = agent.PartDone
+	a.touch()
 	tt.Frame()
 	if !tt.HasText(a.text.ReasoningDone()) {
 		t.Errorf("the finished thought left the timeline in %q", tt.Texts())

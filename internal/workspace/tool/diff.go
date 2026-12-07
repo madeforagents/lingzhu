@@ -24,8 +24,8 @@ func DiffLines(diff string) []string {
 func DiffStats(diff string) (path string, additions, deletions int) {
 	lines := strings.Split(strings.TrimRight(diff, "\n"), "\n")
 	if len(lines) >= 2 && strings.HasPrefix(lines[0], "--- ") && strings.HasPrefix(lines[1], "+++ ") {
-		if strings.HasPrefix(lines[0], "--- a/") {
-			path = strings.TrimPrefix(lines[0], "--- a/")
+		if after, ok := strings.CutPrefix(lines[0], "--- a/"); ok {
+			path = after
 		}
 		lines = lines[2:]
 	}
@@ -62,18 +62,9 @@ func UnifiedDiff(path, before, after string) string {
 		oldLines[len(oldLines)-1-suffix] == newLines[len(newLines)-1-suffix] {
 		suffix++
 	}
-	start := prefix - 3
-	if start < 0 {
-		start = 0
-	}
-	endOld := len(oldLines) - suffix + 3
-	if endOld > len(oldLines) {
-		endOld = len(oldLines)
-	}
-	endNew := len(newLines) - suffix + 3
-	if endNew > len(newLines) {
-		endNew = len(newLines)
-	}
+	start := max(prefix-3, 0)
+	endOld := min(len(oldLines)-suffix+3, len(oldLines))
+	endNew := min(len(newLines)-suffix+3, len(newLines))
 	var b strings.Builder
 	fmt.Fprintf(&b, "--- a/%s\n+++ b/%s\n", path, path)
 	fmt.Fprintf(&b, "@@ -%d,%d +%d,%d @@\n", start+1, endOld-start, start+1, endNew-start)

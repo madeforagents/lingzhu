@@ -23,14 +23,14 @@ func TestSearchChats(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.view.search.open {
+	if !a.view.search.open.Peek() {
 		t.Fatal("the search dialog did not open")
 	}
 	tt.Type("第一")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if a.view.search.open {
+	if a.view.search.open.Peek() {
 		t.Error("the search stays open after choosing a result")
 	}
 	if got := a.current().Title; got != "第一个话题" {
@@ -45,8 +45,8 @@ func TestSearchChats(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.view.search.open || a.view.search.query != "" {
-		t.Errorf("search %v %q after Escape", a.view.search.open, a.view.search.query)
+	if a.view.search.open.Peek() || a.view.search.query.Peek() != "" {
+		t.Errorf("search %v %q after Escape", a.view.search.open.Peek(), a.view.search.query.Peek())
 	}
 
 	if err := tt.Click("历史会话"); err != nil {
@@ -71,13 +71,13 @@ func TestSearchOutside(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tt.ClickAt(20, 20)
+	tt.ClickAt(ui.Point{X: 20, Y: 20})
 	tt.Frame()
-	if a.view.search.open {
+	if a.view.search.open.Peek() {
 		t.Error("the search stays open after a press outside")
 	}
-	if a.view.search.query != "" {
-		t.Errorf("query %q after closing", a.view.search.query)
+	if a.view.search.query.Peek() != "" {
+		t.Errorf("query %q after closing", a.view.search.query.Peek())
 	}
 }
 

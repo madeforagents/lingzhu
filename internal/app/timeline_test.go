@@ -5,6 +5,7 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -57,7 +58,7 @@ func TestCompactionRow(t *testing.T) {
 func TestJumpToLatest(t *testing.T) {
 	a := New()
 	conv := a.current()
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		role := agent.RoleUser
 		if i%2 == 1 {
 			role = agent.RoleAssistant
@@ -75,8 +76,8 @@ func TestJumpToLatest(t *testing.T) {
 		t.Fatalf("the offer shows while the newest message is in view: %q", tt.Texts())
 	}
 
-	list := a.view.listFor(conv.ID)
-	list.ScrollTo(0, ui.Start)
+	list := a.view.chatList
+	list.ScrollTo(0, s.Start)
 	tt.Frame()
 	if !tt.HasText(a.text.JumpToLatest()) {
 		t.Fatalf("no offer after scrolling away: %q", tt.Texts())

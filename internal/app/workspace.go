@@ -127,6 +127,7 @@ func (a *App) chooseWorkspace(conv *agent.Conversation, path string) {
 	a.defaultWorkspace = path
 	a.saveChats()
 	a.rememberWorkspace(path)
+	a.touch()
 }
 
 // samePath reports whether a and b name the same folder.

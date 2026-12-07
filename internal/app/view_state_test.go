@@ -97,6 +97,7 @@ func TestRowsCache(t *testing.T) {
 	}
 
 	conv.Messages = append(conv.Messages, &agent.Message{ID: 3, Role: agent.RoleAssistant, Text: "done", Done: true})
+	a.touch()
 	tt.Frame()
 	if a.view.rows[conv.ID] == first {
 		t.Error("the projection was reused after a message appeared")
@@ -106,6 +107,7 @@ func TestRowsCache(t *testing.T) {
 	conv.Messages[1].Parts = append(conv.Messages[1].Parts, agent.Part{
 		Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b",
 	})
+	a.touch()
 	tt.Frame()
 	if a.view.rows[conv.ID] == before {
 		t.Error("the projection was reused after a part appeared")
@@ -135,6 +137,7 @@ func TestRowsCachePartGainsText(t *testing.T) {
 	before := a.view.rows[conv.ID]
 
 	conv.Messages[0].Parts = append(conv.Messages[0].Parts, agent.Part{Type: agent.PartText, Text: "answer", Status: agent.PartDone})
+	a.touch()
 	tt.Frame()
 	if a.view.rows[conv.ID] == before {
 		t.Error("the projection was reused after a text part gained text")
@@ -169,11 +172,11 @@ func TestViewForgetsClosedChat(t *testing.T) {
 	}}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if len(a.view.openParts) == 0 || len(a.view.lists) == 0 {
-		t.Fatalf("nothing kept: parts %d, lists %d", len(a.view.openParts), len(a.view.lists))
+	if len(a.view.openParts) == 0 || len(a.view.rows) == 0 {
+		t.Fatalf("nothing kept: parts %d, rows %d", len(a.view.openParts), len(a.view.rows))
 	}
 	a.closeChat(conv.ID)
-	if len(a.view.openParts) != 0 || len(a.view.lists) != 0 {
-		t.Errorf("rows after closing: parts %d, lists %d", len(a.view.openParts), len(a.view.lists))
+	if len(a.view.openParts) != 0 || len(a.view.rows) != 0 {
+		t.Errorf("rows after closing: parts %d, rows %d", len(a.view.openParts), len(a.view.rows))
 	}
 }

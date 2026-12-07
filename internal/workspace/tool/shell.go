@@ -39,16 +39,15 @@ func ShellTimedOut(output string) bool {
 
 // ShellExit reads the exit code a shell result appended to its output.
 func ShellExit(output string) (int, bool) {
-	at := strings.LastIndex(output, shellExitMarker)
-	if at < 0 {
+	_, rest, ok := strings.CutLast(output, shellExitMarker)
+	if !ok {
 		return 0, false
 	}
-	rest := output[at+len(shellExitMarker):]
-	end := strings.IndexByte(rest, ')')
-	if end < 0 {
+	codeText, _, ok := strings.Cut(rest, ")")
+	if !ok {
 		return 0, false
 	}
-	code, err := strconv.Atoi(strings.TrimSpace(rest[:end]))
+	code, err := strconv.Atoi(strings.TrimSpace(codeText))
 	if err != nil {
 		return 0, false
 	}

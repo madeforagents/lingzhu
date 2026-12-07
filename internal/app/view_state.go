@@ -6,32 +6,35 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/viewmodel"
-	"lingzhu/internal/ui/views"
 	"lingzhu/internal/workspace/openapp"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-// viewState is what the frames keep: the scroll position of each message list, markdown state, and the dialogs' fields. None of it outlives the process.
+// viewState is what the view keeps across changes: drafts, scroll positions, markdown state, and the dialogs' fields.
 type viewState struct {
-	lists map[uint64]*ui.ListState
-	md    markdown.Options
+	// rev wakes the bindings that read the app's plain state.
+	rev *ui.Signal[uint64]
+	// selectedSig is the sidebar's choice, kept in step with selected.
+	selectedSig *ui.Signal[string]
 
-	// openParts keeps which tool calls are open, by conversation, message and part, so a row stays open as the view builds again.
-	openParts map[string]*bool
+	// drafts holds each conversation's composer text.
+	drafts map[uint64]*ui.Signal[string]
 
-	// scrolls keeps the output scroll of each tool call, so a running call follows its end while the user can still scroll back through it.
+	md markdown.Options
+
+	// openParts keeps which tool calls are open, by conversation, message and part.
+	openParts map[string]*ui.Signal[bool]
+
+	// scrolls keeps the output scroll of each tool call.
 	scrolls map[string]*ui.ScrollState
 
-	// rows keeps the last projection of each conversation's messages, with the shape it was made for, so a long conversation is not projected again on every frame.
+	// rows keeps the last projection of each conversation's messages, with the shape it was made for.
 	rows map[uint64]*rowsCache
 
-	// chatScroll holds where the message list and its last row showed last frame, to tell how far the end is below the view.
-	chatScroll views.ChatScroll
-
-	// dockHeight is the space the floating composer and its chips took last frame, which the list reserves at its end.
-	dockHeight float32
+	// chatList is the message list the last chat view made.
+	chatList *ui.ListElement[viewmodel.Row, any]
 
 	// copied names the copy control that just copied, and copiedToken orders the clears so only the newest one wins.
 	copied      string
@@ -41,10 +44,22 @@ type viewState struct {
 	settings    settingsView
 	modelPicker modelPickerView
 	openApp     openAppView
-	background  views.BackgroundState
+	background  map[uint64]*ui.Signal[bool]
 
-	appearanceOpen  bool
-	preferencesOpen bool
+	appearanceOpen  *ui.Signal[bool]
+	preferencesOpen *ui.Signal[bool]
+	permissionOpen  *ui.Signal[bool]
+	questionOpen    *ui.Signal[bool]
+	questionCustom  *ui.Signal[string]
+}
+
+// touch wakes the bindings that read the app's state.
+func (a *App) touch() {
+	if a.closed {
+		return
+	}
+	a.view.sync(a.chats)
+	a.view.rev.Update(func(n uint64) uint64 { return n + 1 })
 }
 
 // rowsCache is a conversation's last row projection and the shape it was made for.
@@ -53,19 +68,32 @@ type rowsCache struct {
 	rows      []viewmodel.Row
 }
 
-// newViewState returns the frame state of a fresh app.
+// newViewState returns the view state of a fresh app.
 func newViewState() viewState {
 	return viewState{
-		lists:   map[uint64]*ui.ListState{},
-		rows:    map[uint64]*rowsCache{},
-		scrolls: map[string]*ui.ScrollState{},
-		openApp: openAppView{current: openapp.VSCode},
+		rev:             ui.NewSignal(uint64(0)),
+		selectedSig:     ui.NewSignal(""),
+		drafts:          map[uint64]*ui.Signal[string]{},
+		rows:            map[uint64]*rowsCache{},
+		scrolls:         map[string]*ui.ScrollState{},
+		openParts:       map[string]*ui.Signal[bool]{},
+		background:      map[uint64]*ui.Signal[bool]{},
+		openApp:         openAppView{current: openapp.VSCode, menu: ui.NewSignal(false)},
+		appearanceOpen:  ui.NewSignal(false),
+		preferencesOpen: ui.NewSignal(false),
+		permissionOpen:  ui.NewSignal(false),
+		questionOpen:    ui.NewSignal(false),
+		questionCustom:  ui.NewSignal(""),
+		search:          newSearchView(),
+		modelPicker:     newModelPickerView(),
+		settings:        newSettingsView(),
 	}
 }
 
-// forgetView drops what the frames kept for a conversation that is closed or gone, so a long session does not hold rows for conversations nobody sees.
+// forgetView drops what the view kept for a conversation that is closed or gone.
 func (v *viewState) forget(id uint64) {
-	delete(v.lists, id)
+	delete(v.drafts, id)
+	delete(v.background, id)
 	prefix := strconv.FormatUint(id, 10) + ":"
 	for key := range v.openParts {
 		if strings.HasPrefix(key, prefix) {
@@ -80,7 +108,7 @@ func (v *viewState) forget(id uint64) {
 	delete(v.rows, id)
 }
 
-// forgetChatView drops the frame state of a conversation the app closed.
+// forgetChatView drops the view state of a conversation the app closed.
 func (a *App) forgetChatView(id uint64) {
 	a.view.forget(id)
 }
@@ -91,9 +119,14 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 	for _, conv := range chats {
 		live[conv.ID] = true
 	}
-	for id := range v.lists {
+	for id := range v.drafts {
 		if !live[id] {
-			delete(v.lists, id)
+			delete(v.drafts, id)
+		}
+	}
+	for id := range v.background {
+		if !live[id] {
+			delete(v.background, id)
 		}
 	}
 	for key := range v.openParts {
@@ -125,41 +158,56 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 	}
 }
 
-// listFor returns a conversation's message list, keeping it from frame to frame.
-func (v *viewState) listFor(id uint64) *ui.ListState {
-	if v.lists == nil {
-		v.lists = map[uint64]*ui.ListState{}
+// draftFor returns a conversation's composer text.
+func (v *viewState) draftFor(conv *agent.Conversation) *ui.Signal[string] {
+	if v.drafts == nil {
+		v.drafts = map[uint64]*ui.Signal[string]{}
 	}
-	list := v.lists[id]
-	if list == nil {
-		list = &ui.ListState{}
-		v.lists[id] = list
+	draft := v.drafts[conv.ID]
+	if draft == nil {
+		draft = ui.NewSignal(conv.Draft)
+		v.drafts[conv.ID] = draft
 	}
-	return list
+	return draft
 }
 
-// openPart returns the open state of a tool call, shared by the frames that draw it and the clicks that open it.
-func (v *viewState) openPart(key string) *bool {
+// openPart returns the open state of a tool call, shared by the rows that draw it and the clicks that open it.
+func (v *viewState) openPart(key string) *ui.Signal[bool] {
 	if v.openParts == nil {
-		v.openParts = map[string]*bool{}
+		v.openParts = map[string]*ui.Signal[bool]{}
 	}
 	open := v.openParts[key]
 	if open == nil {
-		open = new(bool)
+		open = ui.NewSignal(false)
 		v.openParts[key] = open
 	}
 	return open
 }
 
-// scrollFor returns the output scroll of a tool call, kept from frame to frame so a running call follows its end and the user can scroll back.
+// scrollFor returns the output scroll of a tool call, kept so a running call follows its end and the user can scroll back.
 func (v *viewState) scrollFor(key string) *ui.ScrollState {
 	if v.scrolls == nil {
 		v.scrolls = map[string]*ui.ScrollState{}
 	}
 	scroll := v.scrolls[key]
 	if scroll == nil {
-		scroll = &ui.ScrollState{}
+		scroll = ui.NewScrollState()
 		v.scrolls[key] = scroll
 	}
 	return scroll
 }
+
+// backgroundFor returns a conversation's background tasks panel state.
+func (v *viewState) backgroundFor(id uint64) *ui.Signal[bool] {
+	if v.background == nil {
+		v.background = map[uint64]*ui.Signal[bool]{}
+	}
+	open := v.background[id]
+	if open == nil {
+		open = ui.NewSignal(false)
+		v.background[id] = open
+	}
+	return open
+}
+
+// modelPickerView is the model picker's state.

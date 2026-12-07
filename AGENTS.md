@@ -4,15 +4,14 @@
 
 ## 技术栈与命令
 
-- 技术栈：Lingzhu Agent（灵珠），Go 1.27.3+ + MyGo v0.10.0（native UI）桌面应用；module `lingzhu`，无 cgo。
+- 技术栈：Lingzhu Agent（灵珠），Go 1.27.3+ + MyGo v1.0.0-beta.2（native UI）桌面应用；module `lingzhu`，无 cgo。
 - 常用命令：
   - `go tool mygo dev`
   - `go test ./...`
   - `go tool mygo vet .`
   - `go tool mygo build`
 - 镜像：`$env:GOPROXY="https://goproxy.cn,direct"`
-- 本地 MyGo 源码：`D:\code\github\mygo`
-- 查 API 前先 `git checkout v0.10.0` 与 `go.mod` 对齐；勿复制/提交，默认不加 replace
+- MyGo 源码与文档：随 `go.mod` 版本在模块缓存中，不加 replace
 
 ## 结构
 
@@ -25,25 +24,11 @@
 - `internal/ui/views/`：窗口、聊天时间线、侧边栏与对话框；只接收 props/回调/Host，不导入 `app`/`storage/store`/`assistant/llm`。
 - `internal/ui/viewmodel/`：聊天投影、搜索/时间、工具与后台文案等纯展示模型；不导入 UI 与 `app`。
 - `internal/locales/`：中英文文案与 `mygo generate` 生成的 `catalog_gen.go`。
-- `.agents/skills/`：MyGo 自带说明，勿手改。
-- 慢逻辑放 goroutine，经 `win.Update` 回主线程，不改视图中的元素。
+- `.agents/skills/`：MyGo 用法说明，写 MyGo 代码前先读，勿手改。
 
 ## 规则
 
-- 文档优先：
-  - 动手前先读 `D:\code\github\mygo\docs`（英文原文；`docs-zh` 为中文镜像）里的相关章节。
-  - 再对照 `D:\code\github\mygo` 源码签名；两者冲突时以源码为准。
-  - 不要凭记忆猜 API 或控件用法。
-  - 自绘、窗口、输入等先看 `docs/ui/*.md`。
-  - 控件优先用文档推荐的 `*Base`。
-- MyGo：
-  - 视图是「状态 → 界面」纯构建。
-  - `ui.Element` 不存 app 状态/全局/goroutine，跨帧用 `ui.Handle`/`ui.ListState`。
-  - goroutine 改状态用 `win.Update`。
-  - 慢操作支持 cancel、丢弃过期结果。
-  - `ui.List` 每帧设 `Key`/`FollowEnd`。
-  - 改构建中的集合用 `OnClick`。
-  - 颜色取 `c.Theme()`，不硬编码。
+- 文档优先：先读 MyGo 源码旁的 `docs`（`docs-zh` 为中文镜像），再对照源码签名，不要凭记忆猜 API。
 - UI 交互：
   - 输入控件聚焦时不要出现边框变色或焦点环等颜色效果；保留光标即可，普通输入框用 `components.QuietTextInput`。
   - 界面不要过度提示：说明和状态保持必要且简短，避免重复解释、教学式文案和层层叠叠的提示。
@@ -62,9 +47,10 @@
   - 改完运行 `go tool mygo generate` 更新并提交 `catalog_gen.go`。
   - 不留硬编码界面字符串。
 - 测试与风格：
-  - 视图用 `ui.NewTester`。
   - 小改动（如间距、颜色、文案微调）不专门新增测试，运行现有相关测试即可。
   - 提交前运行：`gofmt`、`go test ./...`、`go vet ./...`、`go tool mygo vet .`。
+  - gopls：提交前对全部 `.go` 文件运行 `gopls check -severity=hint`，保持 0 条提示。
+  - 现代写法：`range n` 代替下标循环；`min`/`max` 代替边界 `if`；`slices.Backward`、`slices.Contains`；`maps.Copy`；`strings.Cut`/`CutPrefix`/`CutLast`/`SplitSeq`；`fmt.Fprintf` 代替 `WriteString(fmt.Sprintf(...))`；`errors.AsType`；嵌入字段字面量省略内层类型；删掉未使用参数。
   - 注释英文，每条最多一行；函数内部不写注释，必要说明放进函数上方的单行文档注释。
   - 生成文件（如 `internal/locales/catalog_gen.go`）保留生成器格式，不手改。
   - 界面文案走 `internal/locales`。

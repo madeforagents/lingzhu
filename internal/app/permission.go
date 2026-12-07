@@ -106,4 +106,5 @@ func (a *App) decidePermission(decision permission.Decision) {
 		return
 	}
 	prompt.reply <- decision
+	a.touch()
 }

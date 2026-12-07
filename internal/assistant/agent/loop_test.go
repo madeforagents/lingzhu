@@ -633,7 +633,7 @@ func TestToolCallsStopTogether(t *testing.T) {
 		Post:     func(f func()) { go f() },
 		OnFinish: func() { close(done) },
 	})
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		select {
 		case <-tools.started:
 		case <-time.After(2 * time.Second):

@@ -198,7 +198,7 @@ func (t Grep) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 	}
 	grepMatches(&b, matches)
 	if truncated {
-		b.WriteString(fmt.Sprintf("\n(Results are truncated: showing first %d results. Consider using a more specific path or pattern.)\n", len(matches)))
+		fmt.Fprintf(&b, "\n(Results are truncated: showing first %d results. Consider using a more specific path or pattern.)\n", len(matches))
 	}
 	return agent.ToolResult{Output: b.String()}, nil
 }
