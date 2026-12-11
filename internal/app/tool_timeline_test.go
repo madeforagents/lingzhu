@@ -67,7 +67,7 @@ func TestToolStreamingInput(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText(a.text.ToolRead()) || !tt.HasText(a.text.ToolStreaming()) {
+	if !tt.HasText(a.text.ToolRead()) {
 		t.Fatalf("no streaming tool row in %q", tt.Texts())
 	}
 }
@@ -96,13 +96,13 @@ func TestToolDiff(t *testing.T) {
 	if !tt.HasText("+1") || !tt.HasText("−1") {
 		t.Errorf("no change counts in %q", tt.Texts())
 	}
-	if tt.HasText("-old") || tt.HasText("+new") {
+	if tt.HasExactText("old") || tt.HasExactText("new") {
 		t.Fatalf("diff shows while the row is closed: %q", tt.Texts())
 	}
 	if err := tt.Click("编辑 main.go"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("-old") || !tt.HasText("+new") {
+	if !tt.HasExactText("old") || !tt.HasExactText("new") {
 		t.Errorf("no diff after opening in %q", tt.Texts())
 	}
 }
@@ -131,7 +131,7 @@ func TestToolDiffWhileRunning(t *testing.T) {
 	if err := tt.Click("编辑 main.go"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("+new") {
+	if !tt.HasExactText("new") {
 		t.Errorf("no diff while the call runs in %q", tt.Texts())
 	}
 }

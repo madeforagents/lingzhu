@@ -106,6 +106,18 @@ func (msgs Messages) CloseChat() string {
 	return Catalog.Format(msgs.locale, "closeChat", nil)
 }
 
+// ChatActions says "更多操作"
+// in the language the app shows.
+func ChatActions() string {
+	return i18n.Say(func(l string) string { return In(l).ChatActions() })
+}
+
+// ChatActions says "更多操作"
+// in the language of msgs.
+func (msgs Messages) ChatActions() string {
+	return Catalog.Format(msgs.locale, "chatActions", nil)
+}
+
 // ClosedChat says "已关闭"
 // in the language the app shows.
 func ClosedChat() string {
@@ -384,6 +396,18 @@ func ErrExport() string {
 // in the language of msgs.
 func (msgs Messages) ErrExport() string {
 	return Catalog.Format(msgs.locale, "errExport", nil)
+}
+
+// Mode says "模式"
+// in the language the app shows.
+func Mode() string {
+	return i18n.Say(func(l string) string { return In(l).Mode() })
+}
+
+// Mode says "模式"
+// in the language of msgs.
+func (msgs Messages) Mode() string {
+	return Catalog.Format(msgs.locale, "mode", nil)
 }
 
 // PlanMode says "规划"

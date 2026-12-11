@@ -6,6 +6,7 @@
   "newChatTitle": "New chat",
   "noMatchingChats": "No matching chats",
   "closeChat": "Close chat",
+  "chatActions": "More actions",
   "closedChat": "Closed",
   "settings": "Settings",
   "preferences": "Preferences",
@@ -35,6 +36,7 @@
     }
   },
   "errExport": "Could not export: ",
+  "mode": "Mode",
   "planMode": "Plan",
   "buildMode": "Build",
   "addModel": "Add model",

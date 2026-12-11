@@ -40,7 +40,7 @@ type SidebarProps struct {
 	OnDeleteChat  func(uint64)
 }
 
-// Sidebar draws the conversation list: search and a new chat above, the conversations, and settings below.
+// Sidebar draws the conversation list on the page: search and a new chat above, the conversations, and settings below.
 func Sidebar(props SidebarProps) {
 	ui.Watch(props.Selected.Get, func(id, prev string) {
 		if id != "" && id != prev && props.OnSelected != nil {
@@ -48,7 +48,7 @@ func Sidebar(props SidebarProps) {
 		}
 	})
 	ui.Column().
-		Style(s.Width(sidebarWidth), s.Height(s.Fill), s.Background(s.Palette.Surface), s.Padding(8), s.Gap(2)).
+		Style(s.Width(sidebarWidth), s.Height(s.Fill), s.Padding(8, 0, 0, 4), s.Gap(2)).
 		Children(func() {
 			components.NavRow(components.NavRowProps{
 				Label:   props.Text.ChatHistory(),
@@ -101,69 +101,109 @@ func Sidebar(props SidebarProps) {
 		})
 }
 
-// conversationItem draws one conversation as OpenCode's vertical tab: a flat 28px row, quiet until hovered.
+// conversationItem draws one conversation as OpenCode's vertical tab: a flat 28px row, quiet until hovered, with its close and menu under the pointer.
 func conversationItem(props SidebarProps, chat SidebarChat) {
 	id := strconv.FormatUint(chat.ID, 10)
 	hovered := ui.NewSignal(false)
+	menuOpen := ui.NewSignal(false)
 	item := ui.SidebarItem(id, nil, chat.Title).
 		Style(
-			s.Height(28), s.Padding(0, 6), s.Gap(8), s.Radius(6),
-			s.Hover(s.Background(s.Palette.Text.Alpha(0.04))),
+			s.Height(28), s.Padding(0, 6), s.Gap(8), s.Radius(6), s.FontSize(13),
+			s.Dynamic(func() s.Attr {
+				if props.Selected.Get() == id {
+					return s.Of(
+						s.Background(components.OverlayPressed()), s.TextColor(s.Palette.Text),
+						s.Hover(s.Background(components.OverlayPressed())),
+					)
+				}
+				return s.Of(
+					s.Background(s.Transparent), s.TextColor(s.Palette.TextMuted),
+					s.Hover(s.Background(components.OverlayHover())),
+				)
+			}),
 		).
 		OnHover(hovered.Set)
 	item.Children(func() {
 		if chat.Busy {
-			ui.Box().Style(s.Width(6), s.Height(6), s.Background(s.Palette.Accent), s.Radius(3)).AccessHidden(true)
+			ui.Box().Style(
+				s.Width(6), s.Height(6), s.Background(s.Palette.Accent), s.Radius(3),
+				s.Invisible(func() bool { return hovered.Get() }),
+			).AccessHidden(true)
 		}
-		ui.Show(hovered, func() {
-			remove := ui.ButtonBase().
-				Style(
-					s.Position(s.Absolute), s.InsetEnd(6), s.Top(6), s.Radius(4),
-					s.Width(16), s.Height(16), s.Background(s.Palette.SurfaceHover),
-					s.Hover(s.Background(s.Palette.SurfacePressed)),
-				).
-				Label(props.Text.CloseChat()).
-				Tooltip(props.Text.CloseChat())
-			remove.OnClick(func() {
-				if props.OnCloseChat != nil {
-					props.OnCloseChat(chat.ID)
-				}
-			})
-			remove.Children(func() {
-				ui.Text("×").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-			})
-		})
-	})
-	item.ContextMenu(func(m *ui.Menu) {
-		m.Item(props.Text.RenameChat()).OnClick(func() {
-			if props.OnRenameChat != nil {
-				props.OnRenameChat(chat.ID)
-			}
-		})
-		m.Item(props.Text.ForkChat()).OnClick(func() {
-			if props.OnForkChat != nil {
-				props.OnForkChat(chat.ID)
-			}
-		})
-		m.Item(props.Text.ExportMarkdown()).OnClick(func() {
-			if props.OnExportChat != nil {
-				props.OnExportChat(chat.ID, "md")
-			}
-		})
-		m.Item(props.Text.ExportJSON()).OnClick(func() {
-			if props.OnExportChat != nil {
-				props.OnExportChat(chat.ID, "json")
-			}
-		})
-		m.Item(props.Text.CloseChat()).OnClick(func() {
+		close := ui.ButtonBase().
+			Style(
+				s.Position(s.Absolute), s.InsetEnd(4), s.Top(4), s.Width(20), s.Height(20), s.Radius(4),
+				s.Align(s.Center), s.Justify(s.Center),
+				s.Background(s.Transparent), s.Hover(s.Background(components.OverlayPressed())),
+				s.Invisible(func() bool { return !hovered.Get() }),
+			).
+			Label(props.Text.CloseChat()).
+			Tooltip(props.Text.CloseChat())
+		close.OnClick(func() {
 			if props.OnCloseChat != nil {
 				props.OnCloseChat(chat.ID)
 			}
 		})
-		m.Item(props.Text.DeleteChatForever()).OnClick(func() {
-			if props.OnDeleteChat != nil {
-				props.OnDeleteChat(chat.ID)
-			}
+		close.Children(func() {
+			components.SmallIcon("x").Style(s.TextColor(s.Palette.TextMuted))
 		})
+		more := ui.ButtonBase().
+			Style(
+				s.Position(s.Absolute), s.InsetEnd(26), s.Top(4), s.Width(20), s.Height(20), s.Radius(4),
+				s.Align(s.Center), s.Justify(s.Center),
+				s.Background(s.Transparent), s.Hover(s.Background(components.OverlayPressed())),
+				s.Invisible(func() bool { return !hovered.Get() && !menuOpen.Get() }),
+			).
+			Label(props.Text.ChatActions()).
+			Tooltip(props.Text.ChatActions())
+		more.Children(func() {
+			components.SmallIcon("ellipsis").Style(s.TextColor(s.Palette.TextMuted))
+		})
+		more.PopoverMenuButton(func(m *ui.Menu) { chatMenu(props, chat, m) }, ui.PopoverMenuButtonOptions{
+			Placement: ui.Placement{Side: ui.SideBottom, Align: s.End},
+			Open:      menuOpen,
+			Panel:     components.MenuPanelStyle(),
+			Item:      components.MenuItemStyle(),
+		})
+	})
+	item.ContextMenu(func(m *ui.Menu) {
+		m.Style(components.MenuPanelStyle())
+		m.ItemStyle(components.MenuItemStyle())
+		chatMenu(props, chat, m)
+	})
+}
+
+// chatMenu lists what can be done with a conversation.
+func chatMenu(props SidebarProps, chat SidebarChat, m *ui.Menu) {
+	m.Item(props.Text.RenameChat()).OnClick(func() {
+		if props.OnRenameChat != nil {
+			props.OnRenameChat(chat.ID)
+		}
+	})
+	m.Item(props.Text.ForkChat()).OnClick(func() {
+		if props.OnForkChat != nil {
+			props.OnForkChat(chat.ID)
+		}
+	})
+	m.Item(props.Text.ExportMarkdown()).OnClick(func() {
+		if props.OnExportChat != nil {
+			props.OnExportChat(chat.ID, "md")
+		}
+	})
+	m.Item(props.Text.ExportJSON()).OnClick(func() {
+		if props.OnExportChat != nil {
+			props.OnExportChat(chat.ID, "json")
+		}
+	})
+	m.Separator()
+	m.Item(props.Text.CloseChat()).OnClick(func() {
+		if props.OnCloseChat != nil {
+			props.OnCloseChat(chat.ID)
+		}
+	})
+	m.Item(props.Text.DeleteChatForever()).OnClick(func() {
+		if props.OnDeleteChat != nil {
+			props.OnDeleteChat(chat.ID)
+		}
 	})
 }

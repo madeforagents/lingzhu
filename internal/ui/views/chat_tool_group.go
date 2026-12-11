@@ -1,6 +1,8 @@
 package views
 
 import (
+	"strings"
+
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
@@ -27,19 +29,28 @@ func activityGroup(host ChatHost, conv *agent.Conversation, tools []viewmodel.Pa
 	first := tools[0]
 	key := viewmodel.ActivityKey(conv, first)
 	open := host.OpenPart(key)
+	hovered := ui.NewSignal(false)
 
 	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
 		disclosure := ui.CollapsibleBase(open)
 		row := activityRow(disclosure.Trigger, false).
 			Style(
-				s.Radius(6), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
-				s.Hover(s.Background(s.Palette.SurfaceHover)),
-			)
+				s.Radius(6), s.Align(s.Center), s.Gap(8),
+				s.Hover(s.Background(components.OverlayHover())),
+			).
+			OnHover(hovered.Set)
 		row.Label(label)
 		row.Children(func() {
-			ui.Text(label).Style(s.FontSize(12), s.FontWeight(530), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
+			verb, detail, _ := strings.Cut(label, " ")
+			ui.Spans(func() []ui.Span {
+				spans := []ui.Span{{Text: verb, Style: s.TextColor(s.Palette.TextMuted)}}
+				if detail != "" {
+					spans = append(spans, ui.Span{Text: " " + detail, Style: s.TextColor(s.Palette.Text)})
+				}
+				return spans
+			}).Style(s.FontSize(13), s.FontWeight(440), s.MaxLines(1), s.Grow(1))
 			toolGroupStatus(host, tools)
-			toolArrow(open)
+			toolArrow(open, hovered)
 		})
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
@@ -58,27 +69,22 @@ func fileGroupLabel(host ChatHost, tools []viewmodel.PartRef) string {
 	return viewmodel.FileGroupLabel(viewmodel.ToolFileNames(tools), host.Text())
 }
 
-// toolGroupDetails lists a group's calls and thoughts, each a row of its own.
+// toolGroupDetails lists a group's calls and thoughts along the rail, each a row of its own.
 func toolGroupDetails(host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(ChatRowPad, 0, 6, 0)).Children(func() {
-		ui.Column().
-			Style(
-				s.Width(s.Fill), s.Margin(0, 0, 0, 6), s.Padding(0, 0, 0, 10),
-				s.BorderColor(s.Palette.Border), s.Gap(2), s.BorderWidth(0, 0, 0, 1),
-			).
-			Children(func() {
-				for _, tool := range tools {
-					if tool.Part.Type == agent.PartReasoning {
-						reasoningRow(host, conv, tool.Message, tool.Part, tool.Index, true)
-						continue
-					}
-					toolRow(host, conv, tool.Message, tool.Part, tool.Index, true)
+		railColumn(func() {
+			for _, tool := range tools {
+				if tool.Part.Type == agent.PartReasoning {
+					reasoningRow(host, conv, tool.Message, tool.Part, tool.Index, true)
+					continue
 				}
-			})
+				toolRow(host, conv, tool.Message, tool.Part, tool.Index, true)
+			}
+		})
 	})
 }
 
-// toolGroupStatus says whether a group failed, or was stopped or denied.
+// toolGroupStatus says whether a group is working, or failed, or was stopped or denied.
 func toolGroupStatus(host ChatHost, tools []viewmodel.PartRef) {
 	failed, canceled, denied := false, false, false
 	streaming, running := false, false
@@ -116,13 +122,7 @@ func toolGroupStatus(host ChatHost, tools []viewmodel.PartRef) {
 		components.Badge(components.BadgeProps{Label: text.ToolDenied(), Tone: components.BadgeNeutral})
 		return
 	}
-	label := ""
-	if streaming {
-		label = text.ToolStreaming()
-	} else if running {
-		label = text.ToolRunning()
-	}
-	if label != "" {
-		ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+	if streaming || running {
+		ui.Spinner().Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.TextMuted))
 	}
 }

@@ -46,14 +46,14 @@ func QuestionDialog(props QuestionProps) {
 		}
 	})
 	ui.Dialog(props.Open, func(panel ui.Element) {
-		panel.Style(s.Width(520), s.Gap(14))
+		components.Dialog(panel, 520, false)
 		ui.Dynamic(func() {
 			prompt := props.Prompt()
 			if prompt == nil {
 				return
 			}
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(props.Text.QuestionTitle()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
+				ui.Text(props.Text.QuestionTitle()).Style(s.FontSize(15), s.FontWeight(530), s.Grow(1))
 				if prompt.Total > 1 {
 					components.Badge(components.BadgeProps{
 						Label: props.Text.QuestionProgress(prompt.Index+1, prompt.Total),
@@ -89,17 +89,10 @@ func QuestionDialog(props QuestionProps) {
 					s.BorderColor(s.Palette.Border), s.BorderWidth(1, 0, 0, 0),
 				).
 				Children(func() {
-					skip := ui.ButtonBase().
-						Style(
-							s.Height(32), s.Padding(0, 10), s.Radius(6),
-							s.Hover(s.Background(s.Palette.SurfaceHover)),
-						).
-						Label(props.Text.QuestionSkip())
-					if props.OnSkip != nil {
-						skip.OnClick(props.OnSkip)
-					}
-					skip.Children(func() {
-						ui.Text(props.Text.QuestionSkip()).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					components.NeutralButton(props.Text.QuestionSkip(), func() {
+						if props.OnSkip != nil {
+							props.OnSkip()
+						}
 					})
 					ui.Spacer()
 					label := props.Text.QuestionNext()
@@ -157,11 +150,11 @@ func questionOption(props QuestionProps, prompt *QuestionPrompt, option int) {
 	}
 	row := ui.ButtonBase().
 		Style(
-			s.Width(s.Fill), s.Justify(s.Start), s.Padding(9, 10), s.Radius(8),
+			s.Width(s.Fill), s.Justify(s.Start), s.Padding(9, 10), s.Radius(6),
 			s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Hover(s.Background(s.Palette.SurfaceHover)),
-			s.Checked(s.Background(s.Palette.Text.Alpha(0.07)), s.BorderColor(s.Palette.Text.Alpha(0.28))),
+			s.Checked(s.Background(s.Palette.Text.Alpha(0.07)), s.BorderColor(s.Palette.BorderStrong)),
 		).
 		Label(choice.Label).
 		Role(role).

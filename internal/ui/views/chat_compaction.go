@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/ui/components"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,6 +15,7 @@ func compactionRow(host ChatHost, conv *agent.Conversation) {
 	rev := host.Revision()
 	key := fmt.Sprintf("%d:compaction", conv.ID)
 	open := host.OpenPart(key)
+	hovered := ui.NewSignal(false)
 	text := host.Text()
 	ui.Column().
 		Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center), s.NoShrink(true)).
@@ -21,12 +23,13 @@ func compactionRow(host ChatHost, conv *agent.Conversation) {
 			disclosure := ui.CollapsibleBase(open)
 			row := activityRow(disclosure.Trigger, false).
 				Style(
-					s.Radius(6), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
-					s.Hover(s.Background(s.Palette.SurfaceHover)),
-				)
+					s.Radius(6), s.Align(s.Center), s.Gap(8),
+					s.Hover(s.Background(components.OverlayHover())),
+				).
+				OnHover(hovered.Set)
 			row.Label(text.CompactionDone())
 			row.Children(func() {
-				ui.Text(text.CompactionDone()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+				ui.Text(text.CompactionDone()).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 				ui.Show(
 					func() bool { rev.Get(); return conv.ContextTokens > 0 },
 					func() {
@@ -34,19 +37,19 @@ func compactionRow(host ChatHost, conv *agent.Conversation) {
 							Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					},
 				)
-				toolArrow(open)
+				toolArrow(open, hovered)
 			})
 			disclosure.Panel(func(panel ui.Element) {
 				panel.Style(s.Width(s.Fill))
-				ui.Column().
-					Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(6), s.Padding(6, 8)).
-					Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(false), 0, 6, 0)).Children(func() {
+					railColumn(func() {
 						ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
 							ui.Text(func() string { rev.Get(); return conv.Summary }).
-								Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)).
+								Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).
 								Selectable()
 						})
 					})
+				})
 			})
 		})
 }

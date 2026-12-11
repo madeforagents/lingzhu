@@ -60,15 +60,14 @@ func ModelPickerDialog(props ModelPickerProps) {
 		panel.Style(
 			s.Width(func() s.Length { return s.Px(min(float32(560), c.Size().Get().Width-32)) }),
 			s.MaxHeight(func() s.Length { return s.Px(min(c.Size().Get().Height-96, 480)) }),
-			s.Radius(12),
-			s.Background(s.Palette.Background),
-			s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 32, Color: s.RGBA(0, 0, 0, 0.22)}),
+			s.Padding(0), s.Radius(12), s.BorderWidth(0),
+			s.Background(components.LayerColor()), components.Overlay(),
 		).Role(ui.RoleDialog).Label(props.Text.ChooseModel())
 		ui.Dynamic(func() {
 			if len(props.Options()) == 0 {
 				ui.Column().Style(s.Width(s.Fill), s.Height(160), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
 					ui.Text(props.Text.NoModelsHint()).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-					ui.Button(props.Text.ManageProviders()).OnClick(func() {
+					components.NeutralButton(props.Text.ManageProviders(), func() {
 						if props.OnManage != nil {
 							props.OnManage()
 						}
@@ -76,7 +75,7 @@ func ModelPickerDialog(props ModelPickerProps) {
 				})
 				return
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Padding(6, 6, 2, 6)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(6)).Children(func() {
 				closeLabel := props.Text.CloseSearch()
 				if props.Query.Peek() != "" {
 					closeLabel = props.Text.ClearSearch()
@@ -86,7 +85,7 @@ func ModelPickerDialog(props ModelPickerProps) {
 					Placeholder: props.Text.SearchModels(),
 					Label:       props.Text.SearchModels(),
 					CloseLabel:  closeLabel,
-					Height:      28,
+					Height:      36,
 					OnKey:       modelPickerKey(props),
 					OnClose: func() {
 						if props.Query.Peek() != "" {
@@ -125,7 +124,7 @@ func ModelPickerDialog(props ModelPickerProps) {
 					},
 				).Style(
 					s.Width(s.Fill),
-					s.MaxHeight(func() s.Length { return s.Px(min(c.Size().Get().Height-96, 480) - 49) }),
+					s.MaxHeight(func() s.Length { return s.Px(min(c.Size().Get().Height-96, 480) - 61) }),
 					s.Gap(2),
 				)
 				ui.Watch(props.Index.Get, func(i, _ int) {
@@ -180,11 +179,11 @@ func modelPickerRow(props ModelPickerProps, entry modelPickerEntry) {
 			s.Width(s.Fill), s.Height(32), s.Justify(s.Start), s.Padding(0, 10), s.Radius(6),
 			s.Dynamic(func() s.Attr {
 				if entryKey(entry) == currentModelKey(props) {
-					return s.Background(s.Palette.Text.Alpha(0.08))
+					return s.Background(components.OverlayPressed())
 				}
 				return s.Attr{}
 			}),
-			s.Hover(s.Background(s.Palette.Text.Alpha(0.05))),
+			s.Hover(s.Background(components.OverlayHover())),
 		).
 		KeepFocus().
 		Label(label)
@@ -205,12 +204,9 @@ func modelPickerRow(props ModelPickerProps, entry modelPickerEntry) {
 			if entry.manage {
 				ink = s.Palette.TextMuted
 			}
-			ui.Text(label).Style(s.FontSize(13), s.TextColor(ink), s.MaxLines(1), s.Grow(1))
+			ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(ink), s.MaxLines(1), s.Grow(1))
 			if !entry.manage && entry.option.Ref == props.Ref() {
-				check := ui.Box().Style(s.Width(16), s.Height(16)).AccessHidden(true)
-				check.Draw(func(p *ui.Painter, r ui.Rect) {
-					drawModelCheck(p, r, s.Palette.Accent)
-				})
+				components.Icon("check").Style(s.TextColor(s.Palette.Accent))
 			}
 		})
 	})
@@ -245,12 +241,6 @@ func modelPickerEntries(options []ModelOption, query string) []modelPickerEntry 
 		entries = append(entries, modelPickerEntry{manage: true})
 	}
 	return entries
-}
-
-// drawModelCheck draws a check mark for the chosen model.
-func drawModelCheck(p *ui.Painter, r ui.Rect, ink s.Color) {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.StrokePolyline([][2]float32{{cx - 4, cy}, {cx - 1, cy + 3}, {cx + 4, cy - 3}}, 1.5, ink)
 }
 
 // filterModelOptions returns the choices whose label, provider or model contains query, ignoring case.

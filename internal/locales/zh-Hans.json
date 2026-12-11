@@ -6,6 +6,7 @@
   "newChatTitle": "新对话",
   "noMatchingChats": "没有匹配的会话",
   "closeChat": "关闭对话",
+  "chatActions": "更多操作",
   "closedChat": "已关闭",
   "settings": "设置",
   "preferences": "偏好设置",
@@ -35,6 +36,7 @@
     }
   },
   "errExport": "导出失败：",
+  "mode": "模式",
   "planMode": "规划",
   "buildMode": "执行",
   "addModel": "添加模型",

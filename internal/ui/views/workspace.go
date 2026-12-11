@@ -27,7 +27,10 @@ func DraftWorkspace(props WorkspaceProps) {
 				Chevron:       true,
 				AccessLabel:   props.AccessLabel,
 			})
-			chip.PopoverMenuButton(props.Menu)
+			chip.PopoverMenuButton(props.Menu, ui.PopoverMenuButtonOptions{
+				Panel: components.MenuPanelStyle(),
+				Item:  components.MenuItemStyle(),
+			})
 		})
 		if start := props.Text.WorkspaceStart(); start != "" {
 			ui.Text(start).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))

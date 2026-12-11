@@ -2,6 +2,7 @@ package views
 
 import (
 	"lingzhu/internal/locales"
+	"lingzhu/internal/ui/components"
 	"lingzhu/internal/workspace/job"
 
 	s "github.com/egoist/mygo/style"
@@ -16,7 +17,7 @@ type BackgroundProps struct {
 	OnStop func(string)
 }
 
-// BackgroundTasks floats one chip naming the running commands, with a panel that stops them.
+// BackgroundTasks floats one pill naming the running commands, with a panel that stops them.
 func BackgroundTasks(props BackgroundProps) {
 	ui.Show(
 		func() bool { return len(props.Jobs()) > 0 },
@@ -27,9 +28,7 @@ func BackgroundTasks(props BackgroundProps) {
 						Style(
 							s.Width(s.Fill), s.MaxWidth(320), s.AlignSelf(s.Center),
 							s.Padding(4), s.Gap(2), s.Radius(10),
-							s.Background(s.Palette.Background),
-							s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-							s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.18)}),
+							s.Background(components.PanelColor()), components.Floating(),
 						).
 						Role(ui.RolePopup).
 						Label(props.Text.BackgroundTasks(len(props.Jobs())))
@@ -46,16 +45,16 @@ func BackgroundTasks(props BackgroundProps) {
 				label := props.Text.BackgroundTasks(len(props.Jobs()))
 				chip := ui.ButtonBase().
 					Style(
-						s.Height(28), s.Padding(0, 12), s.Radius(8),
-						s.Background(s.Palette.Surface),
-						s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-						s.Hover(s.Background(s.Palette.SurfaceHover)),
+						s.Height(32), s.Padding(0, 10), s.Gap(6), s.Radius(8), s.Align(s.Center),
+						s.Background(components.PanelColor()), components.Raised(),
+						s.Hover(s.Background(components.OverlayHover())),
 					).
 					Label(label)
 				chip.OnClick(func() { props.Open.Set(!props.Open.Peek()) })
 				chip.Children(func() {
+					components.SmallIcon("terminal").Style(s.TextColor(s.Palette.TextMuted))
 					ui.Text(func() string { return props.Text.BackgroundTasks(len(props.Jobs())) }).
-						Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+						Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 				})
 			})
 		},
@@ -65,28 +64,27 @@ func BackgroundTasks(props BackgroundProps) {
 // backgroundRow draws one command with its state and a stop control.
 func backgroundRow(props BackgroundProps, record job.Record) {
 	ui.Row().
-		Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(6, 8), s.Gap(8), s.Radius(6)).
+		Style(
+			s.Width(s.Fill), s.Align(s.Center), s.Padding(6, 8), s.Gap(8), s.Radius(6),
+			s.Hover(s.Background(components.OverlayHover())),
+		).
 		Children(func() {
 			ui.Text(record.Command).
-				Style(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
+				Style(s.Font("monospace"), s.FontSize(13), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
 			if record.Stopping {
 				ui.Text(props.Text.BackgroundStopping()).
 					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 				return
 			}
-			stop := ui.ButtonBase().
-				Style(
-					s.Width(18), s.Height(18), s.Radius(6),
-					s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
-				).
-				Label(props.Text.BackgroundStop())
-			stop.OnClick(func() {
-				if props.OnStop != nil {
-					props.OnStop(record.ID)
-				}
-			})
-			stop.Children(func() {
-				ui.Text("×").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			components.IconButton(components.IconButtonProps{
+				Icon:  "x",
+				Label: props.Text.BackgroundStop(),
+				Size:  20,
+				OnClick: func() {
+					if props.OnStop != nil {
+						props.OnStop(record.ID)
+					}
+				},
 			})
 		})
 }

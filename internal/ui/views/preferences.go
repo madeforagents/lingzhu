@@ -51,19 +51,17 @@ func savedRules(props PreferencesProps) {
 				for _, rule := range rules {
 					action, resource := rule.Action, rule.Resource
 					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-						ui.Text(action).Style(s.FontSize(12), s.FontWeight(530), s.NoShrink(true))
-						ui.Text(resource).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
-						remove := ui.ButtonBase().
-							Style(s.Height(24), s.Padding(0, 8), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
-							Label(props.Text.QueueRemove()).
-							Tooltip(props.Text.QueueRemove())
-						remove.OnClick(func() {
-							if props.OnDeleteRule != nil {
-								props.OnDeleteRule(action, resource)
-							}
-						})
-						remove.Children(func() {
-							ui.Text(props.Text.QueueRemove()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+						ui.Text(action).Style(s.FontSize(13), s.FontWeight(440), s.NoShrink(true))
+						ui.Text(resource).Style(s.Font("monospace"), s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+						components.IconButton(components.IconButtonProps{
+							Icon:  "x",
+							Label: props.Text.QueueRemove(),
+							Size:  20,
+							OnClick: func() {
+								if props.OnDeleteRule != nil {
+									props.OnDeleteRule(action, resource)
+								}
+							},
 						})
 					})
 				}
@@ -85,10 +83,16 @@ func PreferencesDialog(props PreferencesProps) {
 		}
 	})
 	ui.Dialog(props.Open, func(panel ui.Element) {
-		panel.Style(s.Width(400), s.Gap(12))
-		ui.Text(props.Text.Preferences()).Style(s.FontSize(18), s.FontWeight(s.Bold))
+		components.Dialog(panel, 480, false)
+		close := func() {
+			props.Open.Set(false)
+			if props.OnClose != nil {
+				props.OnClose()
+			}
+		}
+		components.DialogHeader(props.Text.Preferences(), props.Text.Close(), close)
 		ui.Text(props.Text.PreferencesLanguageHint()).
-			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
+			Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
 		ui.Field(props.Text.PreferencesLanguage(), func() {
 			ui.RadioGroup(func() {
 				ui.Radio(props.Language, "zh-Hans", props.Text.LanguageChinese())
@@ -102,7 +106,7 @@ func PreferencesDialog(props PreferencesProps) {
 			}).Style(s.Direction(s.Horizontal), s.Gap(16))
 		})
 		ui.Text(props.Text.PreferencesTimelineHint()).
-			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
+			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
 		if props.Rules != nil {
 			savedRules(props)
 		}
@@ -126,12 +130,7 @@ func PreferencesDialog(props PreferencesProps) {
 			)
 		}
 		ui.Row().Style(s.Justify(s.End)).Children(func() {
-			components.ContrastButton(props.Text.Close(), func() {
-				props.Open.Set(false)
-				if props.OnClose != nil {
-					props.OnClose()
-				}
-			})
+			components.ContrastButton(props.Text.Close(), close)
 		})
 	})
 }

@@ -165,20 +165,6 @@ func (h *chatHost) BackgroundJobs(conv *agent.Conversation) []job.Record {
 // StopBackground stops one background command.
 func (h *chatHost) StopBackground(id string) { h.a.stopBackground(id) }
 
-// ModeLabel names the conversation's mode.
-func (h *chatHost) ModeLabel(conv *agent.Conversation) string {
-	if conv.Mode == agent.ModePlan {
-		return h.a.text.PlanMode()
-	}
-	return h.a.text.BuildMode()
-}
-
-// ModeActive reports whether the conversation is in plan mode.
-func (h *chatHost) ModeActive(conv *agent.Conversation) bool { return conv.Mode == agent.ModePlan }
-
-// ToggleMode switches the conversation between build and plan.
-func (h *chatHost) ToggleMode(conv *agent.Conversation) { h.a.toggleMode(conv) }
-
 // ForkMessage forks the conversation from one message and shows the copy.
 func (h *chatHost) ForkMessage(conv *agent.Conversation, messageID uint64) {
 	h.a.forkChat(conv.ID, messageID)

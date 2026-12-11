@@ -37,10 +37,10 @@ type ComposerProps struct {
 	ModelAccessLabel string
 	// QueuePlaceholder replaces the field's placeholder while a reply streams, so queuing is discoverable.
 	QueuePlaceholder string
-	// ModeLabel names the conversation's mode, which ModeMenuButton-less chip toggles through OnMode; an empty label hides the chip. ModeActive marks plan mode with a dot.
-	ModeLabel  func() string
-	ModeActive func() bool
-	OnMode     func()
+	// ModeLabel names the conversation's mode, which ModeMenu lists; an empty label hides the chip.
+	ModeLabel       func() string
+	ModeAccessLabel string
+	ModeMenu        func(*ui.Menu)
 	// MentionItems lists file suggestions for a trailing @token in the draft; MentionIndex picks one. OnMentionKey takes up, down, tab and enter while suggestions show, and OnMentionPick accepts one by mouse.
 	MentionItems  func() []string
 	MentionIndex  func() int
@@ -58,129 +58,133 @@ type ComposerProps struct {
 	OnPaste     func() bool
 }
 
-// Composer draws the floating message card: a borderless field, and below it the model chip and the contrast send or stop button. It fills the column its caller gives it.
+// Composer draws the floating message card: a borderless field, and below it the quiet controls and the contrast send or stop button. It fills the column its caller gives it.
 func Composer(p ComposerProps) {
-	shadow := s.LightDark(s.RGBA(0, 0, 0, 0.06), s.RGBA(0, 0, 0, 0.35))
 	empty := func() bool {
 		return p.Text == nil || strings.TrimSpace(p.Text.Get()) == ""
 	}
-	ui.Column().Style(s.Padding(8, 0, 16, 0)).Children(func() {
-		card := ui.Column().
-			Style(
-				s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Radius(10),
-				s.Background(s.Palette.Background),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 18, Color: shadow}),
-			)
-		if p.OnDropFiles != nil {
-			card.OnFileDrop(func(files []string) { p.OnDropFiles(files) })
+	card := ui.Column().
+		Style(
+			s.Width(s.Fill), s.Padding(10, 10, 8, 10), s.Gap(4), s.Radius(12),
+			s.Background(dockColor.Get),
+			Raised(),
+		)
+	if p.OnDropFiles != nil {
+		card.OnFileDrop(func(files []string) { p.OnDropFiles(files) })
+	}
+	card.Children(func() {
+		if p.Attachments != nil {
+			attachmentRow(p)
 		}
-		card.Children(func() {
-			if p.Attachments != nil {
-				attachmentRow(p)
+		in := ui.TextAreaBase(p.Text).
+			Lines(1, 8).
+			Placeholder(func() string {
+				if p.Busy != nil && p.Busy() && p.QueuePlaceholder != "" {
+					return p.QueuePlaceholder
+				}
+				return p.Placeholder
+			})
+		in.AutoFocus()
+		in.OnTextKey(func(k ui.TextKey) bool {
+			if p.OnPaste != nil && k.Key == ui.KeyV && k.Mods&(ui.Ctrl|ui.Cmd) != 0 && p.OnPaste() {
+				return true
 			}
-			in := ui.TextArea(p.Text).
-				Lines(1, 8).
-				Placeholder(func() string {
-					if p.Busy != nil && p.Busy() && p.QueuePlaceholder != "" {
-						return p.QueuePlaceholder
-					}
-					return p.Placeholder
-				})
-			in.AutoFocus()
-			in.OnTextKey(func(k ui.TextKey) bool {
-				if p.OnPaste != nil && k.Key == ui.KeyV && k.Mods&(ui.Ctrl|ui.Cmd) != 0 && p.OnPaste() {
+			if p.OnMentionKey != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyTab || k.Key == ui.KeyEnter) && p.OnMentionKey(k.Key) {
+				return true
+			}
+			if p.OnHistory != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
+				if text, ok := p.OnHistory(k.Key == ui.KeyUp); ok {
+					k.SetText(text)
 					return true
 				}
-				if p.OnMentionKey != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyTab || k.Key == ui.KeyEnter) && p.OnMentionKey(k.Key) {
-					return true
-				}
-				if p.OnHistory != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
-					if text, ok := p.OnHistory(k.Key == ui.KeyUp); ok {
-						k.SetText(text)
-						return true
-					}
-				}
-				if k.Key != ui.KeyEnter || k.Mods != 0 {
-					return false
-				}
-				if p.Busy != nil && p.Busy() {
-					if p.OnQueue != nil && p.OnQueue(k.Text()) {
-						k.SetText("")
-					}
-					return true
-				}
-				if p.OnSend != nil && p.OnSend(k.Text()) {
+			}
+			if k.Key != ui.KeyEnter || k.Mods != 0 {
+				return false
+			}
+			if p.Busy != nil && p.Busy() {
+				if p.OnQueue != nil && p.OnQueue(k.Text()) {
 					k.SetText("")
 				}
 				return true
-			})
-			in.OnChange(func() {
-				if p.OnChange != nil && p.Text != nil {
-					p.OnChange(p.Text.Peek())
-				}
-			})
-			in.Style(s.Width(s.Fill), s.MinHeight(0), s.Padding(6, 6))
-			if p.MentionItems != nil {
-				mentionPopup(p)
 			}
-			ui.Dynamic(func() {
-				ui.Row().Style(s.Height(28), s.Align(s.Center), s.Gap(8), s.Padding(0, 2)).Children(func() {
-					if p.ModeLabel != nil {
-						if label := p.ModeLabel(); label != "" {
-							modeDot := s.Transparent
-							if p.ModeActive != nil && p.ModeActive() {
-								modeDot = s.Palette.Accent
-							}
-							Chip(ChipProps{
-								Label:       label,
-								Dot:         modeDot,
-								AccessLabel: label,
-								OnClick:     p.OnMode,
-							})
-						}
-					}
-					if p.OnAttach != nil {
-						Chip(ChipProps{
-							Label:       p.AttachLabel,
-							AccessLabel: p.AttachLabel,
-							OnClick:     p.OnAttach,
-						})
-					}
-					dot := s.Transparent
-					if p.ModelLive != nil && p.ModelLive() {
-						dot = s.Palette.Success
-					}
-					label := ""
-					if p.ModelLabel != nil {
-						label = p.ModelLabel()
-					}
-					Chip(ChipProps{
-						Label:       label,
-						Dot:         dot,
-						Chevron:     true,
-						AccessLabel: p.ModelAccessLabel,
-						OnClick:     p.OnModel,
-					})
-					reasoning := ""
-					if p.ReasoningLabel != nil {
-						reasoning = p.ReasoningLabel()
-					}
-					if reasoning != "" && p.ReasoningMenu != nil {
+			if p.OnSend != nil && p.OnSend(k.Text()) {
+				k.SetText("")
+			}
+			return true
+		})
+		in.OnChange(func() {
+			if p.OnChange != nil && p.Text != nil {
+				p.OnChange(p.Text.Peek())
+			}
+		})
+		in.FocusRing(false)
+		in.Style(
+			s.Width(s.Fill), s.MinHeight(0), s.Padding(6, 6), s.FontSize(13),
+			s.PlaceholderColor(s.Palette.Text.Alpha(0.45)),
+		)
+		if p.MentionItems != nil {
+			mentionPopup(p)
+		}
+		ui.Dynamic(func() {
+			ui.Row().Style(s.Height(32), s.Align(s.Center), s.Gap(2)).Children(func() {
+				if p.ModeLabel != nil {
+					if label := p.ModeLabel(); label != "" && p.ModeMenu != nil {
 						chip := Chip(ChipProps{
-							Label:       reasoning,
+							Label:       label,
 							Chevron:     true,
-							AccessLabel: p.ReasoningAccessLabel,
+							AccessLabel: p.ModeAccessLabel,
 						})
-						chip.PopoverMenuButton(p.ReasoningMenu)
+						chip.PopoverMenuButton(p.ModeMenu, ui.PopoverMenuButtonOptions{
+							Panel: MenuPanelStyle(),
+							Item:  MenuItemStyle(),
+						})
 					}
-					ui.Spacer()
-					ui.Show(
-						func() bool { return p.Busy != nil && p.Busy() },
-						func() { busyButtons(p, empty) },
-						func() { sendButton(p, empty) },
-					)
+				}
+				if p.OnAttach != nil {
+					Chip(ChipProps{
+						Label:       p.AttachLabel,
+						Icon:        "paperclip",
+						AccessLabel: p.AttachLabel,
+						OnClick:     p.OnAttach,
+					})
+				}
+				dot := s.Transparent
+				if p.ModelLive != nil && !p.ModelLive() {
+					dot = s.Palette.Warning
+				}
+				label := ""
+				if p.ModelLabel != nil {
+					label = p.ModelLabel()
+				}
+				Chip(ChipProps{
+					Label:       label,
+					Dot:         dot,
+					Chevron:     true,
+					AccessLabel: p.ModelAccessLabel,
+					OnClick:     p.OnModel,
 				})
+				reasoning := ""
+				if p.ReasoningLabel != nil {
+					reasoning = p.ReasoningLabel()
+				}
+				if reasoning != "" && p.ReasoningMenu != nil {
+					chip := Chip(ChipProps{
+						Label:       reasoning,
+						Icon:        "brain",
+						Chevron:     true,
+						AccessLabel: p.ReasoningAccessLabel,
+					})
+					chip.PopoverMenuButton(p.ReasoningMenu, ui.PopoverMenuButtonOptions{
+						Panel: MenuPanelStyle(),
+						Item:  MenuItemStyle(),
+					})
+				}
+				ui.Spacer()
+				ui.Show(
+					func() bool { return p.Busy != nil && p.Busy() },
+					func() { busyButtons(p, empty) },
+					func() { sendButton(p, empty) },
+				)
 			})
 		})
 	})
@@ -189,35 +193,20 @@ func Composer(p ComposerProps) {
 // busyButtons draws the pair that stops the streaming reply and queues the draft.
 func busyButtons(p ComposerProps, empty func() bool) {
 	ui.Row().Style(s.Gap(4)).Children(func() {
-		queueButton(p, empty)
+		submitButton(p.QueueLabel, empty, func() {
+			if p.OnQueue != nil && p.Text != nil {
+				if p.OnQueue(p.Text.Peek()) {
+					p.Text.Set("")
+				}
+			}
+		})
 		stopButton(p)
 	})
 }
 
 // sendButton draws the contrast button that sends the draft.
 func sendButton(p ComposerProps, empty func() bool) {
-	button := ui.ButtonBase().
-		Style(
-			s.Width(28), s.Height(28), s.Radius(6),
-			s.Background(func() s.Color {
-				if empty() {
-					return s.Palette.Surface
-				}
-				return s.Palette.Text
-			}),
-			s.Hover(s.Opacity(0.9)), s.Pressed(s.Opacity(0.78)),
-		).
-		Label(p.SendLabel).
-		Disabled(empty).
-		DimDisabled(false)
-	button.Draw(func(painter *ui.Painter, r ui.Rect) {
-		ink := s.Palette.Background
-		if p.Text == nil || strings.TrimSpace(p.Text.Peek()) == "" {
-			ink = s.Palette.TextMuted
-		}
-		drawSendGlyph(painter, r, ink)
-	})
-	button.OnClick(func() {
+	submitButton(p.SendLabel, empty, func() {
 		if p.OnSend != nil && p.Text != nil {
 			if p.OnSend(p.Text.Peek()) {
 				p.Text.Set("")
@@ -226,35 +215,30 @@ func sendButton(p ComposerProps, empty func() bool) {
 	})
 }
 
-// queueButton sends the draft once the streaming reply ends.
-func queueButton(p ComposerProps, empty func() bool) {
+// submitButton draws the arrow that sends or queues the draft, filled while there is something to send.
+func submitButton(label string, empty func() bool, onClick func()) {
 	button := ui.ButtonBase().
 		Style(
-			s.Width(28), s.Height(28), s.Radius(6),
+			s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
 			s.Background(func() s.Color {
 				if empty() {
-					return s.Palette.Surface
+					return s.Palette.Text.Alpha(0.10)
 				}
 				return s.Palette.Text
 			}),
 			s.Hover(s.Opacity(0.9)), s.Pressed(s.Opacity(0.78)),
 		).
-		Label(p.QueueLabel).
+		Label(label).
 		Disabled(empty).
 		DimDisabled(false)
-	button.Draw(func(painter *ui.Painter, r ui.Rect) {
-		ink := s.Palette.Background
-		if p.Text == nil || strings.TrimSpace(p.Text.Peek()) == "" {
-			ink = s.Palette.TextMuted
-		}
-		drawSendGlyph(painter, r, ink)
-	})
-	button.OnClick(func() {
-		if p.OnQueue != nil && p.Text != nil {
-			if p.OnQueue(p.Text.Peek()) {
-				p.Text.Set("")
+	button.OnClick(onClick)
+	button.Children(func() {
+		Icon("arrow-up").Style(s.TextColor(func() s.Color {
+			if empty() {
+				return s.Palette.TextMuted
 			}
-		}
+			return s.Palette.Background
+		}))
 	})
 }
 
@@ -262,20 +246,19 @@ func queueButton(p ComposerProps, empty func() bool) {
 func stopButton(p ComposerProps) {
 	button := ui.ButtonBase().
 		Style(
-			s.Width(28), s.Height(28), s.Radius(6),
-			s.Background(s.Palette.Surface),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			s.Hover(s.Background(s.Palette.SurfaceHover)),
-			s.Pressed(s.Background(s.Palette.SurfacePressed)),
+			s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+			s.Background(s.Palette.Text.Alpha(0.08)),
+			s.Hover(s.Background(s.Palette.Text.Alpha(0.12))),
+			s.Pressed(s.Background(s.Palette.Text.Alpha(0.16))),
 		).
 		Label(p.StopLabel)
-	button.Draw(func(painter *ui.Painter, r ui.Rect) {
-		drawStopGlyph(painter, r, s.Palette.Text)
-	})
 	button.OnClick(func() {
 		if p.OnStop != nil {
 			p.OnStop()
 		}
+	})
+	button.Children(func() {
+		Icon("square").Style(s.TextColor(s.Palette.Text))
 	})
 }
 
@@ -286,19 +269,26 @@ func attachmentRow(p ComposerProps) {
 		func() {
 			ui.Dynamic(func() {
 				names := p.Attachments()
-				ui.Column().Style(s.Gap(4), s.Padding(6, 6, 0, 6)).Children(func() {
+				ui.Column().Style(s.Gap(4), s.Padding(4, 6, 6, 6)).Children(func() {
 					for i, name := range names {
 						at := i
 						chip := ui.ButtonBase().
-							Style(s.Height(24), s.Padding(0, 8), s.Radius(12), s.Background(s.Palette.Surface), s.Hover(s.Background(s.Palette.SurfaceHover))).
-							Label(name)
+							Style(
+								s.Height(26), s.Padding(0, 8), s.Gap(6), s.Radius(6), s.Align(s.Center),
+								s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+								s.Hover(s.Background(s.Palette.SurfaceHover)),
+							).
+							Label(name).
+							Tooltip(name)
 						chip.OnClick(func() {
 							if p.OnRemoveAttachment != nil {
 								p.OnRemoveAttachment(at)
 							}
 						})
 						chip.Children(func() {
-							ui.Text(name+" ×").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
+							SmallIcon("image").Style(s.TextColor(s.Palette.TextMuted))
+							ui.Text(name).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.MaxLines(1), s.MaxWidth(240))
+							SmallIcon("x").Style(s.TextColor(s.Palette.TextMuted))
 						})
 					}
 				})
@@ -321,12 +311,12 @@ func mentionPopup(p ComposerProps) {
 				ui.Column().Style(s.Gap(2), s.Padding(6, 0, 2, 0)).Children(func() {
 					for i, path := range items {
 						row := ui.ButtonBase().
-							Style(s.Width(s.Fill), s.Height(26), s.Padding(0, 8), s.Radius(6), s.Align(s.Center)).
+							Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 8), s.Gap(8), s.Radius(6), s.Align(s.Center)).
 							Label(path)
 						if i == index {
-							row.Style(s.Background(s.Palette.SurfacePressed))
+							row.Style(s.Background(OverlayPressed()))
 						} else {
-							row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+							row.Style(s.Hover(s.Background(OverlayHover())))
 						}
 						at := i
 						row.OnClick(func() {
@@ -335,24 +325,12 @@ func mentionPopup(p ComposerProps) {
 							}
 						})
 						row.Children(func() {
-							ui.Text(path).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.MaxLines(1))
+							SmallIcon("file-text").Style(s.TextColor(s.Palette.TextMuted))
+							ui.Text(path).Style(s.FontSize(13), s.TextColor(s.Palette.Text), s.MaxLines(1))
 						})
 					}
 				})
 			})
 		},
 	)
-}
-
-// drawSendGlyph draws an arrow pointing up.
-func drawSendGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.StrokePolyline([][2]float32{{cx, cy + 4}, {cx, cy - 4}}, 1.5, ink)
-	p.StrokePolyline([][2]float32{{cx - 4, cy - 1}, {cx, cy - 5}, {cx + 4, cy - 1}}, 1.5, ink)
-}
-
-// drawStopGlyph draws a small filled square.
-func drawStopGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.Fill(ui.Rect{X: cx - 3.5, Y: cy - 3.5, W: 7, H: 7}, ink, 1.5)
 }

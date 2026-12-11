@@ -62,14 +62,12 @@ type SettingsProps struct {
 // SettingsDialog draws the provider and model settings over the window while open.
 func SettingsDialog(props SettingsProps) {
 	ui.Dialog(props.Open, func(panel ui.Element) {
-		panel.Style(s.Width(680), s.Height(520), s.Gap(12))
+		components.Dialog(panel, 680, true)
+		panel.Style(s.Height(520))
 		ui.Dynamic(func() {
 			props.Rev.Get()
-			ui.Row().Style(s.Align(s.Center)).Children(func() {
-				ui.Text(props.Text.ProviderSettings()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
-				ui.Button(props.Text.Close()).OnClick(func() {
-					props.Open.Set(false)
-				})
+			components.DialogHeader(props.Text.ProviderSettings(), props.Text.Close(), func() {
+				props.Open.Set(false)
 			})
 			ui.Row().Style(s.Grow(1), s.Gap(16), s.Align(s.Stretch)).Children(func() {
 				providerList(props)
@@ -78,7 +76,7 @@ func SettingsDialog(props SettingsProps) {
 				})
 			})
 			if message := props.Message(); message != "" {
-				ui.Text(message).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.LineHeight(1.5))
+				ui.Text(message).Style(s.FontSize(13), s.TextColor(s.Palette.Danger), s.LineHeight(1.5))
 			}
 		})
 	})
@@ -91,10 +89,12 @@ func providerList(props SettingsProps) {
 			ui.For(props.Entries, func(entry ProviderEntry) string { return entry.ID }, func(entry ProviderEntry) {
 				providerRow(props, entry)
 			})
-			ui.Button(props.Text.AddProvider()).Style(s.Margin(6, 0, 0, 0)).OnClick(func() {
-				if props.OnAdd != nil {
-					props.OnAdd()
-				}
+			ui.Row().Style(s.Margin(6, 0, 0, 0)).Children(func() {
+				components.NeutralButton(props.Text.AddProvider(), func() {
+					if props.OnAdd != nil {
+						props.OnAdd()
+					}
+				})
 			})
 			if props.Preset() == provider.Custom && !props.IsNew() && props.ConfirmDelete() {
 				ui.Text(props.Text.DeleteProviderHint()).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.LineHeight(1.4))
@@ -108,10 +108,10 @@ func providerRow(props SettingsProps, entry ProviderEntry) {
 	row := ui.ButtonBase().
 		Style(
 			s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Gap(8), s.Radius(6),
-			s.Hover(s.Background(s.Palette.SurfaceHover)),
+			s.Hover(s.Background(components.OverlayHover())),
 			s.Dynamic(func() s.Attr {
 				if entry.ID == props.SelectedID() {
-					return s.Background(s.Palette.Surface)
+					return s.Background(components.OverlayPressed())
 				}
 				return s.Attr{}
 			}),
@@ -137,8 +137,8 @@ func providerDetail(props SettingsProps) {
 	f := props.Form
 	custom := props.Preset() == provider.Custom
 	ui.Column().Style(s.Gap(10)).Children(func() {
-		ui.Text(func() string { return props.Title() }).Style(s.FontSize(16), s.FontWeight(s.Bold))
-		ui.Text(props.Description()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
+		ui.Text(func() string { return props.Title() }).Style(s.FontSize(15), s.FontWeight(530))
+		ui.Text(props.Description()).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
 
 		if !props.Connected() {
 			if custom {
@@ -186,13 +186,13 @@ func providerDetail(props SettingsProps) {
 					if props.ConfirmDelete() {
 						label = props.Text.ConfirmDelete()
 					}
-					ui.Button(label).OnClick(func() {
+					components.NeutralButton(label, func() {
 						if props.OnDelete != nil {
 							props.OnDelete()
 						}
 					})
 				} else {
-					ui.Button(props.Text.Disconnect()).OnClick(func() {
+					components.NeutralButton(props.Text.Disconnect(), func() {
 						if props.OnDisconnect != nil {
 							props.OnDisconnect()
 						}
@@ -203,7 +203,7 @@ func providerDetail(props SettingsProps) {
 			}
 			ui.Spacer()
 			if props.Loading() {
-				ui.Text(props.Text.Loading()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				ui.Text(props.Text.Loading()).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 			}
 		})
 
@@ -229,7 +229,7 @@ func providerDetail(props SettingsProps) {
 							props.OnAddModel()
 						}
 					})
-					ui.Button(props.Text.AddModel()).OnClick(func() {
+					components.NeutralButton(props.Text.AddModel(), func() {
 						if props.OnAddModel != nil {
 							props.OnAddModel()
 						}

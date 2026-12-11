@@ -186,6 +186,40 @@ func TestComposerQueue(t *testing.T) {
 	}
 }
 
+// The mode chip opens a menu of modes and reports the choice.
+func TestComposerModeMenu(t *testing.T) {
+	text := ui.NewSignal("")
+	mode := "执行"
+	tt := ui.NewTester(func() {
+		Composer(ComposerProps{
+			Text:            text,
+			ModelLabel:      func() string { return "model" },
+			ModeLabel:       func() string { return mode },
+			ModeAccessLabel: "模式",
+			ModeMenu: func(m *ui.Menu) {
+				m.Item("执行").Radio(mode == "执行").OnClick(func() { mode = "执行" })
+				m.Item("规划").Radio(mode == "规划").OnClick(func() { mode = "规划" })
+			},
+			SendLabel: "Send",
+			OnSend:    func(string) bool { return true },
+		})
+	}, 800, 300)
+	tt.Frame()
+	if err := tt.Click("模式"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("规划") {
+		t.Fatalf("mode menu did not open: %q", tt.Texts())
+	}
+	if err := tt.Click("规划"); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "规划" {
+		t.Errorf("mode %q after choosing from the menu", mode)
+	}
+}
+
 // The busy composer reports the stop button, and does not send.
 func TestComposerStop(t *testing.T) {
 	text := ui.NewSignal("still here")

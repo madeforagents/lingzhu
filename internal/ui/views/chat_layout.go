@@ -9,7 +9,7 @@ import (
 
 // The message column stays narrow for reading; the composer dock sits 12 DIP beyond each edge, as OpenCode's does.
 const (
-	ChatColumnWidth float32 = 760
+	ChatColumnWidth float32 = 744
 	chatGutter      float32 = 24
 	chatDockGutter  float32 = 12
 	chatDockWidth   float32 = ChatColumnWidth + 2*(chatGutter-chatDockGutter)
@@ -42,9 +42,9 @@ const chatCopyGap float32 = 6
 // chatActivityHeight is the room an activity line takes in the list, after its hit area borrows back the row padding.
 const chatActivityHeight float32 = 28 + 2*chatRowInset
 
-// activityRow is the clickable line of a timeline row: it keeps its padding, and borrows it back from the gaps unless it sits inside an open group.
+// activityRow is the clickable line of a timeline row: it keeps its padding, and borrows it back from the gaps unless it sits inside an open group. Its height is fixed, so a row takes the same room whatever its text shows.
 func activityRow(row ui.Element, nested bool) ui.Element {
-	row.Style(s.MinHeight(28), s.Padding(ChatRowPad, 0))
+	row.Style(s.Height(28), s.Padding(ChatRowPad, 0))
 	if !nested {
 		row.Style(s.Margin(chatRowInset, 0))
 	}
@@ -57,4 +57,14 @@ func detailsTopPadding(nested bool) float32 {
 		return ChatRowPad
 	}
 	return ChatRowPad - chatRowInset
+}
+
+// railColumn hangs opened content off the quiet rail that shows it belongs to the row above.
+func railColumn(children func()) {
+	ui.Column().
+		Style(
+			s.Width(s.Fill), s.Margin(0, 0, 0, 6), s.Padding(0, 0, 0, 10),
+			s.BorderColor(s.Palette.Border), s.Gap(6), s.BorderWidth(0, 0, 0, 1),
+		).
+		Children(children)
 }

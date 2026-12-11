@@ -3,7 +3,6 @@ package components
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	// BadgeTone colors a badge by the state it reports.
 )
 
 type BadgeTone uint8
@@ -21,7 +20,7 @@ type BadgeProps struct {
 	Tone  BadgeTone
 }
 
-// Badge draws a state as a quiet capsule on the theme's surface, in the tone's color.
+// Badge draws a state as a small tag on the theme's surface, in the tone's color.
 func Badge(p BadgeProps) {
 	ink := s.Palette.TextMuted
 	switch p.Tone {
@@ -33,9 +32,11 @@ func Badge(p BadgeProps) {
 		ink = s.Palette.Success
 	}
 	ui.Row().
-		Style(s.Height(20), s.Padding(0, 6), s.Radius(6), s.NoShrink(true), s.Align(s.Center), s.Background(s.Palette.
-			Surface)).
+		Style(
+			s.Height(16), s.Padding(0, 5), s.Radius(4), s.NoShrink(true), s.Align(s.Center),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		).
 		Children(func() {
-			ui.Text(p.Label).Style(s.FontSize(11), s.TextColor(ink), s.MaxLines(1))
+			ui.Text(p.Label).Style(s.FontSize(11), s.FontWeight(530), s.TextColor(ink), s.MaxLines(1))
 		})
 }

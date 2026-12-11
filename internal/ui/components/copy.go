@@ -29,9 +29,9 @@ func CopyButton(p CopyProps) {
 		}
 		button := ui.ButtonBase().
 			Style(
-				s.Width(22), s.Height(22), s.Radius(6),
-				s.Hover(s.Background(s.Palette.SurfaceHover)),
-				s.Pressed(s.Background(s.Palette.SurfacePressed)),
+				s.Width(22), s.Height(22), s.Radius(4), s.Align(s.Center), s.Justify(s.Center),
+				s.Hover(s.Background(OverlayHover())),
+				s.Pressed(s.Background(OverlayPressed())),
 			).
 			Label(label)
 		button.OnClick(func() {
@@ -44,30 +44,11 @@ func CopyButton(p CopyProps) {
 			}
 		})
 		button.Children(func() {
-			ui.Box().Style(s.Width(14), s.Height(14)).AccessHidden(true).Draw(func(painter *ui.Painter, r ui.Rect) {
-				ink := ink
-				if painter.Hovered() && !copied {
-					ink = s.Palette.Text
-				}
-				if copied {
-					drawCheckGlyph(painter, r, ink)
-					return
-				}
-				drawCopyGlyph(painter, r, ink)
-			})
+			name := "copy"
+			if copied {
+				name = "check"
+			}
+			SmallIcon(name).Style(s.TextColor(ink))
 		})
 	})
-}
-
-// drawCopyGlyph draws one sheet over another.
-func drawCopyGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.Border(ui.Rect{X: cx - 5, Y: cy - 6, W: 6.5, H: 7.5}, ink, 1.15, 1.5)
-	p.Border(ui.Rect{X: cx - 1.5, Y: cy - 1.5, W: 6.5, H: 7.5}, ink, 1.15, 1.5)
-}
-
-// drawCheckGlyph draws a check mark.
-func drawCheckGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.StrokePolyline([][2]float32{{cx - 3.5, cy}, {cx - 1, cy + 2.5}, {cx + 3.5, cy - 3}}, 1.4, ink)
 }

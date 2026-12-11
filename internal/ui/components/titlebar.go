@@ -26,14 +26,13 @@ func TitleBar(p TitleBarProps) {
 	ui.Row().
 		Style(
 			s.Width(s.Fill), s.Height(titleBarHeight), s.Align(s.Center),
-			s.PaddingStart(14), s.Background(s.Palette.Background),
-			s.BorderColor(s.Palette.Border), s.BorderWidth(0, 0, 1, 0),
+			s.PaddingStart(16), s.Background(s.Palette.Background),
 		).
 		DragWindow().
 		Children(func() {
 			ui.Text(p.Title).
 				Style(
-					s.FontSize(12), s.FontWeight(500), s.MaxLines(1), s.Grow(1),
+					s.FontSize(13), s.FontWeight(440), s.MaxLines(1), s.Grow(1),
 					s.TextColor(func() s.Color {
 						if active.Get() {
 							return s.Palette.Text
@@ -70,9 +69,9 @@ func windowButton(p TitleBarProps, active ui.Reader[bool], label string, control
 	const width float32 = 46
 	button := ui.ButtonBase().
 		Style(
-			s.Width(width), s.Height(titleBarHeight), s.Background(s.Palette.Background),
-			s.Hover(s.Background(s.Palette.SurfaceHover)),
-			s.Pressed(s.Background(s.Palette.SurfacePressed)),
+			s.Width(width), s.Height(titleBarHeight), s.Background(s.Transparent),
+			s.Hover(s.Background(s.Palette.Text.Alpha(0.06))),
+			s.Pressed(s.Background(s.Palette.Text.Alpha(0.10))),
 		).
 		Label(label)
 	if control == controlClose {
@@ -102,11 +101,12 @@ func windowButton(p TitleBarProps, active ui.Reader[bool], label string, control
 		case controlMaximize:
 			drawMaximizeGlyph(painter, r, ink)
 		case controlRestore:
-			bg := s.Palette.Background
+			theme := painter.Theme()
+			bg := theme.Background
 			if painter.Pressed() {
-				bg = s.Palette.SurfacePressed
+				bg = bg.Mix(theme.Text, 0.10)
 			} else if painter.Hovered() {
-				bg = s.Palette.SurfaceHover
+				bg = bg.Mix(theme.Text, 0.06)
 			}
 			drawRestoreGlyph(painter, r, ink, bg)
 		case controlClose:

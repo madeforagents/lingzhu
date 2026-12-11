@@ -186,7 +186,7 @@ func TestCloseLastSavedChat(t *testing.T) {
 	}
 }
 
-// Hovering a conversation shows a close button.
+// Hovering a conversation shows its close button.
 func TestHoverCloseChat(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1000, 700)
@@ -199,7 +199,7 @@ func TestHoverCloseChat(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Hover("要关闭的会话")
 	tt.Frame()
-	if err := tt.Click("×"); err != nil {
+	if err := tt.Click(a.text.CloseChat()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

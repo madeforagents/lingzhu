@@ -132,11 +132,11 @@ func TestBuildExport(t *testing.T) {
 }
 
 // Plan mode strips writing tools from the conversation's runtime.
-func TestToggleModeStripsTools(t *testing.T) {
+func TestSetModeStripsTools(t *testing.T) {
 	a := newTestApp(t)
 	conv := a.current()
 	conv.Workspace = t.TempDir()
-	a.toggleMode(conv)
+	a.setMode(conv, agent.ModePlan)
 	if conv.Mode != agent.ModePlan {
 		t.Fatalf("mode %q", conv.Mode)
 	}
@@ -149,7 +149,7 @@ func TestToggleModeStripsTools(t *testing.T) {
 			t.Errorf("plan runtime offers %s", def.Name)
 		}
 	}
-	a.toggleMode(conv)
+	a.setMode(conv, agent.ModeBuild)
 	if conv.Mode != agent.ModeBuild {
 		t.Errorf("mode back to %q", conv.Mode)
 	}

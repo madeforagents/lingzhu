@@ -44,17 +44,16 @@ func SearchDialog(props SearchProps) {
 			s.MaxHeight(func() s.Length {
 				return s.Px(min(c.Size().Get().Height-96, 600))
 			}),
-			s.Radius(12),
-			s.Background(s.Palette.Background),
-			s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 32, Color: s.RGBA(0, 0, 0, 0.22)}),
+			s.Padding(0), s.Radius(12), s.BorderWidth(0),
+			s.Background(components.LayerColor()), components.Overlay(),
 		).Role(ui.RoleDialog).Label(props.Text.SearchChats())
-		ui.Column().Style(s.Width(s.Fill), s.Padding(6, 6, 2, 6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(6)).Children(func() {
 			components.SearchField(components.SearchFieldProps{
 				Text:        props.Query,
 				Placeholder: props.Text.SearchChats(),
 				Label:       props.Text.SearchChats(),
 				CloseLabel:  props.Text.CloseSearch(),
-				Height:      28,
+				Height:      36,
 				OnKey: func(k ui.TextKey) bool {
 					found := searchResults(props)
 					switch k.Key {
@@ -98,7 +97,7 @@ func SearchDialog(props SearchProps) {
 			).Style(
 				s.Width(s.Fill),
 				s.MaxHeight(func() s.Length {
-					return s.Px(min(c.Size().Get().Height-96, 600) - 49)
+					return s.Px(min(c.Size().Get().Height-96, 600) - 61)
 				}),
 				s.Gap(2),
 			)
@@ -122,14 +121,14 @@ func searchResultRow(props SearchProps, conv *agent.Conversation) {
 	title := viewmodel.ChatTitle(conv, props.Text)
 	row := ui.ButtonBase().
 		Style(
-			s.Width(s.Fill), s.Height(32), s.Justify(s.Start), s.Padding(0, 8), s.Radius(6),
+			s.Width(s.Fill), s.Height(36), s.Justify(s.Start), s.Padding(0, 10), s.Radius(6),
 			s.Dynamic(func() s.Attr {
 				if conv.ID == currentSearchID(props) {
-					return s.Background(s.Palette.Text.Alpha(0.08))
+					return s.Background(components.OverlayPressed())
 				}
 				return s.Attr{}
 			}),
-			s.Hover(s.Background(s.Palette.Text.Alpha(0.05))),
+			s.Hover(s.Background(components.OverlayHover())),
 		).
 		KeepFocus().
 		Label(title)
@@ -140,9 +139,9 @@ func searchResultRow(props SearchProps, conv *agent.Conversation) {
 	})
 	row.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.Text(title).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
+			ui.Text(title).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
 			if conv.Closed {
-				ui.Text(props.Text.ClosedChat()).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+				ui.Text(props.Text.ClosedChat()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 			if meta := viewmodel.RelativeTime(conv.UpdatedAt, time.Now(), props.Text); meta != "" {
 				ui.Text(meta).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))

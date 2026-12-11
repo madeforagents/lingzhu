@@ -304,13 +304,9 @@ func (a *App) forkChat(id, messageID uint64) bool {
 	return true
 }
 
-// toggleMode flips a conversation between offering every tool and only reading ones.
-func (a *App) toggleMode(conv *agent.Conversation) {
-	if conv.Mode == agent.ModePlan {
-		conv.Mode = agent.ModeBuild
-	} else {
-		conv.Mode = agent.ModePlan
-	}
+// setMode puts a conversation in build or plan mode and saves it.
+func (a *App) setMode(conv *agent.Conversation, mode string) {
+	conv.Mode = mode
 	a.saveChats()
 	a.touch()
 }

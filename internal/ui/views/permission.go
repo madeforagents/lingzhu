@@ -33,31 +33,36 @@ func PermissionDialog(props PermissionProps) {
 		}
 	})
 	ui.Dialog(props.Open, func(panel ui.Element) {
-		panel.Style(s.Width(460), s.Gap(12))
+		components.Dialog(panel, 480, false)
 		ui.Dynamic(func() {
 			prompt := props.Prompt()
 			if prompt == nil {
 				return
 			}
-			ui.Text(props.Text.PermissionTitle()).Style(s.FontSize(18), s.FontWeight(s.Bold))
-			ui.Text(viewmodel.PermissionAction(prompt.Action, props.Text)).Style(s.FontSize(13))
+			components.DialogHeader(props.Text.PermissionTitle(), "", nil)
+			ui.Text(viewmodel.PermissionAction(prompt.Action, props.Text)).
+				Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
 			if len(prompt.Resources) > 0 {
 				ui.Column().
-					Style(s.Width(s.Fill), s.Padding(8, 10), s.Radius(7), s.Background(s.Palette.Surface), s.Gap(2)).
+					Style(
+						s.Width(s.Fill), s.Padding(10, 12), s.Radius(6), s.Gap(2),
+						s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+					).
 					Children(func() {
 						for _, resource := range prompt.Resources {
 							ui.Text(resource).
-								Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(6))
+								Style(s.Font("monospace"), s.FontSize(13), s.TextColor(s.Palette.Text), s.MaxLines(6)).
+								Selectable()
 						}
 					})
 			}
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Button(props.Text.PermissionDeny()).OnClick(func() {
+				components.NeutralButton(props.Text.PermissionDeny(), func() {
 					props.OnDecision(permission.DenyOnce)
 				})
 				ui.Spacer()
 				if prompt.CanRemember {
-					ui.Button(props.Text.PermissionAlways()).OnClick(func() {
+					components.NeutralButton(props.Text.PermissionAlways(), func() {
 						props.OnDecision(permission.AllowAlways)
 					})
 				}

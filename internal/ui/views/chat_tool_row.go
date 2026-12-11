@@ -59,24 +59,26 @@ func toolRow(host ChatHost, conv *agent.Conversation, m *agent.Message, part *ag
 	detail := part.Output != "" || part.Diff != "" || part.Error != "" ||
 		part.Status == agent.PartRunning || part.Status == agent.PartStreaming
 	open := host.OpenPart(key)
+	hovered := ui.NewSignal(false)
 
 	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
 		if !detail {
 			activityRow(ui.Row().Style(s.Width(s.Fill)), nested).
 				Style(s.Align(s.Center), s.Gap(8)).
 				Children(func() {
-					toolRowText(host, part, label, summary, false, open)
+					toolRowText(host, part, label, summary, false, open, hovered)
 				})
 			return
 		}
 		disclosure := ui.CollapsibleBase(open)
 		row := activityRow(disclosure.Trigger, nested).
 			Style(
-				s.Radius(6), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
-				s.Hover(s.Background(s.Palette.SurfaceHover)),
-			)
+				s.Radius(6), s.Align(s.Center), s.Gap(8),
+				s.Hover(s.Background(components.OverlayHover())),
+			).
+			OnHover(hovered.Set)
 		row.Label(name)
-		row.Children(func() { toolRowText(host, part, label, summary, true, open) })
+		row.Children(func() { toolRowText(host, part, label, summary, true, open, hovered) })
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
 			toolDetails(host, conv, m, part, summary, key, nested)
@@ -85,12 +87,24 @@ func toolRow(host ChatHost, conv *agent.Conversation, m *agent.Message, part *ag
 }
 
 // toolRowText is the line a tool call shows: its name, what it touched, how it ended, and the arrow that opens it.
-func toolRowText(host ChatHost, part *agent.Part, label, summary string, expandable bool, open *ui.Signal[bool]) {
-	ui.Text(label).Style(s.FontSize(12), s.FontWeight(530), s.TextColor(s.Palette.Text), s.MaxLines(1), s.NoShrink(true))
+func toolRowText(host ChatHost, part *agent.Part, label, summary string, expandable bool, open *ui.Signal[bool], hovered *ui.Signal[bool]) {
+	pending := part.Status == agent.PartRunning || part.Status == agent.PartStreaming
+	if pending {
+		ui.Spinner().Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.TextMuted))
+	}
+	if pending {
+		components.Shimmer(components.ShimmerProps{
+			Text: label,
+			Base: s.Palette.TextMuted,
+			Peak: s.Palette.Text,
+		}).Style(s.FontSize(13), s.FontWeight(440), s.NoShrink(true))
+	} else {
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.NoShrink(true))
+	}
 	if summary == "" {
 		ui.Spacer()
 	} else {
-		text := ui.Text(summary).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+		text := ui.Text(summary).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
 		if part.Tool == "shell" {
 			text.Style(s.Font("monospace"))
 		}
@@ -101,7 +115,7 @@ func toolRowText(host ChatHost, part *agent.Part, label, summary string, expanda
 		ui.Text(host.Text().ToolOutputTruncated()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 	}
 	if expandable {
-		toolArrow(open)
+		toolArrow(open, hovered)
 	}
 }
 
@@ -120,40 +134,21 @@ func toolDuration(host ChatHost, part *agent.Part) {
 	ui.Text(host.Text().ElapsedSeconds(seconds)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 }
 
-// toolArrow draws the chevron that opens a tool row.
-func toolArrow(open *ui.Signal[bool]) {
-	ui.Show(
-		func() bool { return open.Get() },
-		func() { drawToolArrow(true) },
-		func() { drawToolArrow(false) },
-	)
-}
-
-// drawToolArrow draws the chevron in one direction.
-func drawToolArrow(open bool) {
-	ui.Box().Style(s.Width(10), s.Height(10), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
-		cx, cy := r.X+r.W/2, r.Y+r.H/2
-		var path ui.Path
-		if open {
-			path.MoveTo(cx-3, cy-1.5).LineTo(cx, cy+1.5).LineTo(cx+3, cy-1.5)
-		} else {
-			path.MoveTo(cx-1.5, cy-3).LineTo(cx+1.5, cy).LineTo(cx-1.5, cy+3)
+// toolArrow draws the chevron that opens a tool row, which shows while the pointer is on the row or while it is open.
+func toolArrow(open *ui.Signal[bool], hovered *ui.Signal[bool]) {
+	components.SmallIcon("chevron-right").Style(s.NoShrink(true), s.TextColor(s.Palette.TextMuted), s.Dynamic(func() s.Attr {
+		turn := s.Rotate(0)
+		if open.Get() {
+			turn = s.Rotate(90)
 		}
-		p.StrokePath(&path, 1.3, s.Palette.TextMuted)
-	})
+		return s.Of(turn, s.Invisible(func() bool { return !hovered.Get() && !open.Get() }))
+	}))
 }
 
 // toolRowStatus says how a call ended, or counts a diff while it is closed.
 func toolRowStatus(host ChatHost, part *agent.Part, open *ui.Signal[bool]) {
 	text := host.Text()
-	switch part.Status {
-	case agent.PartStreaming:
-		ui.Text(text.ToolStreaming()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-		return
-	case agent.PartRunning:
-		ui.Text(text.ToolRunning()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-		return
-	case agent.PartError:
+	if part.Status == agent.PartError {
 		label, tone := text.ToolFailed(), components.BadgeDanger
 		switch part.ErrorKind {
 		case agent.ErrorCanceled:
@@ -198,7 +193,7 @@ func toolOutput(host ChatHost, part *agent.Part, key string) {
 	components.Panel(func() {
 		if command := viewmodel.InputValue(part.Input, "command"); command != "" {
 			command = strings.ReplaceAll(command, "\r\n", "\n")
-			ui.Text(command).Style(s.Font("monospace"), s.FontSize(12), s.MaxLines(8)).Selectable()
+			ui.Text(command).Style(s.Font("monospace"), s.FontSize(13), s.MaxLines(8)).Selectable()
 			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 		}
 		scroll := host.ScrollState(key)
@@ -211,7 +206,7 @@ func toolOutput(host ChatHost, part *agent.Part, key string) {
 			})
 		}
 		ui.ScrollView().TrackScroll(scroll).Style(s.MaxHeight(240)).Children(func() {
-			ui.Text(viewmodel.TrimToolText(part.Output)).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted)).Selectable()
+			ui.Text(viewmodel.TrimToolText(part.Output)).Style(s.Font("monospace"), s.FontSize(13), s.TextColor(s.Palette.TextMuted)).Selectable()
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			if part.OutputID != "" {
@@ -239,7 +234,7 @@ func toolError(part *agent.Part) {
 	}
 	components.Panel(func() {
 		ui.ScrollView().Style(s.MaxHeight(200)).Children(func() {
-			ui.Text(viewmodel.TrimToolText(part.Error)).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(color)).Selectable()
+			ui.Text(viewmodel.TrimToolText(part.Error)).Style(s.Font("monospace"), s.FontSize(13), s.TextColor(color)).Selectable()
 		})
 	})
 }

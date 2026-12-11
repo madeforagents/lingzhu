@@ -53,9 +53,6 @@ type ChatHost interface {
 	BackgroundOpen(uint64) *ui.Signal[bool]
 	BackgroundJobs(*agent.Conversation) []job.Record
 	StopBackground(string)
-	ModeLabel(*agent.Conversation) string
-	ModeActive(*agent.Conversation) bool
-	ToggleMode(*agent.Conversation)
 	ForkMessage(*agent.Conversation, uint64)
 	MentionItems(*agent.Conversation) []string
 	MentionIndex(*agent.Conversation) int
@@ -78,7 +75,7 @@ func Chat(host ChatHost, conv *agent.Conversation) {
 	}
 	rev := host.Revision()
 	draft := host.Draft(conv.ID)
-	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+	chatCard(func() {
 		chatHeader(host, conv)
 		ui.Show(
 			func() bool {
@@ -91,11 +88,24 @@ func Chat(host ChatHost, conv *agent.Conversation) {
 	})
 }
 
+// chatCard frames a conversation as a panel floating on the page.
+func chatCard(children func()) {
+	ui.Column().
+		Style(
+			s.Grow(1), s.Height(s.Fill), s.Radius(10), s.Overflow(s.Clip),
+			s.Background(components.PanelColor()), components.Raised(),
+		).
+		Children(children)
+}
+
 // chatHeader draws the conversation's title and open-in-app control.
 func chatHeader(host ChatHost, conv *agent.Conversation) {
 	rev := host.Revision()
 	ui.Row().
-		Style(s.Height(48), s.Padding(0, 20), s.Gap(8), s.Align(s.Center)).
+		Style(
+			s.Height(48), s.Padding(0, 20), s.Gap(8), s.Align(s.Center),
+			s.BorderColor(s.Palette.Border), s.BorderWidth(0, 0, 1, 0),
+		).
 		Children(func() {
 			ui.Text(func() string {
 				rev.Get()
@@ -117,10 +127,10 @@ func chatHeader(host ChatHost, conv *agent.Conversation) {
 		})
 }
 
-// draftPane fills an empty conversation: a welcome, the workspace chip and the composer.
+// draftPane fills an empty conversation: a welcome, the workspace chip and the composer, together in the middle of the panel.
 func draftPane(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string]) {
 	rev := host.Revision()
-	ui.Column().Style(s.Grow(1), s.Align(s.Center)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(chatGapInline)).Children(func() {
 			welcome(host)
 			DraftWorkspace(WorkspaceProps{
@@ -146,35 +156,37 @@ func conversationPane(host ChatHost, conv *agent.Conversation, draft *ui.Signal[
 		return rows
 	}, nil)
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
-		var list *ui.ListElement[viewmodel.Row, any]
-		list = ui.List(rows, func(row viewmodel.Row) any { return rowKey(row) }, func(row viewmodel.Row, _ ui.ListRow) {
-			if row.Spacer > 0 {
-				ui.Box().Style(s.Width(s.Fill), s.Height(row.Spacer))
-				return
-			}
-			column := ui.Column().Style(s.Width(s.Fill))
-			if row.Gap > 0 {
-				column.Style(s.Padding(0, 0, row.Gap, 0))
-			}
-			column.Children(func() { drawChatRow(host, conv, row, list) })
-		}).
-			FollowEnd().
-			FollowAnimation(ui.Smooth).
-			Style(s.Grow(1), s.Padding(chatListPadTop, chatGutter, chatListPadBottom, chatGutter), s.Gap(0))
-		host.SetList(list)
-		ui.Show(
-			func() bool {
-				rev.Get()
-				return len(rows.Peek()) == 0
-			},
-			func() {
-				ui.Column().Style(s.Grow(1), s.Align(s.Center)).Children(func() { welcome(host) })
-			},
-		)
-		ui.Show(
-			func() bool { return !list.AtEnd() },
-			func() { jumpToLatest(host, list) },
-		)
+		ui.Box().Style(s.Grow(1)).Children(func() {
+			var list *ui.ListElement[viewmodel.Row, any]
+			list = ui.List(rows, func(row viewmodel.Row) any { return rowKey(row) }, func(row viewmodel.Row, _ ui.ListRow) {
+				if row.Spacer > 0 {
+					ui.Box().Style(s.Width(s.Fill), s.Height(row.Spacer))
+					return
+				}
+				column := ui.Column().Style(s.Width(s.Fill))
+				if row.Gap > 0 {
+					column.Style(s.Padding(0, 0, row.Gap, 0))
+				}
+				column.Children(func() { drawChatRow(host, conv, row, list) })
+			}).
+				FollowEnd().
+				FollowAnimation(ui.Smooth).
+				Style(s.Grow(1), s.Padding(chatListPadTop, chatGutter, chatListPadBottom, chatGutter), s.Gap(0))
+			host.SetList(list)
+			ui.Show(
+				func() bool {
+					rev.Get()
+					return len(rows.Peek()) == 0
+				},
+				func() {
+					ui.Column().Style(s.Grow(1), s.Align(s.Center)).Children(func() { welcome(host) })
+				},
+			)
+			ui.Show(
+				func() bool { return !list.AtEnd() },
+				func() { jumpToLatest(host, list) },
+			)
+		})
 		ui.Dynamic(func() {
 			rev.Get()
 			statusLane(host, conv)
@@ -204,12 +216,12 @@ func backgroundTasks(host ChatHost, conv *agent.Conversation) {
 	})
 }
 
-// jumpToLatest floats an offer over the list to return to the newest message.
+// jumpToLatest floats an offer over the list's bottom edge, out of the flow, to return to the newest message.
 func jumpToLatest(host ChatHost, list *ui.ListElement[viewmodel.Row, any]) {
-	ui.Row().Style(s.Justify(s.Center), s.Padding(0, 0, 6, 0)).Children(func() {
+	ui.Row().Style(s.Position(s.Absolute), s.InsetStart(0), s.InsetEnd(0), s.Bottom(10), s.Justify(s.Center)).Children(func() {
 		button := ui.ButtonBase().
 			Style(
-				s.Height(28), s.Padding(0, 10), s.Radius(8),
+				s.Height(32), s.Padding(0, 12), s.Gap(6), s.Radius(8), s.Align(s.Center),
 				s.Background(s.Palette.Surface),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Hover(s.Background(s.Palette.SurfaceHover)),
@@ -217,7 +229,8 @@ func jumpToLatest(host ChatHost, list *ui.ListElement[viewmodel.Row, any]) {
 			Label(host.Text().JumpToLatest())
 		button.OnClick(func() { list.ScrollToEnd() })
 		button.Children(func() {
-			ui.Text(host.Text().JumpToLatest()).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
+			components.SmallIcon("arrow-down").Style(s.TextColor(s.Palette.TextMuted))
+			ui.Text(host.Text().JumpToLatest()).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 		})
 	})
 }
@@ -251,12 +264,14 @@ func statusLane(host ChatHost, conv *agent.Conversation) {
 // emptyChat fills the window when no conversation is open.
 func emptyChat(host ChatHost) {
 	text := host.Text()
-	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		ui.Column().Style(s.MaxWidth(420), s.Gap(10)).Children(func() {
-			ui.Text(text.WelcomeTitle()).Style(s.FontSize(22), s.FontWeight(600), s.TextAlign(s.Center))
-			ui.Text(text.NoChats()).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-			ui.Row().Style(s.Justify(s.Center)).Children(func() {
-				components.ContrastButton(text.NewChat(), host.NewChat)
+	chatCard(func() {
+		ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.MaxWidth(420), s.Gap(10)).Children(func() {
+				ui.Text(text.WelcomeTitle()).Style(s.FontSize(22), s.FontWeight(600), s.TextAlign(s.Center))
+				ui.Text(text.NoChats()).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+				ui.Row().Style(s.Justify(s.Center)).Children(func() {
+					components.ContrastButton(text.NewChat(), host.NewChat)
+				})
 			})
 		})
 	})
@@ -369,9 +384,6 @@ func composer(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string])
 		OnStop:             func() { host.Stop(conv) },
 		OnModel:            func() { host.OpenModelPicker(conv) },
 		OnChange:           func(t string) { host.SetDraft(conv, t); host.SaveDraft(conv) },
-		ModeLabel:          func() string { rev.Get(); return host.ModeLabel(conv) },
-		ModeActive:         func() bool { rev.Get(); return host.ModeActive(conv) },
-		OnMode:             func() { host.ToggleMode(conv) },
 		MentionItems:       func() []string { rev.Get(); return host.MentionItems(conv) },
 		MentionIndex:       func() int { return host.MentionIndex(conv) },
 		OnMentionKey:       func(key ui.Key) bool { return host.MentionKey(conv, key) },
@@ -389,7 +401,7 @@ func composer(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string])
 		props.ReasoningAccessLabel = text.ReasoningLevel()
 		props.ReasoningMenu = host.ReasoningMenu(conv)
 	}
-	ui.Column().Style(s.Padding(8, 0, 16, 0)).Children(func() {
+	ui.Column().Style(s.Padding(8, 0, 12, 0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(chatDockWidth), s.AlignSelf(s.Center)).Children(func() {
 			components.Composer(props)
 		})

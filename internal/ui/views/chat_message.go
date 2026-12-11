@@ -28,18 +28,16 @@ func message(host ChatHost, conv *agent.Conversation, m *agent.Message, copyable
 	if m.Role == agent.RoleUser {
 		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
 			hovered := ui.NewSignal(false)
-			row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).OnHover(hovered.Set)
+			row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).OnHover(hovered.Set)
 			row.Children(func() {
 				ui.Spacer()
 				ui.Show(hovered, func() {
 					components.CopyButton(host.Copier(fmt.Sprintf("%d:%d:user", conv.ID, m.ID), m.Text))
-					fork := ui.ButtonBase().
-						Style(s.Height(24), s.Padding(0, 7), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
-						Label(host.Text().ForkFromHere()).
-						Tooltip(host.Text().ForkFromHere())
-					fork.OnClick(func() { host.ForkMessage(conv, m.ID) })
-					fork.Children(func() {
-						ui.Text(host.Text().ForkFromHere()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					components.IconButton(components.IconButtonProps{
+						Icon:    "git-fork",
+						Label:   host.Text().ForkFromHere(),
+						Size:    22,
+						OnClick: func() { host.ForkMessage(conv, m.ID) },
 					})
 				})
 				ui.Text(m.Text).
@@ -84,7 +82,7 @@ func messageError(host ChatHost, m *agent.Message) {
 		text = host.Text().ToolLimit()
 	}
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
-		ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.Danger)).Selectable()
+		ui.Text(text).Style(s.FontSize(13), s.TextColor(s.Palette.Danger)).Selectable()
 	})
 }
 
@@ -130,19 +128,21 @@ func reasoningRow(host ChatHost, conv *agent.Conversation, m *agent.Message, par
 
 	key := fmt.Sprintf("%d:%d:r%d", conv.ID, m.ID, index)
 	open := host.OpenPart(key)
+	hovered := ui.NewSignal(false)
 	label := host.Text().ReasoningDone()
 
 	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
 		disclosure := ui.CollapsibleBase(open)
 		row := activityRow(disclosure.Trigger, nested).
 			Style(
-				s.Radius(6), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
-				s.Hover(s.Background(s.Palette.SurfaceHover)),
-			)
+				s.Radius(6), s.Align(s.Center), s.Gap(8),
+				s.Hover(s.Background(components.OverlayHover())),
+			).
+			OnHover(hovered.Set)
 		row.Label(label)
 		row.Children(func() {
-			ui.Text(label).Style(s.FontSize(12), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
-			toolArrow(open)
+			ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+			toolArrow(open, hovered)
 		})
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
@@ -151,21 +151,14 @@ func reasoningRow(host ChatHost, conv *agent.Conversation, m *agent.Message, par
 	})
 }
 
-// reasoningDetails shows a step's thinking.
+// reasoningDetails shows a step's thinking along the rail.
 func reasoningDetails(part *agent.Part, nested bool) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(nested), 0, 6, 0)).Children(func() {
-		ui.Column().
-			Style(
-				s.Width(s.Fill), s.Margin(0, 0, 0, 6), s.Padding(0, 0, 0, 10),
-				s.BorderColor(s.Palette.Border), s.BorderWidth(0, 0, 0, 1),
-			).
-			Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(6), s.Padding(6, 8)).Children(func() {
-					ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
-						ui.Text(part.Text).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)).Selectable()
-					})
-				})
+		railColumn(func() {
+			ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
+				ui.Text(part.Text).Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).Selectable()
 			})
+		})
 	})
 }
 
@@ -178,19 +171,21 @@ func reasoningGroup(host ChatHost, conv *agent.Conversation, parts []viewmodel.P
 	first := parts[0]
 	key := fmt.Sprintf("%d:t%d:%d", conv.ID, first.Message.ID, first.Index)
 	open := host.OpenPart(key)
+	hovered := ui.NewSignal(false)
 	label := host.Text().ReasoningDone()
 
 	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
 		disclosure := ui.CollapsibleBase(open)
 		row := activityRow(disclosure.Trigger, false).
 			Style(
-				s.Radius(6), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
-				s.Hover(s.Background(s.Palette.SurfaceHover)),
-			)
+				s.Radius(6), s.Align(s.Center), s.Gap(8),
+				s.Hover(s.Background(components.OverlayHover())),
+			).
+			OnHover(hovered.Set)
 		row.Label(label)
 		row.Children(func() {
-			ui.Text(label).Style(s.FontSize(12), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
-			toolArrow(open)
+			ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+			toolArrow(open, hovered)
 		})
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
@@ -199,25 +194,18 @@ func reasoningGroup(host ChatHost, conv *agent.Conversation, parts []viewmodel.P
 	})
 }
 
-// reasoningGroupDetails shows each thought of a run, a paragraph apart.
+// reasoningGroupDetails shows each thought of a run along the rail, a paragraph apart.
 func reasoningGroupDetails(parts []viewmodel.PartRef) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(false), 0, 6, 0)).Children(func() {
-		ui.Column().
-			Style(
-				s.Width(s.Fill), s.Margin(0, 0, 0, 6), s.Padding(0, 0, 0, 10),
-				s.BorderColor(s.Palette.Border), s.Gap(6), s.BorderWidth(0, 0, 0, 1),
-			).
-			Children(func() {
-				for _, part := range parts {
-					if strings.TrimSpace(part.Part.Text) == "" {
-						continue
-					}
-					ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(6), s.Padding(6, 8)).Children(func() {
-						ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
-							ui.Text(part.Part.Text).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)).Selectable()
-						})
-					})
+		railColumn(func() {
+			for _, part := range parts {
+				if strings.TrimSpace(part.Part.Text) == "" {
+					continue
 				}
-			})
+				ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
+					ui.Text(part.Part.Text).Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).Selectable()
+				})
+			}
+		})
 	})
 }

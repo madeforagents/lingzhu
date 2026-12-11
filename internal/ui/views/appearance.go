@@ -1,4 +1,3 @@
-// Package views draws the app's dialogs from props, without importing the app package.
 package views
 
 import (
@@ -26,9 +25,15 @@ func AppearanceDialog(props AppearanceProps) {
 			props.OnTheme(value)
 		}
 	})
+	close := func() {
+		props.Open.Set(false)
+		if props.OnClose != nil {
+			props.OnClose()
+		}
+	}
 	ui.Dialog(props.Open, func(panel ui.Element) {
-		panel.Style(s.Width(360), s.Gap(12))
-		ui.Text(props.Text.Appearance()).Style(s.FontSize(18), s.FontWeight(s.Bold))
+		components.Dialog(panel, 400, false)
+		components.DialogHeader(props.Text.Appearance(), props.Text.Close(), close)
 		ui.Field(props.Text.AppearanceTheme(), func() {
 			ui.RadioGroup(func() {
 				for _, name := range props.ThemeNames {
@@ -37,12 +42,7 @@ func AppearanceDialog(props AppearanceProps) {
 			}).Style(s.Direction(s.Horizontal), s.Gap(16))
 		})
 		ui.Row().Style(s.Justify(s.End)).Children(func() {
-			components.ContrastButton(props.Text.Close(), func() {
-				props.Open.Set(false)
-				if props.OnClose != nil {
-					props.OnClose()
-				}
-			})
+			components.ContrastButton(props.Text.Close(), close)
 		})
 	})
 }

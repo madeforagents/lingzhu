@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 
 	s "github.com/egoist/mygo/style"
@@ -27,7 +28,7 @@ func noticeLine(host ChatHost, conv *agent.Conversation, m *agent.Message, part 
 			Style(s.Align(s.Center), s.Gap(8), s.Radius(6))
 		if clickable {
 			row.Style(
-				s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
+				s.Hover(s.Background(components.OverlayHover())),
 			).Role(ui.RoleButton).Label(part.Text + " " + part.Input)
 			row.OnClick(func() {
 				if index, ok := host.RevealCall(conv, part.ToolCallID); ok {
@@ -39,10 +40,10 @@ func noticeLine(host ChatHost, conv *agent.Conversation, m *agent.Message, part 
 		}
 		row.Children(func() {
 			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(color), s.NoShrink(true))
-			ui.Text(part.Text).Style(s.FontSize(12), s.FontWeight(530), s.TextColor(color), s.NoShrink(true))
-			ui.Text("·").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+			ui.Text(part.Text).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(color), s.NoShrink(true))
+			ui.Text("·").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Text(part.Input).
-				Style(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+				Style(s.Font("monospace"), s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
 		})
 		ui.Show(
 			func() bool { return open.Get() && part.ToolCallID == "" },
@@ -58,19 +59,17 @@ func noticeOutput(host ChatHost, part *agent.Part) {
 		output = host.OutputText(part.OutputID)
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, ChatRowPad, 0)).Children(func() {
-		ui.Column().
-			Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(4), s.Radius(6), s.Background(s.Palette.Surface)).
-			Children(func() {
-				if output != "" {
-					ui.Text(output).
-						Style(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.MaxLines(10)).
-						Selectable()
-				}
-				if part.OutputID != "" {
-					ui.Text(host.Text().ToolOutputKept()).
-						Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(2)).
-						Selectable()
-				}
-			})
+		components.Panel(func() {
+			if output != "" {
+				ui.Text(output).
+					Style(s.Font("monospace"), s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.MaxLines(10)).
+					Selectable()
+			}
+			if part.OutputID != "" {
+				ui.Text(host.Text().ToolOutputKept()).
+					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(2)).
+					Selectable()
+			}
+		})
 	})
 }

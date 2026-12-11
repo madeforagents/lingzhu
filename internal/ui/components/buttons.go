@@ -18,6 +18,19 @@ const (
 	NavIconSearch
 )
 
+// navIconName names the icon a navigation row draws.
+func navIconName(icon NavIcon) string {
+	switch icon {
+	case NavIconNewChat:
+		return "square-pen"
+	case NavIconSliders:
+		return "sliders-horizontal"
+	case NavIconSearch:
+		return "search"
+	}
+	return ""
+}
+
 // ContrastActionProps is a contrast button's label, whether it can be pressed, and what a press does.
 type ContrastActionProps struct {
 	Label    string
@@ -25,7 +38,7 @@ type ContrastActionProps struct {
 	OnClick  func()
 }
 
-// ContrastAction draws the primary action as a filled pill in the theme's text color, grayed on the surface while disabled.
+// ContrastAction draws the primary action as a filled button in the theme's text color, grayed on the surface while disabled.
 func ContrastAction(p ContrastActionProps) {
 	bg, ink := s.Palette.Text, s.Palette.Background
 	if p.Disabled {
@@ -33,7 +46,7 @@ func ContrastAction(p ContrastActionProps) {
 	}
 	button := ui.ButtonBase().
 		Style(
-			s.Height(32), s.Padding(0, 12), s.Radius(6), s.Background(bg),
+			s.Height(32), s.Padding(0, 14), s.Radius(6), s.Background(bg),
 			s.Hover(s.Opacity(0.9)), s.Pressed(s.Opacity(0.78)),
 		).
 		Label(p.Label).
@@ -45,13 +58,72 @@ func ContrastAction(p ContrastActionProps) {
 		}
 	})
 	button.Children(func() {
-		ui.Text(p.Label).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(ink))
+		ui.Text(p.Label).Style(s.FontSize(13), s.FontWeight(530), s.TextColor(ink))
 	})
 }
 
-// ContrastButton draws the primary action as a filled pill in the theme's text color, as a contrast button: light on dark, dark on light.
+// ContrastButton draws the primary action as a filled button in the theme's text color, as a contrast button: light on dark, dark on light.
 func ContrastButton(label string, onClick func()) {
 	ContrastAction(ContrastActionProps{Label: label, OnClick: onClick})
+}
+
+// NeutralButton draws a secondary action as a button on the panel with a hairline edge.
+func NeutralButton(label string, onClick func()) {
+	button := ui.ButtonBase().
+		Style(
+			s.Height(32), s.Padding(0, 14), s.Radius(6),
+			s.Background(panelColor.Get), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Hover(s.Background(OverlayHover())), s.Pressed(s.Background(OverlayPressed())),
+		).
+		Label(label)
+	button.OnClick(func() {
+		if onClick != nil {
+			onClick()
+		}
+	})
+	button.Children(func() {
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(530), s.TextColor(s.Palette.Text))
+	})
+}
+
+// IconButtonProps is a quiet square button showing one icon: the icon's name, what it does, and its size in DIPs.
+type IconButtonProps struct {
+	Icon    string
+	Label   string
+	Size    float32
+	OnClick func()
+}
+
+// IconButton draws a quiet square button showing one icon, which takes the text color under the pointer.
+func IconButton(p IconButtonProps) ui.Element {
+	size := p.Size
+	if size == 0 {
+		size = 28
+	}
+	hovered := ui.NewSignal(false)
+	button := ui.ButtonBase().
+		Style(
+			s.Width(size), s.Height(size), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+			s.Background(s.Transparent),
+			s.Hover(s.Background(OverlayHover())), s.Pressed(s.Background(OverlayPressed())),
+		).
+		Label(p.Label).
+		Tooltip(p.Label).
+		OnHover(hovered.Set)
+	button.OnClick(func() {
+		if p.OnClick != nil {
+			p.OnClick()
+		}
+	})
+	button.Children(func() {
+		Icon(p.Icon).Style(s.TextColor(func() s.Color {
+			if hovered.Get() {
+				return s.Palette.Text
+			}
+			return s.Palette.TextMuted
+		}))
+	})
+	return button
 }
 
 // NavRowProps is a quiet navigation row: a label, an optional icon before it, and what a click does.
@@ -67,9 +139,9 @@ func NavRow(p NavRowProps) ui.Element {
 	hovered := ui.NewSignal(false)
 	row := ui.ButtonBase().
 		Style(
-			s.Width(s.Fill), s.Height(28), s.Padding(0, 8), s.Gap(8), s.Radius(6), s.Justify(s.Start),
-			s.Background(s.Transparent), s.Hover(s.Background(s.Palette.Text.Alpha(0.05))),
-			s.Pressed(s.Background(s.Palette.Text.Alpha(0.08))),
+			s.Width(s.Fill), s.Height(28), s.Padding(0, 6), s.Gap(8), s.Radius(6), s.Justify(s.Start),
+			s.Background(s.Transparent), s.Hover(s.Background(OverlayHover())),
+			s.Pressed(s.Background(OverlayPressed())),
 		).
 		Label(p.Label).
 		OnHover(hovered.Set)
@@ -79,61 +151,16 @@ func NavRow(p NavRowProps) ui.Element {
 		}
 	})
 	row.Children(func() {
-		if p.Icon != NavIconNone {
-			icon := ui.Box().Style(s.Width(16), s.Height(16)).AccessHidden(true)
-			icon.Draw(func(painter *ui.Painter, r ui.Rect) {
-				ink := s.Palette.TextMuted
-				if painter.Hovered() || p.Primary {
-					ink = s.Palette.Text
-				}
-				switch p.Icon {
-				case NavIconNewChat:
-					drawNewChatGlyph(painter, r, ink)
-				case NavIconSliders:
-					drawSlidersGlyph(painter, r, ink)
-				case NavIconSearch:
-					drawSearchGlyph(painter, r, ink)
-				}
-			})
+		ink := func() s.Color {
+			if hovered.Get() || p.Primary {
+				return s.Palette.Text
+			}
+			return s.Palette.TextMuted
 		}
-		ui.Text(p.Label).Style(
-			s.FontSize(13), s.FontWeight(500), s.MaxLines(1),
-			s.TextColor(func() s.Color {
-				if hovered.Get() || p.Primary {
-					return s.Palette.Text
-				}
-				return s.Palette.TextMuted
-			}),
-		)
+		if name := navIconName(p.Icon); name != "" {
+			Icon(name).Style(s.TextColor(ink))
+		}
+		ui.Text(p.Label).Style(s.FontSize(13), s.FontWeight(440), s.MaxLines(1), s.TextColor(ink))
 	})
 	return row
-}
-
-// newChatGlyph is Lucide's square-pen outline on a 24-unit grid.
-var newChatGlyph = ui.MustParsePath("M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7 " +
-	"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z")
-
-// drawNewChatGlyph draws an outlined square with a pen at its top-right corner.
-func drawNewChatGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
-	p.Transform(ui.Scaling(r.W/24, r.H/24).Then(ui.Translation(r.X, r.Y)).Around(0, 0), func() {
-		p.StrokePath(newChatGlyph, 2, ink)
-	})
-}
-
-// drawSlidersGlyph draws three sliders with their handles.
-func drawSlidersGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	for i, handle := range []float32{-3, 2, -1} {
-		y := cy - 4 + float32(i)*4
-		p.Line(cx-6, y, cx+6, y, 1.1, ink)
-		hx := cx + handle
-		p.Line(hx, y-1.6, hx, y+1.6, 1.6, ink)
-	}
-}
-
-// drawSearchGlyph draws a magnifier: a ring and its handle.
-func drawSearchGlyph(p *ui.Painter, r ui.Rect, ink s.Color) {
-	cx, cy := r.X+r.W/2-1, r.Y+r.H/2-1
-	p.Border(ui.Rect{X: cx - 4, Y: cy - 4, W: 8, H: 8}, ink, 1.2, 4)
-	p.StrokePolyline([][2]float32{{cx + 2.5, cy + 2.5}, {cx + 5.5, cy + 5.5}}, 1.3, ink)
 }
