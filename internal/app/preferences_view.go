@@ -19,6 +19,18 @@ func (a *App) preferencesDialog() {
 		language.Set(a.language)
 		timeline.Set(a.timelineStyle)
 	})
+	searchName := a.searchProviderName
+	if searchName == "" {
+		searchName = searchAuto
+	}
+	search := ui.NewSignal(searchName)
+	searchKey := ui.NewSignal(a.searchKeyFor(searchName))
+	ui.Watch(search.Get, func(value, prev string) {
+		if prev != "" && value != prev {
+			a.setSearchProvider(value)
+			searchKey.Set(a.searchKeyFor(value))
+		}
+	})
 	views.PreferencesDialog(views.PreferencesProps{
 		Open:       a.view.preferencesOpen,
 		Text:       a.text,
@@ -28,6 +40,23 @@ func (a *App) preferencesDialog() {
 		Separate:   timelineSeparate,
 		OnLanguage: a.setLanguage,
 		OnTimeline: a.setTimelineStyle,
-		OnClose:    func() { a.view.preferencesOpen.Set(false) },
+		OnClose: func() {
+			a.saveSearchKey(search.Peek(), searchKey.Peek())
+			a.view.preferencesOpen.Set(false)
+			a.touch()
+		},
+		Rev: a.view.rev,
+		Rules: func() []views.SavedRuleEntry {
+			a.view.rev.Get()
+			rules := a.savedRulesSnapshot()
+			out := make([]views.SavedRuleEntry, len(rules))
+			for i, rule := range rules {
+				out[i] = views.SavedRuleEntry{Action: rule.Action, Resource: rule.Resource}
+			}
+			return out
+		},
+		OnDeleteRule: a.deleteSavedRule,
+		Search:       search,
+		SearchKey:    searchKey,
 	})
 }

@@ -33,7 +33,7 @@ func (Read) Name() string { return "read" }
 
 func (Read) Definition() agent.ToolDef {
 	return definition("read",
-		"Read the contents of a file or directory. Supports text files. Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections.",
+		"Read the contents of a file or directory. Text files come back with each line prefixed by its 1-based line number as <line>: <content> (the prefix is for reference, not file content). Image files (png, jpg, gif, webp) are shown to you as pictures. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections.",
 		`{"type":"object","properties":{"path":{"type":"string","description":"File or directory to read"},"offset":{"type":"integer","description":"The line or directory entry to start reading from (1-based)"},"limit":{"type":"integer","description":"The maximum number of lines or directory entries to read (defaults to and capped at 2000)"}},"required":["path"]}`)
 }
 
@@ -72,10 +72,31 @@ func (t Read) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 	}
 	if file.IsDir() {
 		out, err := readDir(ctx, info.abs, in.Offset, in.Limit)
-		return agent.ToolResult{Output: out}, err
+		return agent.ToolResult{Output: prependNested(env, info.abs, out)}, err
+	}
+	if IsImagePath(info.abs) {
+		dataURI, mime, err := EncodeImageFile(info.abs)
+		if err != nil {
+			return agent.ToolResult{}, err
+		}
+		return agent.ToolResult{
+			Output: fmt.Sprintf("Image %s (%s, %d bytes as sent)", info.display, mime, len(dataURI)),
+			Image:  dataURI,
+		}, nil
 	}
 	out, err := readFile(ctx, info.abs, in.Offset, in.Limit)
-	return agent.ToolResult{Output: out}, err
+	return agent.ToolResult{Output: prependNested(env, info.abs, out)}, err
+}
+
+// prependNested puts a read subtree's own instruction files ahead of its output, the first time a run reads there.
+func prependNested(env Env, path, out string) string {
+	if env.Nested == nil || out == "" {
+		return out
+	}
+	if text := env.Nested(path); text != "" {
+		return text + "\n\n" + out
+	}
+	return out
 }
 
 // readFile returns numbered lines from a text file.

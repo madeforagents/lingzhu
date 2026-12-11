@@ -2,6 +2,8 @@ package app
 
 import (
 	"strconv"
+	"strings"
+	"time"
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/viewmodel"
@@ -101,8 +103,11 @@ func (a *App) closeChat(id uint64) {
 	a.touch()
 }
 
-// send sends text in conv, saves the draft and the finished reply, and continues a test send's queue.
+// send expands a slash command when the text is one, then sends it; a template with shell blocks expands off the UI thread.
 func (a *App) send(conv *agent.Conversation, text string) bool {
+	if conv.Busy() {
+		return false
+	}
 	if a.modelFor(conv) == nil {
 		a.openModelPicker(conv)
 		return false
@@ -112,10 +117,33 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 		conv.ModelProvider = ref.Provider
 		conv.ModelID = ref.Model
 	}
+	if cmd, rest, ok := a.slashCommandFor(conv, text); ok {
+		if strings.Contains(cmd.Template, "!`") {
+			go func() {
+				expanded := expandCommand(cmd, rest, func(command string) string {
+					return a.runCommandBlock(conv, command)
+				})
+				a.update(func() { a.sendExpanded(conv, expanded, text) })
+			}()
+			a.touch()
+			return true
+		}
+		return a.sendExpanded(conv, expandCommand(cmd, rest, nil), text)
+	}
+	return a.sendExpanded(conv, text, text)
+}
+
+// sendExpanded sends final text in conv, remembering the words the user typed as the history entry.
+func (a *App) sendExpanded(conv *agent.Conversation, text, original string) bool {
 	post := a.postFor()
-	if !conv.Send(text, a.sendOptions(conv, post)) {
+	attachments := a.takeAttachments(conv.ID)
+	options := a.sendOptions(conv, post)
+	options.Attachments = attachments
+	if !conv.Send(text, options) {
+		a.restoreAttachments(conv.ID, attachments)
 		return false
 	}
+	a.recordHistory(conv.ID, strings.TrimSpace(original))
 	a.queues.Resume(conv.ID)
 	if post == nil {
 		a.afterTurn(conv)
@@ -146,18 +174,28 @@ func (a *App) wake(conv *agent.Conversation, text string, card *agent.NoticeCard
 
 // sendOptions says what answers conv and how its progress reaches the view.
 func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.SendOptions {
+	catalog := a.skillsCatalog(conv.Workspace)
 	var tools agent.ToolExecutor
 	if a.modelSupportsTools(conv) {
-		tools = a.toolRuntime(conv)
+		tools = a.toolRuntimeWith(conv, catalog)
+	}
+	skillsList := ""
+	if tools != nil {
+		skillsList = catalog.PromptList()
 	}
 	contextWindow, maxOutput := a.modelLimits(conv)
+	ref := a.modelRef(conv)
 	return agent.SendOptions{
-		Post:               post,
-		Model:              a.modelFor(conv),
-		Tools:              tools,
-		Request:            agent.MessageRequest{Provider: conv.ModelProvider, Model: conv.ModelID, ReasoningEffort: a.reasoningEffort(conv)},
-		ContextWindow:      contextWindow,
-		MaxOutput:          maxOutput,
+		Post:          post,
+		Model:         a.modelFor(conv),
+		Tools:         tools,
+		Request:       agent.MessageRequest{Provider: conv.ModelProvider, Model: conv.ModelID, ReasoningEffort: a.reasoningEffort(conv)},
+		ContextWindow: contextWindow,
+		MaxOutput:     maxOutput,
+		Skills:        skillsList,
+		Price: func(tokens *agent.TokenUsage) float64 {
+			return a.costOf(ref, tokens)
+		},
 		FormatError:        a.modelError,
 		Instructions:       func() agent.InstructionSnapshot { return a.instructionSnapshot(conv) },
 		InstructionsNotice: func(change agent.InstructionChange) string { return a.instructionNotice(conv.Workspace, change) },
@@ -173,6 +211,108 @@ func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.Sen
 		OnStep:    func(step *agent.Step) { a.saveStep(conv.ID, step) },
 		OnFinish:  func() { a.finishTurn(conv, post != nil) },
 	}
+}
+
+// renameChat sets a conversation's title to the user's words and keeps it against later derivation.
+func (a *App) renameChat(id uint64, title string) {
+	conv := a.conversation(id)
+	if conv == nil {
+		return
+	}
+	title = strings.Join(strings.Fields(title), " ")
+	if title == "" {
+		return
+	}
+	conv.Title = title
+	conv.TitleCustom = true
+	conv.UpdatedAt = time.Now()
+	a.saveChats()
+	a.touch()
+}
+
+// deleteChatForever removes a saved conversation and its history for good; the store drops rows a save no longer holds.
+func (a *App) deleteChatForever(id uint64) {
+	idx := -1
+	for i, conv := range a.chats {
+		if conv.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	target := a.chats[idx]
+	target.Stop()
+	a.queues.Clear(id)
+	a.dropDraftSave(id)
+	a.forgetChatView(id)
+	a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
+	if a.selected == strconv.FormatUint(id, 10) {
+		a.selected = ""
+		for i := idx; i < len(a.chats); i++ {
+			if !a.chats[i].Closed {
+				a.selected = strconv.FormatUint(a.chats[i].ID, 10)
+				break
+			}
+		}
+		if a.selected == "" {
+			for i := idx - 1; i >= 0; i-- {
+				if !a.chats[i].Closed {
+					a.selected = strconv.FormatUint(a.chats[i].ID, 10)
+					break
+				}
+			}
+		}
+	}
+	a.saveChats()
+	a.touch()
+}
+
+// forkChat copies a conversation up to the chosen message, shows the copy, and remembers it.
+func (a *App) forkChat(id, messageID uint64) bool {
+	src := a.conversation(id)
+	if src == nil {
+		return false
+	}
+	idx := -1
+	for i, conv := range a.chats {
+		if conv.ID == id {
+			idx = i
+			break
+		}
+	}
+	target := messageID
+	if target == 0 {
+		if len(src.Messages) == 0 {
+			return false
+		}
+		target = src.Messages[len(src.Messages)-1].ID
+	}
+	a.nextID++
+	forked := src.ForkAt(target, a.nextID)
+	if forked == nil {
+		return false
+	}
+	at := idx + 1
+	a.chats = append(a.chats, nil)
+	copy(a.chats[at+1:], a.chats[at:])
+	a.chats[at] = forked
+	a.selected = strconv.FormatUint(forked.ID, 10)
+	a.saveChats()
+	a.touch()
+	return true
+}
+
+// toggleMode flips a conversation between offering every tool and only reading ones.
+func (a *App) toggleMode(conv *agent.Conversation) {
+	if conv.Mode == agent.ModePlan {
+		conv.Mode = agent.ModeBuild
+	} else {
+		conv.Mode = agent.ModePlan
+	}
+	a.saveChats()
+	a.touch()
 }
 
 // chatTitle is what the sidebar and the chat header call a conversation: its first message, or a new chat until it has one.
@@ -192,6 +332,7 @@ func (a *App) stop(conv *agent.Conversation) {
 func (a *App) finishTurn(conv *agent.Conversation, async bool) {
 	a.update(func() {
 		a.saveChats()
+		a.maybeGenerateTitle(conv)
 		if async {
 			a.afterTurn(conv)
 		}

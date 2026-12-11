@@ -51,6 +51,12 @@ type viewState struct {
 	permissionOpen  *ui.Signal[bool]
 	questionOpen    *ui.Signal[bool]
 	questionCustom  *ui.Signal[string]
+	// theme is the appearance theme's name, watched by the window root.
+	theme *ui.Signal[string]
+	// rename holds the rename dialog's open state, draft and conversation.
+	rename      *ui.Signal[bool]
+	renameDraft *ui.Signal[string]
+	renameID    uint64
 }
 
 // touch wakes the bindings that read the app's state.
@@ -84,6 +90,9 @@ func newViewState() viewState {
 		permissionOpen:  ui.NewSignal(false),
 		questionOpen:    ui.NewSignal(false),
 		questionCustom:  ui.NewSignal(""),
+		theme:           ui.NewSignal(""),
+		rename:          ui.NewSignal(false),
+		renameDraft:     ui.NewSignal(""),
 		search:          newSearchView(),
 		modelPicker:     newModelPickerView(),
 		settings:        newSettingsView(),

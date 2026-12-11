@@ -1,6 +1,9 @@
 package app
 
 import (
+	"sort"
+	"strings"
+
 	"lingzhu/internal/assistant/provider"
 
 	"github.com/egoist/mygo/ui"
@@ -16,6 +19,8 @@ type settingsView struct {
 	chatPath *ui.Signal[string]
 	models   *ui.Signal[string]
 	key      *ui.Signal[string]
+	// manualModel is the model ID typed into the add-a-model field.
+	manualModel *ui.Signal[string]
 }
 
 // settingsForm is the provider settings dialog's draft and confirmation state.
@@ -27,13 +32,14 @@ type settingsForm struct {
 // newSettingsView returns a provider settings dialog's state.
 func newSettingsView() settingsView {
 	return settingsView{
-		open:     ui.NewSignal(false),
-		advanced: ui.NewSignal(false),
-		name:     ui.NewSignal(""),
-		baseURL:  ui.NewSignal(""),
-		chatPath: ui.NewSignal(""),
-		models:   ui.NewSignal(""),
-		key:      ui.NewSignal(""),
+		open:        ui.NewSignal(false),
+		advanced:    ui.NewSignal(false),
+		name:        ui.NewSignal(""),
+		baseURL:     ui.NewSignal(""),
+		chatPath:    ui.NewSignal(""),
+		models:      ui.NewSignal(""),
+		key:         ui.NewSignal(""),
+		manualModel: ui.NewSignal(""),
 	}
 }
 
@@ -149,6 +155,45 @@ func (a *App) deleteCustomProvider() {
 		return
 	}
 	a.beginAddProvider()
+}
+
+// addManualModel stores a model the user typed in, for endpoints whose list cannot be fetched.
+func (a *App) addManualModel() {
+	providerID := a.view.settings.form.id
+	modelID := strings.TrimSpace(a.view.settings.manualModel.Peek())
+	cfg, ok := a.providerByID(providerID)
+	if !ok || modelID == "" {
+		return
+	}
+	if _, exists := cfg.Model(modelID); exists {
+		return
+	}
+	model := provider.ManualModel(cfg.Preset, modelID)
+	if info, found := a.catalog.LookupInfo(cfg.ID, modelID); found {
+		if info.ContextWindow > 0 {
+			model.ContextWindow = info.ContextWindow
+		}
+		if info.MaxOutput > 0 {
+			model.MaxOutput = info.MaxOutput
+		}
+		model.ReasoningEfforts = a.catalog.Lookup(cfg.ID, modelID)
+	}
+	cfg.Models = append(cfg.Models, model)
+	sort.Slice(cfg.Models, func(i, j int) bool {
+		return strings.ToLower(cfg.Models[i].ID) < strings.ToLower(cfg.Models[j].ID)
+	})
+	if a.store != nil {
+		if err := a.store.SaveProvider(cfg); err != nil {
+			a.settingsErr = a.text.ErrSaveSettings() + err.Error()
+			a.touch()
+			return
+		}
+	}
+	a.replaceProvider(cfg)
+	a.view.settings.form.models = append([]provider.Model(nil), cfg.Models...)
+	a.view.settings.manualModel.Set("")
+	a.settingsErr = ""
+	a.touch()
 }
 
 // setModelDisabled stores whether a provider's model appears in the model pickers.

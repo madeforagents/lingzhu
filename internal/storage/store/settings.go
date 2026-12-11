@@ -62,6 +62,50 @@ func (s *Store) SaveTimelineStyle(style string) error {
 	return err
 }
 
+// LoadThemeVariant reads the appearance theme's name, or empty for the default warm theme.
+func (s *Store) LoadThemeVariant() (string, error) {
+	var value string
+	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'theme_variant'").Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+// SaveThemeVariant writes the appearance theme's name.
+func (s *Store) SaveThemeVariant(variant string) error {
+	_, err := s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('theme_variant', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		variant,
+	)
+	return err
+}
+
+// LoadWebSearchProvider reads the web search provider choice: auto, exa or tavily.
+func (s *Store) LoadWebSearchProvider() (string, error) {
+	var value string
+	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'websearch_provider'").Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+// SaveWebSearchProvider writes the web search provider choice.
+func (s *Store) SaveWebSearchProvider(provider string) error {
+	_, err := s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('websearch_provider', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		provider,
+	)
+	return err
+}
+
 // LoadRecentWorkspaces reads the folders the user chose lately, newest first.
 func (s *Store) LoadRecentWorkspaces() ([]string, error) {
 	var value string
@@ -172,6 +216,12 @@ func (s *Store) LoadPermissionRules() ([]permission.Rule, error) {
 		out = append(out, rule)
 	}
 	return out, rows.Err()
+}
+
+// DeletePermissionRule forgets one remembered approval.
+func (s *Store) DeletePermissionRule(action, resource string) error {
+	_, err := s.db.Exec(`DELETE FROM permission_rules WHERE action = ? AND resource = ?`, action, resource)
+	return err
 }
 
 // SavePermissionRule remembers one approval.

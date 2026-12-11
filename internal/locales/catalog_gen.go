@@ -166,16 +166,272 @@ func (msgs Messages) Model() string {
 	return Catalog.Format(msgs.locale, "model", nil)
 }
 
-// AppearancePlaceholder says "外观设置暂未提供，后续会加入主题、字号等选项。"
+// AppearanceTheme says "主题"
 // in the language the app shows.
-func AppearancePlaceholder() string {
-	return i18n.Say(func(l string) string { return In(l).AppearancePlaceholder() })
+func AppearanceTheme() string {
+	return i18n.Say(func(l string) string { return In(l).AppearanceTheme() })
 }
 
-// AppearancePlaceholder says "外观设置暂未提供，后续会加入主题、字号等选项。"
+// AppearanceTheme says "主题"
 // in the language of msgs.
-func (msgs Messages) AppearancePlaceholder() string {
-	return Catalog.Format(msgs.locale, "appearancePlaceholder", nil)
+func (msgs Messages) AppearanceTheme() string {
+	return Catalog.Format(msgs.locale, "appearanceTheme", nil)
+}
+
+// ThemeDefault says "暖白"
+// in the language the app shows.
+func ThemeDefault() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeDefault() })
+}
+
+// ThemeDefault says "暖白"
+// in the language of msgs.
+func (msgs Messages) ThemeDefault() string {
+	return Catalog.Format(msgs.locale, "themeDefault", nil)
+}
+
+// ThemeSlate says "蓝灰"
+// in the language the app shows.
+func ThemeSlate() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeSlate() })
+}
+
+// ThemeSlate says "蓝灰"
+// in the language of msgs.
+func (msgs Messages) ThemeSlate() string {
+	return Catalog.Format(msgs.locale, "themeSlate", nil)
+}
+
+// ThemeSepia says "米纸"
+// in the language the app shows.
+func ThemeSepia() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeSepia() })
+}
+
+// ThemeSepia says "米纸"
+// in the language of msgs.
+func (msgs Messages) ThemeSepia() string {
+	return Catalog.Format(msgs.locale, "themeSepia", nil)
+}
+
+// RoleUser says "你"
+// in the language the app shows.
+func RoleUser() string {
+	return i18n.Say(func(l string) string { return In(l).RoleUser() })
+}
+
+// RoleUser says "你"
+// in the language of msgs.
+func (msgs Messages) RoleUser() string {
+	return Catalog.Format(msgs.locale, "roleUser", nil)
+}
+
+// RoleAssistant says "灵珠"
+// in the language the app shows.
+func RoleAssistant() string {
+	return i18n.Say(func(l string) string { return In(l).RoleAssistant() })
+}
+
+// RoleAssistant says "灵珠"
+// in the language of msgs.
+func (msgs Messages) RoleAssistant() string {
+	return Catalog.Format(msgs.locale, "roleAssistant", nil)
+}
+
+// RenameChat says "重命名"
+// in the language the app shows.
+func RenameChat() string {
+	return i18n.Say(func(l string) string { return In(l).RenameChat() })
+}
+
+// RenameChat says "重命名"
+// in the language of msgs.
+func (msgs Messages) RenameChat() string {
+	return Catalog.Format(msgs.locale, "renameChat", nil)
+}
+
+// Save says "保存"
+// in the language the app shows.
+func Save() string {
+	return i18n.Say(func(l string) string { return In(l).Save() })
+}
+
+// Save says "保存"
+// in the language of msgs.
+func (msgs Messages) Save() string {
+	return Catalog.Format(msgs.locale, "save", nil)
+}
+
+// ForkChat says "分支副本"
+// in the language the app shows.
+func ForkChat() string {
+	return i18n.Say(func(l string) string { return In(l).ForkChat() })
+}
+
+// ForkChat says "分支副本"
+// in the language of msgs.
+func (msgs Messages) ForkChat() string {
+	return Catalog.Format(msgs.locale, "forkChat", nil)
+}
+
+// ForkFromHere says "从这里分支"
+// in the language the app shows.
+func ForkFromHere() string {
+	return i18n.Say(func(l string) string { return In(l).ForkFromHere() })
+}
+
+// ForkFromHere says "从这里分支"
+// in the language of msgs.
+func (msgs Messages) ForkFromHere() string {
+	return Catalog.Format(msgs.locale, "forkFromHere", nil)
+}
+
+// ExportMarkdown says "导出为 Markdown"
+// in the language the app shows.
+func ExportMarkdown() string {
+	return i18n.Say(func(l string) string { return In(l).ExportMarkdown() })
+}
+
+// ExportMarkdown says "导出为 Markdown"
+// in the language of msgs.
+func (msgs Messages) ExportMarkdown() string {
+	return Catalog.Format(msgs.locale, "exportMarkdown", nil)
+}
+
+// ExportJSON says "导出为 JSON"
+// in the language the app shows.
+func ExportJSON() string {
+	return i18n.Say(func(l string) string { return In(l).ExportJSON() })
+}
+
+// ExportJSON says "导出为 JSON"
+// in the language of msgs.
+func (msgs Messages) ExportJSON() string {
+	return Catalog.Format(msgs.locale, "exportJSON", nil)
+}
+
+// DeleteChatForever says "永久删除"
+// in the language the app shows.
+func DeleteChatForever() string {
+	return i18n.Say(func(l string) string { return In(l).DeleteChatForever() })
+}
+
+// DeleteChatForever says "永久删除"
+// in the language of msgs.
+func (msgs Messages) DeleteChatForever() string {
+	return Catalog.Format(msgs.locale, "deleteChatForever", nil)
+}
+
+// UndoFromHere says "从这里撤销"
+// in the language the app shows.
+func UndoFromHere() string {
+	return i18n.Say(func(l string) string { return In(l).UndoFromHere() })
+}
+
+// UndoFromHere says "从这里撤销"
+// in the language of msgs.
+func (msgs Messages) UndoFromHere() string {
+	return Catalog.Format(msgs.locale, "undoFromHere", nil)
+}
+
+// UndoConfirmMessage says "此后的文件改动将被恢复，这段会话将被移除。"
+// in the language the app shows.
+func UndoConfirmMessage() string {
+	return i18n.Say(func(l string) string { return In(l).UndoConfirmMessage() })
+}
+
+// UndoConfirmMessage says "此后的文件改动将被恢复，这段会话将被移除。"
+// in the language of msgs.
+func (msgs Messages) UndoConfirmMessage() string {
+	return Catalog.Format(msgs.locale, "undoConfirmMessage", nil)
+}
+
+// ErrUndo says "撤销失败："
+// in the language the app shows.
+func ErrUndo() string {
+	return i18n.Say(func(l string) string { return In(l).ErrUndo() })
+}
+
+// ErrUndo says "撤销失败："
+// in the language of msgs.
+func (msgs Messages) ErrUndo() string {
+	return Catalog.Format(msgs.locale, "errUndo", nil)
+}
+
+// DeleteChatMessage says "“{title}”及其全部历史将被永久删除。"
+// in the language the app shows.
+//
+// 确认永久删除会话时的说明。
+func DeleteChatMessage(title string) string {
+	return i18n.Say(func(l string) string { return In(l).DeleteChatMessage(title) })
+}
+
+// DeleteChatMessage says "“{title}”及其全部历史将被永久删除。"
+// in the language of msgs.
+//
+// 确认永久删除会话时的说明。
+func (msgs Messages) DeleteChatMessage(title string) string {
+	return Catalog.Format(msgs.locale, "deleteChatMessage", map[string]any{"title": title})
+}
+
+// ErrExport says "导出失败："
+// in the language the app shows.
+func ErrExport() string {
+	return i18n.Say(func(l string) string { return In(l).ErrExport() })
+}
+
+// ErrExport says "导出失败："
+// in the language of msgs.
+func (msgs Messages) ErrExport() string {
+	return Catalog.Format(msgs.locale, "errExport", nil)
+}
+
+// PlanMode says "规划"
+// in the language the app shows.
+func PlanMode() string {
+	return i18n.Say(func(l string) string { return In(l).PlanMode() })
+}
+
+// PlanMode says "规划"
+// in the language of msgs.
+func (msgs Messages) PlanMode() string {
+	return Catalog.Format(msgs.locale, "planMode", nil)
+}
+
+// BuildMode says "执行"
+// in the language the app shows.
+func BuildMode() string {
+	return i18n.Say(func(l string) string { return In(l).BuildMode() })
+}
+
+// BuildMode says "执行"
+// in the language of msgs.
+func (msgs Messages) BuildMode() string {
+	return Catalog.Format(msgs.locale, "buildMode", nil)
+}
+
+// AddModel says "添加模型"
+// in the language the app shows.
+func AddModel() string {
+	return i18n.Say(func(l string) string { return In(l).AddModel() })
+}
+
+// AddModel says "添加模型"
+// in the language of msgs.
+func (msgs Messages) AddModel() string {
+	return Catalog.Format(msgs.locale, "addModel", nil)
+}
+
+// ManualModelPlaceholder says "模型 ID，例如 llama3.1"
+// in the language the app shows.
+func ManualModelPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).ManualModelPlaceholder() })
+}
+
+// ManualModelPlaceholder says "模型 ID，例如 llama3.1"
+// in the language of msgs.
+func (msgs Messages) ManualModelPlaceholder() string {
+	return Catalog.Format(msgs.locale, "manualModelPlaceholder", nil)
 }
 
 // PreferencesLanguage says "语言"
@@ -224,6 +480,30 @@ func PreferencesTimelineHint() string {
 // in the language of msgs.
 func (msgs Messages) PreferencesTimelineHint() string {
 	return Catalog.Format(msgs.locale, "preferencesTimelineHint", nil)
+}
+
+// PermissionRules says "保存的授权"
+// in the language the app shows.
+func PermissionRules() string {
+	return i18n.Say(func(l string) string { return In(l).PermissionRules() })
+}
+
+// PermissionRules says "保存的授权"
+// in the language of msgs.
+func (msgs Messages) PermissionRules() string {
+	return Catalog.Format(msgs.locale, "permissionRules", nil)
+}
+
+// PermissionRulesEmpty says "暂无。选择“始终允许”后，授权会记在这里。"
+// in the language the app shows.
+func PermissionRulesEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).PermissionRulesEmpty() })
+}
+
+// PermissionRulesEmpty says "暂无。选择“始终允许”后，授权会记在这里。"
+// in the language of msgs.
+func (msgs Messages) PermissionRulesEmpty() string {
+	return Catalog.Format(msgs.locale, "permissionRulesEmpty", nil)
 }
 
 // TimelineGrouped says "合并"
@@ -1062,6 +1342,126 @@ func ToolWebFetch() string {
 // in the language of msgs.
 func (msgs Messages) ToolWebFetch() string {
 	return Catalog.Format(msgs.locale, "toolWebFetch", nil)
+}
+
+// ToolGit says "Git"
+// in the language the app shows.
+func ToolGit() string {
+	return i18n.Say(func(l string) string { return In(l).ToolGit() })
+}
+
+// ToolGit says "Git"
+// in the language of msgs.
+func (msgs Messages) ToolGit() string {
+	return Catalog.Format(msgs.locale, "toolGit", nil)
+}
+
+// ToolWebSearch says "搜索"
+// in the language the app shows.
+func ToolWebSearch() string {
+	return i18n.Say(func(l string) string { return In(l).ToolWebSearch() })
+}
+
+// ToolWebSearch says "搜索"
+// in the language of msgs.
+func (msgs Messages) ToolWebSearch() string {
+	return Catalog.Format(msgs.locale, "toolWebSearch", nil)
+}
+
+// ToolSkill says "技能"
+// in the language the app shows.
+func ToolSkill() string {
+	return i18n.Say(func(l string) string { return In(l).ToolSkill() })
+}
+
+// ToolSkill says "技能"
+// in the language of msgs.
+func (msgs Messages) ToolSkill() string {
+	return Catalog.Format(msgs.locale, "toolSkill", nil)
+}
+
+// ToolSubagent says "子代理"
+// in the language the app shows.
+func ToolSubagent() string {
+	return i18n.Say(func(l string) string { return In(l).ToolSubagent() })
+}
+
+// ToolSubagent says "子代理"
+// in the language of msgs.
+func (msgs Messages) ToolSubagent() string {
+	return Catalog.Format(msgs.locale, "toolSubagent", nil)
+}
+
+// Attach says "附件"
+// in the language the app shows.
+func Attach() string {
+	return i18n.Say(func(l string) string { return In(l).Attach() })
+}
+
+// Attach says "附件"
+// in the language of msgs.
+func (msgs Messages) Attach() string {
+	return Catalog.Format(msgs.locale, "attach", nil)
+}
+
+// ImageLabel says "图片"
+// in the language the app shows.
+func ImageLabel() string {
+	return i18n.Say(func(l string) string { return In(l).ImageLabel() })
+}
+
+// ImageLabel says "图片"
+// in the language of msgs.
+func (msgs Messages) ImageLabel() string {
+	return Catalog.Format(msgs.locale, "imageLabel", nil)
+}
+
+// ErrImageUnsupported says "当前模型不接受图片。"
+// in the language the app shows.
+func ErrImageUnsupported() string {
+	return i18n.Say(func(l string) string { return In(l).ErrImageUnsupported() })
+}
+
+// ErrImageUnsupported says "当前模型不接受图片。"
+// in the language of msgs.
+func (msgs Messages) ErrImageUnsupported() string {
+	return Catalog.Format(msgs.locale, "errImageUnsupported", nil)
+}
+
+// ErrImageFile says "附加图片失败："
+// in the language the app shows.
+func ErrImageFile() string {
+	return i18n.Say(func(l string) string { return In(l).ErrImageFile() })
+}
+
+// ErrImageFile says "附加图片失败："
+// in the language of msgs.
+func (msgs Messages) ErrImageFile() string {
+	return Catalog.Format(msgs.locale, "errImageFile", nil)
+}
+
+// WebSearch says "网络搜索"
+// in the language the app shows.
+func WebSearch() string {
+	return i18n.Say(func(l string) string { return In(l).WebSearch() })
+}
+
+// WebSearch says "网络搜索"
+// in the language of msgs.
+func (msgs Messages) WebSearch() string {
+	return Catalog.Format(msgs.locale, "webSearch", nil)
+}
+
+// WebSearchAuto says "自动"
+// in the language the app shows.
+func WebSearchAuto() string {
+	return i18n.Say(func(l string) string { return In(l).WebSearchAuto() })
+}
+
+// WebSearchAuto says "自动"
+// in the language of msgs.
+func (msgs Messages) WebSearchAuto() string {
+	return Catalog.Format(msgs.locale, "webSearchAuto", nil)
 }
 
 // ToolQuestion says "提问"
@@ -2066,6 +2466,66 @@ func OpenCodeGoDescription() string {
 // in the language of msgs.
 func (msgs Messages) OpenCodeGoDescription() string {
 	return Catalog.Format(msgs.locale, "openCodeGoDescription", nil)
+}
+
+// OllamaDescription says "在本机通过 Ollama 运行的模型"
+// in the language the app shows.
+func OllamaDescription() string {
+	return i18n.Say(func(l string) string { return In(l).OllamaDescription() })
+}
+
+// OllamaDescription says "在本机通过 Ollama 运行的模型"
+// in the language of msgs.
+func (msgs Messages) OllamaDescription() string {
+	return Catalog.Format(msgs.locale, "ollamaDescription", nil)
+}
+
+// LmStudioDescription says "在本机通过 LM Studio 运行的模型"
+// in the language the app shows.
+func LmStudioDescription() string {
+	return i18n.Say(func(l string) string { return In(l).LmStudioDescription() })
+}
+
+// LmStudioDescription says "在本机通过 LM Studio 运行的模型"
+// in the language of msgs.
+func (msgs Messages) LmStudioDescription() string {
+	return Catalog.Format(msgs.locale, "lmStudioDescription", nil)
+}
+
+// OpenRouterDescription says "一个密钥调用多家供应商的模型"
+// in the language the app shows.
+func OpenRouterDescription() string {
+	return i18n.Say(func(l string) string { return In(l).OpenRouterDescription() })
+}
+
+// OpenRouterDescription says "一个密钥调用多家供应商的模型"
+// in the language of msgs.
+func (msgs Messages) OpenRouterDescription() string {
+	return Catalog.Format(msgs.locale, "openRouterDescription", nil)
+}
+
+// GroqDescription says "开源模型的超快推理"
+// in the language the app shows.
+func GroqDescription() string {
+	return i18n.Say(func(l string) string { return In(l).GroqDescription() })
+}
+
+// GroqDescription says "开源模型的超快推理"
+// in the language of msgs.
+func (msgs Messages) GroqDescription() string {
+	return Catalog.Format(msgs.locale, "groqDescription", nil)
+}
+
+// MistralDescription says "适合推理与编程任务的 Mistral 模型"
+// in the language the app shows.
+func MistralDescription() string {
+	return i18n.Say(func(l string) string { return In(l).MistralDescription() })
+}
+
+// MistralDescription says "适合推理与编程任务的 Mistral 模型"
+// in the language of msgs.
+func (msgs Messages) MistralDescription() string {
+	return Catalog.Format(msgs.locale, "mistralDescription", nil)
 }
 
 // CustomProviderDescription says "任意 OpenAI 兼容端点，例如 Ollama、vLLM 或自建网关"

@@ -101,10 +101,15 @@ func (t Shell) Requests(input json.RawMessage, env Env) ([]permission.Request, e
 		}
 		requests = append(requests, externalRequest(info)...)
 	}
+	subcommands := shellSubcommands(command)
+	save := make([]string, len(subcommands))
+	for i, sub := range subcommands {
+		save[i] = shellSavePattern(sub)
+	}
 	return append(requests, permission.Request{
 		Action:    "shell",
-		Resources: []string{command},
-		Save:      []string{command},
+		Resources: subcommands,
+		Save:      save,
 	}), nil
 }
 

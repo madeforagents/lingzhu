@@ -29,6 +29,21 @@ func systemPrompt(workspace string, tools []ToolDef, instructions string) string
 	if names["question"] {
 		b.WriteString("- Use the question tool when a choice would change the work and the answer cannot be inferred from the code or the user's request. Do not use it for trivial confirmations.\n")
 	}
+	if names["read"] {
+		b.WriteString("- A user message may reference workspace files as `@path` or `@path#Lstart-end`; read those files (with offset and limit for a range) before answering about them.\n")
+	}
+	if names["websearch"] && names["webfetch"] {
+		b.WriteString("- Use websearch to find current information or a page whose URL you do not know, then webfetch the most relevant result for its details.\n")
+	}
+	if names["skill"] {
+		b.WriteString("- When a task matches an available skill, load it with the skill tool before starting.\n")
+	}
+	if names["subagent"] {
+		b.WriteString("- Delegate self-contained research to the subagent tool when its reading would flood this conversation; give it a complete task, because it sees none of this history and cannot ask questions.\n")
+	}
+	if names["git"] {
+		b.WriteString("- Use the git tool to read repository status, diffs, recent commits and branches; use shell only for git operations that change something.\n")
+	}
 	b.WriteString("\n# Communication\n")
 	b.WriteString("- Use clear file paths when referring to files.\n")
 	b.WriteString("- Keep responses clear and concise, and avoid unnecessary technical jargon.\n\n")

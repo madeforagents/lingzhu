@@ -47,6 +47,14 @@ type App struct {
 	question   pending.Queue[questionPrompt]
 	// drafts holds each conversation's pending draft write.
 	drafts map[uint64]*draftSave
+	// histories holds each conversation's sent prompts for up/down recall.
+	histories map[uint64]*historyState
+	// mentionIndex holds each conversation's chosen @mention suggestion.
+	mentionIndex map[uint64]int
+	// workspaceFiles caches each workspace's file list for @mentions.
+	workspaceFiles map[string][]string
+	// attachments holds each conversation's pictures waiting for its next send.
+	attachments map[uint64][]agent.Attachment
 	// outputs caches the full tool outputs the views read, so a frame does not query the database for each.
 	outputs map[string]string
 	// defaultWorkspace is where conversations without a choice start.
@@ -57,6 +65,10 @@ type App struct {
 	lastModel provider.Ref
 	// timelineStyle folds a run of tool calls into one row, or lists reads and file changes on rows of their own.
 	timelineStyle string
+	// themeVariant names the appearance theme; empty is the default warm theme.
+	themeVariant string
+	// searchProviderName chooses web search: auto, exa or tavily.
+	searchProviderName string
 	// permissionAnswer answers requests without a window, as tests do.
 	permissionAnswer func(permission.Request) permission.Decision
 	// questionAnswer answers the question tool without a window, as tests do.
@@ -130,6 +142,8 @@ func (a *App) Load() {
 		a.loadProviderState()
 		a.loadRecentWorkspaces()
 		a.loadTimelineStyle()
+		a.loadThemeVariant()
+		a.loadSearchProvider()
 	}
 	a.loadCatalog()
 	a.cleanToolOutput()

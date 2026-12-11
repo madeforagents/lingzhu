@@ -5,21 +5,38 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/permission"
+	"lingzhu/internal/workspace/skills"
 	"lingzhu/internal/workspace/tool"
 )
 
 // toolRuntime offers the workspace's tools to conv.
 func (a *App) toolRuntime(conv *agent.Conversation) agent.ToolExecutor {
+	return a.toolRuntimeWith(conv, a.skillsCatalog(conv.Workspace))
+}
+
+// toolRuntimeWith offers the workspace's tools to conv, loading skills from catalog.
+func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog) agent.ToolExecutor {
 	if conv.Workspace == "" {
 		return nil
 	}
 	runtime := tool.NewRuntime(conv.Workspace, conv.SessionID, func(ctx context.Context, req permission.Request) error {
 		return a.authorizeTool(ctx, conv.ID, req)
 	})
+	runtime.SetSkillLoader(func(id string) (string, bool) { return skillText(catalog, id) })
+	runtime.SetSubagentHandler(a.subagentHandler(conv))
 	if a.store != nil {
 		runtime.SetOutputSaver(a.store.SaveOutput)
+		runtime.SetBackupHandler(a.store.SaveFileBackup)
 	}
 	runtime.SetJobs(a.jobs, conv.ID)
+	runtime.SetSearchProvider(a.searchProviderFor())
+	runtime.SetPlanMode(conv.Mode == agent.ModePlan)
+	if a.instr != nil {
+		workspace := conv.Workspace
+		runtime.SetNestedInstructions(func(path string) string {
+			return a.instr.Nested(workspace, path)
+		})
+	}
 	runtime.SetQuestionHandler(func(ctx context.Context, questions []tool.QuestionPrompt) ([][]string, error) {
 		return a.askQuestions(ctx, conv.ID, questions)
 	})

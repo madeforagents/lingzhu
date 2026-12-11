@@ -53,6 +53,21 @@ type ChatHost interface {
 	BackgroundOpen(uint64) *ui.Signal[bool]
 	BackgroundJobs(*agent.Conversation) []job.Record
 	StopBackground(string)
+	ModeLabel(*agent.Conversation) string
+	ModeActive(*agent.Conversation) bool
+	ToggleMode(*agent.Conversation)
+	ForkMessage(*agent.Conversation, uint64)
+	MentionItems(*agent.Conversation) []string
+	MentionIndex(*agent.Conversation) int
+	MentionKey(*agent.Conversation, ui.Key) bool
+	MentionPick(*agent.Conversation, int)
+	HistoryMove(*agent.Conversation, bool) (string, bool)
+	UndoFrom(*agent.Conversation, uint64)
+	AttachmentNames(*agent.Conversation) []string
+	Attach(*agent.Conversation)
+	AttachPaths(*agent.Conversation, []string)
+	RemoveAttachment(*agent.Conversation, int)
+	PasteAttachment(*agent.Conversation) bool
 }
 
 // Chat draws the chosen conversation, its messages, and the composer.
@@ -88,6 +103,9 @@ func chatHeader(host ChatHost, conv *agent.Conversation) {
 			}).Style(s.FontSize(13), s.FontWeight(530), s.MaxLines(1), s.Grow(1), s.Shrink(1))
 			ui.Dynamic(func() {
 				rev.Get()
+				if label := viewmodel.TotalCostLabel(conv); label != "" {
+					ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
+				}
 				openApp := host.OpenApp(conv)
 				if openApp.Error != "" {
 					ui.Text(openApp.Error).
@@ -336,21 +354,35 @@ func composer(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string])
 	text := host.Text()
 	rev := host.Revision()
 	props := components.ComposerProps{
-		Text:             draft,
-		Placeholder:      text.ComposerPlaceholder(),
-		QueuePlaceholder: text.QueuePlaceholder(),
-		ModelLabel:       func() string { rev.Get(); return host.ModelLabel(conv) },
-		ModelLive:        func() bool { rev.Get(); return host.HasModel(conv) },
-		ModelAccessLabel: text.ChooseModel(),
-		Busy:             func() bool { rev.Get(); return conv.Busy() },
-		SendLabel:        text.Send(),
-		QueueLabel:       text.QueueLabel(),
-		StopLabel:        text.Stop(),
-		OnSend:           func(t string) bool { return host.Send(conv, t) },
-		OnQueue:          func(t string) bool { return host.Queue(conv, t) },
-		OnStop:           func() { host.Stop(conv) },
-		OnModel:          func() { host.OpenModelPicker(conv) },
-		OnChange:         func(t string) { host.SetDraft(conv, t); host.SaveDraft(conv) },
+		Text:               draft,
+		Placeholder:        text.ComposerPlaceholder(),
+		QueuePlaceholder:   text.QueuePlaceholder(),
+		ModelLabel:         func() string { rev.Get(); return host.ModelLabel(conv) },
+		ModelLive:          func() bool { rev.Get(); return host.HasModel(conv) },
+		ModelAccessLabel:   text.ChooseModel(),
+		Busy:               func() bool { rev.Get(); return conv.Busy() },
+		SendLabel:          text.Send(),
+		QueueLabel:         text.QueueLabel(),
+		StopLabel:          text.Stop(),
+		OnSend:             func(t string) bool { return host.Send(conv, t) },
+		OnQueue:            func(t string) bool { return host.Queue(conv, t) },
+		OnStop:             func() { host.Stop(conv) },
+		OnModel:            func() { host.OpenModelPicker(conv) },
+		OnChange:           func(t string) { host.SetDraft(conv, t); host.SaveDraft(conv) },
+		ModeLabel:          func() string { rev.Get(); return host.ModeLabel(conv) },
+		ModeActive:         func() bool { rev.Get(); return host.ModeActive(conv) },
+		OnMode:             func() { host.ToggleMode(conv) },
+		MentionItems:       func() []string { rev.Get(); return host.MentionItems(conv) },
+		MentionIndex:       func() int { return host.MentionIndex(conv) },
+		OnMentionKey:       func(key ui.Key) bool { return host.MentionKey(conv, key) },
+		OnMentionPick:      func(index int) { host.MentionPick(conv, index) },
+		OnHistory:          func(up bool) (string, bool) { return host.HistoryMove(conv, up) },
+		Attachments:        func() []string { rev.Get(); return host.AttachmentNames(conv) },
+		AttachLabel:        text.Attach(),
+		OnAttach:           func() { host.Attach(conv) },
+		OnRemoveAttachment: func(index int) { host.RemoveAttachment(conv, index) },
+		OnDropFiles:        func(files []string) { host.AttachPaths(conv, files) },
+		OnPaste:            func() bool { return host.PasteAttachment(conv) },
 	}
 	if host.HasReasoning(conv) {
 		props.ReasoningLabel = func() string { rev.Get(); return host.ReasoningLabel(conv) }

@@ -22,7 +22,7 @@ func TestSettingsMenu(t *testing.T) {
 	}
 }
 
-// Appearance opens its dialog, which says its options are coming.
+// Appearance opens its dialog, which offers the themes.
 func TestAppearanceDialog(t *testing.T) {
 	a := New()
 	tt := ui.NewTester(a.View, 1000, 700)
@@ -35,8 +35,10 @@ func TestAppearanceDialog(t *testing.T) {
 	if !a.view.appearanceOpen.Peek() {
 		t.Fatal("the appearance dialog did not open")
 	}
-	if !tt.HasText("外观设置暂未提供") {
-		t.Errorf("no placeholder in %q", tt.Texts())
+	for _, want := range []string{"主题", "暖白", "蓝灰", "米纸"} {
+		if !tt.HasText(want) {
+			t.Errorf("no %q in %q", want, tt.Texts())
+		}
 	}
 	if err := tt.Click("关闭"); err != nil {
 		t.Fatal(err)

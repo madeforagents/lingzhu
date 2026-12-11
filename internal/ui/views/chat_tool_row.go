@@ -79,7 +79,7 @@ func toolRow(host ChatHost, conv *agent.Conversation, m *agent.Message, part *ag
 		row.Children(func() { toolRowText(host, part, label, summary, true, open) })
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
-			toolDetails(host, part, summary, key, nested)
+			toolDetails(host, conv, m, part, summary, key, nested)
 		})
 	})
 }

@@ -43,7 +43,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	if change, changed := conv.observeInstructions(instructions); changed {
 		addNotice(change)
 	}
-	prompt := systemPrompt(conv.Workspace, defs, instructions.Text)
+	prompt := withSkills(systemPrompt(conv.Workspace, defs, instructions.Text), opts.Skills)
 	for step := 0; ; step++ {
 		if ctx.Err() != nil {
 			return
@@ -56,7 +56,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				addNotice(change)
 			}
 			if textChanged {
-				prompt = systemPrompt(conv.Workspace, defs, next.Text)
+				prompt = withSkills(systemPrompt(conv.Workspace, defs, next.Text), opts.Skills)
 			}
 		}
 		textPart := -1
@@ -251,6 +251,10 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			break
 		}
 		modelStep.Complete()
+		priceStep(opts, modelStep)
+		if reply.Meta != nil {
+			reply.Meta.Cost += modelStep.Cost
+		}
 		emitStep(opts, modelStep)
 		if reasoningPart >= 0 {
 			reply.Parts[reasoningPart].Status = PartDone
@@ -343,6 +347,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 						part.Diff = outcome.result.Diff
 						part.OutputID = outcome.result.OutputID
 						part.Truncated = outcome.result.Truncated
+						part.Image = outcome.result.Image
 					}
 					part.CompletedAt = time.Now().UnixMilli()
 					emitMessage(opts, position, reply)
@@ -401,6 +406,21 @@ func noReplyContent(m *Message) bool {
 func emitMessage(opts SendOptions, position int, message *Message) {
 	if opts.OnMessage != nil {
 		opts.OnMessage(position, message.Snapshot())
+	}
+}
+
+// withSkills appends the available-skills list to a system prompt.
+func withSkills(prompt, skills string) string {
+	if strings.TrimSpace(skills) == "" {
+		return prompt
+	}
+	return prompt + "\n\n# Skills\nLoad a skill's full instructions with the skill tool when a task matches one:\n" + skills
+}
+
+// priceStep records what a finished model call cost, when the app can price its tokens.
+func priceStep(opts SendOptions, step *Step) {
+	if opts.Price != nil && step.Tokens != nil {
+		step.Cost = opts.Price(step.Tokens)
 	}
 }
 

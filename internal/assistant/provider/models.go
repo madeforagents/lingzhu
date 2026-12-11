@@ -156,9 +156,9 @@ func withDefaults(cfg Config, m wireModel) Model {
 
 func defaultContext(p PresetID) int {
 	switch p {
-	case OpenAI, DeepSeek:
+	case OpenAI, DeepSeek, Ollama, LMStudio, Groq, Mistral:
 		return 128000
-	case OpenCodeGo:
+	case OpenCodeGo, OpenRouter:
 		return 200000
 	default:
 		return 32768
@@ -167,9 +167,9 @@ func defaultContext(p PresetID) int {
 
 func defaultOutput(p PresetID) int {
 	switch p {
-	case OpenAI:
+	case OpenAI, OpenRouter:
 		return 16384
-	case DeepSeek:
+	case DeepSeek, Ollama, LMStudio, Groq, Mistral:
 		return 8192
 	case OpenCodeGo:
 		return 32768
@@ -178,9 +178,25 @@ func defaultOutput(p PresetID) int {
 	}
 }
 
-// KeepDisabled carries models hidden by the user from a cached list to a fetched list.
+// ManualModel makes a model the user added by hand, with the preset's usual limits until a list says better.
+func ManualModel(p PresetID, id string) Model {
+	return Model{
+		ID:            id,
+		Name:          id,
+		ContextWindow: defaultContext(p),
+		MaxOutput:     defaultOutput(p),
+		Tools:         true,
+		Manual:        true,
+	}
+}
+
+// KeepDisabled carries models hidden by the user from a cached list to a fetched list, and keeps hand-added models the new list does not name.
 func KeepDisabled(cached, fetched []Model) []Model {
 	disabled := map[string]bool{}
+	listed := make(map[string]bool, len(fetched))
+	for i := range fetched {
+		listed[fetched[i].ID] = true
+	}
 	for _, model := range cached {
 		if model.Disabled {
 			disabled[model.ID] = true
@@ -189,6 +205,11 @@ func KeepDisabled(cached, fetched []Model) []Model {
 	for i := range fetched {
 		if disabled[fetched[i].ID] {
 			fetched[i].Disabled = true
+		}
+	}
+	for _, model := range cached {
+		if model.Manual && !listed[model.ID] {
+			fetched = append(fetched, model)
 		}
 	}
 	return fetched

@@ -82,17 +82,32 @@ func (s *Store) init() error {
 	return nil
 }
 
-// upgrade renames the column an earlier build kept a full output's path in, so a database from when outputs were files keeps its jobs.
+// upgrade moves a database from an earlier build: it renames the column an earlier build kept a full output's path in, and adds the conversation columns newer builds read.
 func (s *Store) upgrade() error {
 	var n int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('shell_jobs') WHERE name = 'output_path'`).Scan(&n); err != nil {
 		return err
 	}
-	if n == 0 {
-		return nil
+	if n > 0 {
+		if _, err := s.db.Exec(`ALTER TABLE shell_jobs RENAME COLUMN output_path TO output_id`); err != nil {
+			return err
+		}
 	}
-	_, err := s.db.Exec(`ALTER TABLE shell_jobs RENAME COLUMN output_path TO output_id`)
-	return err
+	for _, column := range []struct{ name, ddl string }{
+		{"mode", `ALTER TABLE conversations ADD COLUMN mode TEXT NOT NULL DEFAULT ''`},
+		{"title_custom", `ALTER TABLE conversations ADD COLUMN title_custom INTEGER NOT NULL DEFAULT 0`},
+	} {
+		var have int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('conversations') WHERE name = ?`, column.name).Scan(&have); err != nil {
+			return err
+		}
+		if have == 0 {
+			if _, err := s.db.Exec(column.ddl); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Close closes the database.

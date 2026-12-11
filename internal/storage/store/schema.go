@@ -18,7 +18,9 @@ var schema = []string{
 		queued_json TEXT NOT NULL DEFAULT '[]',
 		summary TEXT NOT NULL DEFAULT '',
 		summary_cutoff INTEGER NOT NULL DEFAULT 0,
-		instructions_json TEXT NOT NULL DEFAULT ''
+		instructions_json TEXT NOT NULL DEFAULT '',
+		mode TEXT NOT NULL DEFAULT '',
+		title_custom INTEGER NOT NULL DEFAULT 0
 	)`,
 	`CREATE TABLE IF NOT EXISTS messages (
 		conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -96,6 +98,16 @@ var schema = []string{
 		body TEXT NOT NULL
 	)`,
 	`CREATE INDEX IF NOT EXISTS outputs_age ON outputs(created_at)`,
+	`CREATE TABLE IF NOT EXISTS file_backups (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+		tool_call_id TEXT NOT NULL,
+		path TEXT NOT NULL,
+		existed INTEGER NOT NULL DEFAULT 1,
+		body TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS file_backups_conversation ON file_backups(conversation_id, id)`,
 	`CREATE TABLE IF NOT EXISTS permission_rules (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		action TEXT NOT NULL,

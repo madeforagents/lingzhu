@@ -13,7 +13,7 @@ import (
 func (s *Store) LoadChats() (Chats, error) {
 	rows, err := s.db.Query(`SELECT id, title, draft, updated_at,
 		model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary,
-		queued_json, summary, summary_cutoff, instructions_json
+		queued_json, summary, summary_cutoff, instructions_json, mode, title_custom
 		FROM conversations ORDER BY position`)
 	if err != nil {
 		return Chats{}, err
@@ -37,8 +37,10 @@ func (s *Store) LoadChats() (Chats, error) {
 			summary      string
 			cutoff       uint64
 			instructions string
+			mode         string
+			titleCustom  int
 		)
-		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff, &instructions); err != nil {
+		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff, &instructions, &mode, &titleCustom); err != nil {
 			rows.Close()
 			return Chats{}, err
 		}
@@ -61,6 +63,8 @@ func (s *Store) LoadChats() (Chats, error) {
 			Summary:            summary,
 			SummaryCutoff:      cutoff,
 			InstructionDigests: digestMap(instructions),
+			Mode:               mode,
+			TitleCustom:        titleCustom != 0,
 		}
 		out.Conversations = append(out.Conversations, conv)
 		byID[id] = conv
@@ -200,8 +204,8 @@ func (s *Store) SaveChats(state Chats) error {
 		}
 		if _, err := tx.Exec(
 			`INSERT INTO conversations
-			(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff, instructions_json)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff, instructions_json, mode, title_custom)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET
 				position = excluded.position,
 				title = excluded.title,
@@ -217,10 +221,12 @@ func (s *Store) SaveChats(state Chats) error {
 				queued_json = excluded.queued_json,
 				summary = excluded.summary,
 				summary_cutoff = excluded.summary_cutoff,
-				instructions_json = excluded.instructions_json`,
+				instructions_json = excluded.instructions_json,
+				mode = excluded.mode,
+				title_custom = excluded.title_custom`,
 			conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
 			conv.ModelProvider, conv.ModelID, conv.ReasoningEffort, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
-			string(queued), conv.Summary, conv.SummaryCutoff, string(instructions),
+			string(queued), conv.Summary, conv.SummaryCutoff, string(instructions), conv.Mode, boolInt(conv.TitleCustom),
 		); err != nil {
 			return err
 		}

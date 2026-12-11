@@ -13,11 +13,36 @@ import (
 // CatalogURL is the catalog OpenCode reads its model metadata from: every model type it keeps, with the hidden OpenAI subscription lists included.
 const CatalogURL = "https://models.opencode.ai/experimental/v2.0/api.json?type=chat,decision,image,video,realtime,embedding,transcription&include=openai-codex,openai-chatgpt"
 
-// Catalog keeps the effort levels the catalog names for known providers and models, indexed for the lookups a provider's own model list needs.
+// Catalog keeps what the catalog names for known providers and models — effort levels, limits and prices — indexed for the lookups a provider's own model list needs.
 type Catalog struct {
-	providers map[string]map[string][]string
-	canonical map[string][]string
-	byModel   map[string][][]string
+	providers map[string]map[string]catalogInfo
+	canonical map[string]catalogInfo
+	byModel   map[string][]catalogInfo
+}
+
+// catalogInfo is one catalog model's effort levels, limits and price.
+type catalogInfo struct {
+	Efforts []string
+	Inputs  []string
+	Context int
+	Output  int
+	Cost    ModelCost
+}
+
+// ModelInfo is the catalog's limits, price and input kinds for one model.
+type ModelInfo struct {
+	ContextWindow int
+	MaxOutput     int
+	Cost          ModelCost
+	Inputs        []string
+}
+
+// ModelCost is a model's price in USD per million tokens; a zero part means the catalog names no price for it.
+type ModelCost struct {
+	Input      float64
+	Output     float64
+	CacheRead  float64
+	CacheWrite float64
 }
 
 type catalogProvider struct {
@@ -28,38 +53,109 @@ type catalogModel struct {
 	CanonicalID      string          `json:"canonical_id"`
 	Reasoning        json.RawMessage `json:"reasoning"`
 	ReasoningOptions json.RawMessage `json:"reasoning_options"`
-	Capabilities     *struct {
+	Limit            *struct {
+		Context int `json:"context"`
+		Output  int `json:"output"`
+	} `json:"limit"`
+	Cost         json.RawMessage `json:"cost"`
+	Capabilities *struct {
 		Reasoning json.RawMessage `json:"reasoning"`
+		Input     []string        `json:"input"`
 	} `json:"capabilities"`
 }
 
-// ParseCatalog reads a catalog in the v1 shape with reasoning_options or the v2 shape with capabilities.reasoning. Models that name no effort are left out: they offer no level to choose.
+// ParseCatalog reads a catalog in the v1 shape with reasoning_options or the v2 shape with capabilities.reasoning. Models that name neither an effort, a limit nor a price are left out.
 func ParseCatalog(body []byte) (*Catalog, error) {
 	var source map[string]catalogProvider
 	if err := json.Unmarshal(body, &source); err != nil {
 		return nil, fmt.Errorf("provider: catalog: %w", err)
 	}
 	catalog := &Catalog{
-		providers: make(map[string]map[string][]string, len(source)),
-		canonical: map[string][]string{},
-		byModel:   map[string][][]string{},
+		providers: make(map[string]map[string]catalogInfo, len(source)),
+		canonical: map[string]catalogInfo{},
+		byModel:   map[string][]catalogInfo{},
 	}
 	for providerID, provider := range source {
-		models := make(map[string][]string, len(provider.Models))
+		models := make(map[string]catalogInfo, len(provider.Models))
 		for modelID, model := range provider.Models {
-			efforts := catalogEfforts(model)
-			if len(efforts) == 0 {
+			info := catalogInfo{
+				Efforts: catalogEfforts(model),
+				Cost:    catalogCost(model.Cost),
+			}
+			if model.Capabilities != nil {
+				info.Inputs = model.Capabilities.Input
+			}
+			if model.Limit != nil {
+				info.Context = model.Limit.Context
+				info.Output = model.Limit.Output
+			}
+			if len(info.Efforts) == 0 && len(info.Inputs) == 0 && info.Context == 0 && info.Output == 0 && info.Cost == (ModelCost{}) {
 				continue
 			}
-			models[modelID] = efforts
+			models[modelID] = info
 			if canonical := strings.TrimSpace(model.CanonicalID); canonical != "" {
-				catalog.canonical[canonical] = efforts
+				catalog.canonical[canonical] = info
 			}
-			catalog.byModel[modelID] = rememberEfforts(catalog.byModel[modelID], efforts)
+			catalog.byModel[modelID] = rememberInfo(catalog.byModel[modelID], info)
 		}
 		catalog.providers[providerID] = models
 	}
 	return catalog, nil
+}
+
+// catalogPrice is one side of a v2 cost: a price per million tokens and what cached tokens cost instead.
+type catalogPrice struct {
+	Price float64 `json:"price"`
+	Cache *struct {
+		Read  *float64 `json:"read"`
+		Write *float64 `json:"write"`
+	} `json:"cache"`
+}
+
+// catalogCost reads a model's price from the v2 shape (per modality) or the v1 shape (plain numbers).
+func catalogCost(raw json.RawMessage) ModelCost {
+	if len(raw) == 0 {
+		return ModelCost{}
+	}
+	var cost struct {
+		Text *struct {
+			Input  catalogPrice `json:"input"`
+			Output catalogPrice `json:"output"`
+		} `json:"text"`
+		Input      *float64 `json:"input"`
+		Output     *float64 `json:"output"`
+		CacheRead  *float64 `json:"cache_read"`
+		CacheWrite *float64 `json:"cache_write"`
+	}
+	if err := json.Unmarshal(raw, &cost); err != nil {
+		return ModelCost{}
+	}
+	var out ModelCost
+	if cost.Text != nil {
+		out.Input = cost.Text.Input.Price
+		out.Output = cost.Text.Output.Price
+		if cache := cost.Text.Input.Cache; cache != nil {
+			if cache.Read != nil {
+				out.CacheRead = *cache.Read
+			}
+			if cache.Write != nil {
+				out.CacheWrite = *cache.Write
+			}
+		}
+	}
+	if cost.Input != nil {
+		out.Input = *cost.Input
+	}
+	if cost.Output != nil {
+		out.Output = *cost.Output
+	}
+	if cost.CacheRead != nil {
+		out.CacheRead = *cost.CacheRead
+	}
+	if cost.CacheWrite != nil {
+		out.CacheWrite = *cost.CacheWrite
+	}
+	return out
 }
 
 // FetchCatalogBody downloads the raw catalog, using etag to skip an unchanged body. notModified reports a 304, with the previous catalog still current. The caller caches the body and parses it.
@@ -99,11 +195,45 @@ func (c *Catalog) Lookup(providerID, modelID string) []string {
 	if c == nil {
 		return nil
 	}
+	if info, ok := c.lookup(providerID, modelID); ok && len(info.Efforts) > 0 {
+		return info.Efforts
+	}
+	if info, ok := c.canonical[modelID]; ok && len(info.Efforts) > 0 {
+		return info.Efforts
+	}
+	var found []string
+	candidates := 0
+	for _, info := range c.byModel[modelID] {
+		if len(info.Efforts) > 0 {
+			candidates++
+			found = info.Efforts
+		}
+	}
+	if candidates == 1 {
+		return found
+	}
+	return nil
+}
+
+// LookupInfo finds a model's limits and price the way Lookup finds its effort levels.
+func (c *Catalog) LookupInfo(providerID, modelID string) (ModelInfo, bool) {
+	info, ok := c.lookup(providerID, modelID)
+	if !ok {
+		return ModelInfo{}, false
+	}
+	return ModelInfo{ContextWindow: info.Context, MaxOutput: info.Output, Cost: info.Cost, Inputs: info.Inputs}, true
+}
+
+// lookup is the shared walk behind Lookup and LookupInfo.
+func (c *Catalog) lookup(providerID, modelID string) (catalogInfo, bool) {
+	if c == nil {
+		return catalogInfo{}, false
+	}
 	provider, id := providerID, modelID
 	for {
 		if models := c.providers[provider]; models != nil {
-			if efforts, ok := models[id]; ok {
-				return efforts
+			if info, ok := models[id]; ok {
+				return info, true
 			}
 		}
 		slash := strings.IndexByte(id, '/')
@@ -112,13 +242,13 @@ func (c *Catalog) Lookup(providerID, modelID string) []string {
 		}
 		provider, id = id[:slash], id[slash+1:]
 	}
-	if efforts, ok := c.canonical[modelID]; ok {
-		return efforts
+	if info, ok := c.canonical[modelID]; ok {
+		return info, true
 	}
 	if list := c.byModel[modelID]; len(list) == 1 {
-		return list[0]
+		return list[0], true
 	}
-	return nil
+	return catalogInfo{}, false
 }
 
 // catalogEfforts reads one catalog model's effort levels, preferring the catalog's reasoning object over its older reasoning_options list.
@@ -135,12 +265,12 @@ func catalogEfforts(model catalogModel) []string {
 	return parseReasoningLevels(model.ReasoningOptions)
 }
 
-// rememberEfforts keeps one entry per distinct level list, so a model ID shared by providers with the same levels is still unambiguous.
-func rememberEfforts(list [][]string, efforts []string) [][]string {
+// rememberInfo keeps one entry per distinct info, so a model ID shared by providers stays unambiguous only when they agree.
+func rememberInfo(list []catalogInfo, info catalogInfo) []catalogInfo {
 	for _, existing := range list {
-		if slices.Equal(existing, efforts) {
+		if slices.Equal(existing.Efforts, info.Efforts) && slices.Equal(existing.Inputs, info.Inputs) && existing.Context == info.Context && existing.Output == info.Output && existing.Cost == info.Cost {
 			return list
 		}
 	}
-	return append(list, efforts)
+	return append(list, info)
 }

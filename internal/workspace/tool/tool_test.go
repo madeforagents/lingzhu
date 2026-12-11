@@ -164,7 +164,7 @@ func TestToolSchemas(t *testing.T) {
 	env := testEnv(t)
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	defs := runtime.Tools()
-	if len(defs) != 8 {
+	if len(defs) != 11 {
 		t.Fatalf("%d tools", len(defs))
 	}
 	names := map[string]bool{}
@@ -176,6 +176,19 @@ func TestToolSchemas(t *testing.T) {
 	}
 	if !names["question"] || !names["webfetch"] {
 		t.Errorf("tools %v", names)
+	}
+	if names["subagent"] {
+		t.Error("subagent offered without a handler")
+	}
+	runtime.SetSubagentHandler(func(context.Context, string) (string, error) { return "", nil })
+	found := false
+	for _, def := range runtime.Tools() {
+		if def.Name == "subagent" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("subagent hidden with a handler")
 	}
 }
 

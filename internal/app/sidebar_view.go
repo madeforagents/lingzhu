@@ -41,5 +41,9 @@ func (a *App) sidebar() {
 		OnAppearance:  func() { a.view.appearanceOpen.Set(true) },
 		OnSettings:    a.openSettings,
 		OnCloseChat:   a.closeChat,
+		OnRenameChat:  a.openRename,
+		OnForkChat:    func(id uint64) { a.forkChat(id, 0) },
+		OnExportChat:  a.exportChat,
+		OnDeleteChat:  a.confirmDeleteChat,
 	})
 }

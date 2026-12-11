@@ -86,6 +86,56 @@ func (c *Cache) Snapshot(workspace string) Snapshot {
 	return snapshot
 }
 
+// Nested returns the instruction text of the directories below workspace down to the one holding target, so reading deep in a tree brings that subtree's AGENTS.md with it. The workspace's own file is already in the snapshot and is left out.
+func (c *Cache) Nested(workspace, target string) string {
+	if workspace == "" || target == "" {
+		return ""
+	}
+	workspace = filepath.Clean(workspace)
+	dir := filepath.Clean(target)
+	if info, err := os.Stat(dir); err == nil && !info.IsDir() {
+		dir = filepath.Dir(dir)
+	}
+	rel, err := filepath.Rel(workspace, dir)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	return nestedText(workspace, dir)
+}
+
+// nestedText reads the instruction files on the way from workspace (excluded) down to dir (included).
+func nestedText(workspace, dir string) string {
+	var chain []string
+	for cur := dir; !samePath(cur, workspace); {
+		chain = append(chain, cur)
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
+		chain[i], chain[j] = chain[j], chain[i]
+	}
+	var text strings.Builder
+	for _, d := range chain {
+		for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
+			path := filepath.Join(d, name)
+			if content, ok := readFile(path); ok {
+				if text.Len() > 0 {
+					text.WriteString("\n\n")
+				}
+				text.WriteString("Instructions from: ")
+				text.WriteString(filepath.ToSlash(path))
+				text.WriteString("\n")
+				text.WriteString(content)
+				break
+			}
+		}
+	}
+	return text.String()
+}
+
 // Refresh rereads a workspace's files now. Tests use it to stand in for a watch event.
 func (c *Cache) Refresh(workspace string) {
 	c.mu.Lock()

@@ -54,6 +54,9 @@ type SettingsProps struct {
 	OnDisconnect  func()
 	OnDelete      func()
 	OnToggleModel func(string, bool)
+	// ManualModel is the hand-typed model ID; OnAddModel stores it.
+	ManualModel *ui.Signal[string]
+	OnAddModel  func()
 }
 
 // SettingsDialog draws the provider and model settings over the window while open.
@@ -216,6 +219,22 @@ func providerDetail(props SettingsProps) {
 				})
 			} else {
 				ui.Text(props.Text.NoModelsConnected()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			}
+			if props.ManualModel != nil {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
+					in := components.QuietTextInput(props.ManualModel).Placeholder(props.Text.ManualModelPlaceholder())
+					in.Style(s.Grow(1))
+					in.OnSubmit(func() {
+						if props.OnAddModel != nil {
+							props.OnAddModel()
+						}
+					})
+					ui.Button(props.Text.AddModel()).OnClick(func() {
+						if props.OnAddModel != nil {
+							props.OnAddModel()
+						}
+					})
+				})
 			}
 		}
 	})

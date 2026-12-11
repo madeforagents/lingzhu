@@ -45,3 +45,51 @@ func Theme(base *ui.Theme) *ui.Theme {
 	t.Spacing = 3
 	return t
 }
+
+// ThemeVariant is Theme under a named palette: the default warm neutrals, a cool slate, or a paper sepia. Unknown names keep the default.
+func ThemeVariant(base *ui.Theme, variant string) *ui.Theme {
+	t := Theme(base)
+	switch variant {
+	case "slate":
+		if t.Dark {
+			t = t.WithAccent(s.Hex("#60a5fa"))
+			t.Background = s.Hex("#0b1220")
+			t.Surface = s.Hex("#16202f")
+			t.SurfaceHover = s.Hex("#1d2a3d")
+			t.SurfacePressed = s.Hex("#26374d")
+			t.Border = s.RGBA(148, 163, 184, 0.16)
+			t.Text = s.Hex("#e2e8f0")
+			t.TextMuted = s.Hex("#94a3b8")
+		} else {
+			t = t.WithAccent(s.Hex("#2563eb"))
+			t.Background = s.Hex("#f8fafc")
+			t.Surface = s.Hex("#eef2f6")
+			t.SurfaceHover = s.Hex("#e2e8f0")
+			t.SurfacePressed = s.Hex("#d5dee9")
+			t.Border = s.RGBA(100, 116, 139, 0.18)
+			t.Text = s.Hex("#0f172a")
+			t.TextMuted = s.Hex("#64748b")
+		}
+	case "sepia":
+		if t.Dark {
+			t = t.WithAccent(s.Hex("#f59e0b"))
+			t.Background = s.Hex("#1d1811")
+			t.Surface = s.Hex("#292119")
+			t.SurfaceHover = s.Hex("#342a1e")
+			t.SurfacePressed = s.Hex("#403324")
+			t.Border = s.RGBA(179, 162, 132, 0.18)
+			t.Text = s.Hex("#f0e6d2")
+			t.TextMuted = s.Hex("#b3a284")
+		} else {
+			t = t.WithAccent(s.Hex("#b45309"))
+			t.Background = s.Hex("#fbf7ef")
+			t.Surface = s.Hex("#f3ecdd")
+			t.SurfaceHover = s.Hex("#ece1cb")
+			t.SurfacePressed = s.Hex("#e2d3b5")
+			t.Border = s.RGBA(138, 122, 95, 0.22)
+			t.Text = s.Hex("#3f3423")
+			t.TextMuted = s.Hex("#8a7a5f")
+		}
+	}
+	return t
+}

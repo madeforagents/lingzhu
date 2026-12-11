@@ -33,12 +33,13 @@ type ToolDef struct {
 	Parameters  json.RawMessage
 }
 
-// ToolResult is what a tool returned: text the model reads and a diff the view shows when the tool changed files. OutputID names the full output when it was too long to keep inline.
+// ToolResult is what a tool returned: text the model reads and a diff the view shows when the tool changed files. OutputID names the full output when it was too long to keep inline. Image is a data URI when the tool returned a picture.
 type ToolResult struct {
 	Output    string
 	Diff      string
 	OutputID  string
 	Truncated bool
+	Image     string
 }
 
 // ToolExecutor offers tools to a model and runs the calls it makes.
@@ -76,6 +77,8 @@ type Part struct {
 	Truncated bool `json:"truncated,omitempty"`
 	// Outcome says how a notice part ended: NoticeDone, NoticeFailed or NoticeStopped.
 	Outcome string `json:"outcome,omitempty"`
+	// Image is a data URI for an image part: a user attachment, or a picture a tool returned.
+	Image string `json:"image,omitempty"`
 	// StartedAt and CompletedAt say when a tool call began and settled, in Unix milliseconds, so the view can say how long it took.
 	StartedAt   int64 `json:"started_at,omitempty"`
 	CompletedAt int64 `json:"completed_at,omitempty"`
@@ -86,6 +89,8 @@ const (
 	PartText      = "text"
 	PartTool      = "tool"
 	PartReasoning = "reasoning"
+	// PartImage is a picture attached to a user message or returned by a tool; Text is its mime type, Input its name, Image its data URI.
+	PartImage = "image"
 	// PartNotice is the card a quiet notice row draws, as a background command's result.
 	PartNotice = "notice"
 )
@@ -182,7 +187,14 @@ type MessageMeta struct {
 	CompletedAt     int64           `json:"completed_at,omitempty"`
 }
 
-// Message is one turn of a conversation. Text grows while an assistant reply streams in; Done is true once it is whole, and Err says why a request failed. Parts keep the text, reasoning and tool calls in the order they arrived. Meta records the model call behind an assistant message.
+// Attachment is a picture the user attached to a message, as a data URI with the name and mime type it arrived under.
+type Attachment struct {
+	Name string
+	Mime string
+	Data string
+}
+
+// Message is one turn of a conversation. Text grows while an assistant reply streams in; Done is true once it is whole, and Err says why a request failed. Parts keep the text, reasoning and tool calls in the order they arrived. Meta records the model call behind an assistant message. Images holds data URIs for a history copy the loop builds from a tool's picture; it is never persisted.
 type Message struct {
 	ID         uint64
 	Role       Role
@@ -193,6 +205,7 @@ type Message struct {
 	ToolCalls  []ToolCall
 	ToolCallID string
 	Meta       *MessageMeta
+	Images     []string
 }
 
 // NoticeCard is what a quiet notice row draws: a status line, the command it ran, and the call it came from.
@@ -290,6 +303,12 @@ type SendOptions struct {
 	// ContextWindow and MaxOutput size the request budget; zero leaves the model's window unknown and skips compaction.
 	ContextWindow int
 	MaxOutput     int
+	// Price says what a model call's tokens cost, in the request's currency; nil leaves every cost at zero.
+	Price func(tokens *TokenUsage) float64
+	// Skills lists the available skills by id for the prompt, loaded in full by the skill tool.
+	Skills string
+	// Attachments are pictures riding on the user message this send writes.
+	Attachments []Attachment
 	// FormatError says a model failure in the interface's language. A nil FormatError uses the error's own text.
 	FormatError func(error) string
 	// OnFinish runs once when the reply is over, however it ended, so the app can save it without saving every step in between.

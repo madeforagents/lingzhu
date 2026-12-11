@@ -10,7 +10,12 @@ import (
 // View builds the window: its title bar, the conversations beside the chat.
 func (a *App) View() {
 	a.view.sync(a.chats)
+	ui.Shortcut(ui.Ctrl, ui.KeyK, a.openSearch)
+	ui.Shortcut(ui.Cmd, ui.KeyK, a.openSearch)
+	ui.Shortcut(ui.Ctrl, ui.KeyN, func() { a.newChat() })
+	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.newChat() })
 	views.Root(views.RootProps{
+		Theme: a.view.theme,
 		TitleBar: components.TitleBarProps{
 			Title:         "Lingzhu Agent",
 			Window:        a.Win,
@@ -45,6 +50,7 @@ func (a *App) View() {
 					a.questionDialog()
 					a.appearanceDialog()
 					a.preferencesDialog()
+					a.renameDialog()
 				},
 			)
 		},

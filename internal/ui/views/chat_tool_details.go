@@ -14,7 +14,7 @@ import (
 )
 
 // toolDetails hangs a call's output, diff or error under its row, along a quiet rail.
-func toolDetails(host ChatHost, part *agent.Part, summary, key string, nested bool) {
+func toolDetails(host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, summary, key string, nested bool) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(nested), 0, 6, 0)).Children(func() {
 		ui.Column().
 			Style(
@@ -26,7 +26,7 @@ func toolDetails(host ChatHost, part *agent.Part, summary, key string, nested bo
 				case part.Error != "":
 					toolError(part)
 				case part.Diff != "":
-					toolDiff(part, summary)
+					toolDiff(host, conv, m, part, summary)
 				case part.Output != "":
 					toolOutput(host, part, key)
 				}
@@ -35,7 +35,7 @@ func toolDetails(host ChatHost, part *agent.Part, summary, key string, nested bo
 }
 
 // toolDiff shows a file's change: its path and line counts, then the diff.
-func toolDiff(part *agent.Part, summary string) {
+func toolDiff(host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, summary string) {
 	path, additions, deletions := toolpkg.DiffStats(part.Diff)
 	if path == "" {
 		path = summary
@@ -59,6 +59,18 @@ func toolDiff(part *agent.Part, summary string) {
 				}
 			})
 		})
+		if part.Status == agent.PartDone {
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				button := ui.ButtonBase().
+					Style(s.Height(24), s.Padding(0, 8), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
+					Label(host.Text().UndoFromHere()).
+					Tooltip(host.Text().UndoFromHere())
+				button.OnClick(func() { host.UndoFrom(conv, m.ID) })
+				button.Children(func() {
+					ui.Text(host.Text().UndoFromHere()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				})
+			})
+		}
 		ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
 			ui.Column().Style(s.Gap(1)).Children(func() {
 				for _, line := range toolpkg.DiffLines(part.Diff) {

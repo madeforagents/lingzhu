@@ -107,6 +107,8 @@ func (a *App) settingsDialog() {
 		OnDisconnect:  a.disconnectProvider,
 		OnDelete:      a.deleteCustomProvider,
 		OnToggleModel: a.setModelDisabled,
+		ManualModel:   a.view.settings.manualModel,
+		OnAddModel:    a.addManualModel,
 	})
 }
 
@@ -131,6 +133,16 @@ func (a *App) providerDescription() string {
 		return a.text.DeepSeekDescription()
 	case provider.OpenCodeGo:
 		return a.text.OpenCodeGoDescription()
+	case provider.Ollama:
+		return a.text.OllamaDescription()
+	case provider.LMStudio:
+		return a.text.LmStudioDescription()
+	case provider.OpenRouter:
+		return a.text.OpenRouterDescription()
+	case provider.Groq:
+		return a.text.GroqDescription()
+	case provider.Mistral:
+		return a.text.MistralDescription()
 	default:
 		return a.text.CustomProviderDescription()
 	}

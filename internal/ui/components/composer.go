@@ -37,6 +37,25 @@ type ComposerProps struct {
 	ModelAccessLabel string
 	// QueuePlaceholder replaces the field's placeholder while a reply streams, so queuing is discoverable.
 	QueuePlaceholder string
+	// ModeLabel names the conversation's mode, which ModeMenuButton-less chip toggles through OnMode; an empty label hides the chip. ModeActive marks plan mode with a dot.
+	ModeLabel  func() string
+	ModeActive func() bool
+	OnMode     func()
+	// MentionItems lists file suggestions for a trailing @token in the draft; MentionIndex picks one. OnMentionKey takes up, down, tab and enter while suggestions show, and OnMentionPick accepts one by mouse.
+	MentionItems  func() []string
+	MentionIndex  func() int
+	OnMentionKey  func(key ui.Key) bool
+	OnMentionPick func(index int)
+	// OnHistory moves through sent prompts on up and down, returning the draft to show and whether the key was taken.
+	OnHistory func(up bool) (string, bool)
+	// Attachments names the pictures waiting to ride on the next send; OnAttach picks more, OnRemoveAttachment drops one by index.
+	Attachments        func() []string
+	AttachLabel        string
+	OnAttach           func()
+	OnRemoveAttachment func(int)
+	// OnDropFiles takes files dropped on the composer; OnPaste takes a clipboard picture on Ctrl/Cmd+V.
+	OnDropFiles func([]string)
+	OnPaste     func() bool
 }
 
 // Composer draws the floating message card: a borderless field, and below it the model chip and the contrast send or stop button. It fills the column its caller gives it.
@@ -53,7 +72,13 @@ func Composer(p ComposerProps) {
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 18, Color: shadow}),
 			)
+		if p.OnDropFiles != nil {
+			card.OnFileDrop(func(files []string) { p.OnDropFiles(files) })
+		}
 		card.Children(func() {
+			if p.Attachments != nil {
+				attachmentRow(p)
+			}
 			in := ui.TextArea(p.Text).
 				Lines(1, 8).
 				Placeholder(func() string {
@@ -64,6 +89,18 @@ func Composer(p ComposerProps) {
 				})
 			in.AutoFocus()
 			in.OnTextKey(func(k ui.TextKey) bool {
+				if p.OnPaste != nil && k.Key == ui.KeyV && k.Mods&(ui.Ctrl|ui.Cmd) != 0 && p.OnPaste() {
+					return true
+				}
+				if p.OnMentionKey != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyTab || k.Key == ui.KeyEnter) && p.OnMentionKey(k.Key) {
+					return true
+				}
+				if p.OnHistory != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
+					if text, ok := p.OnHistory(k.Key == ui.KeyUp); ok {
+						k.SetText(text)
+						return true
+					}
+				}
 				if k.Key != ui.KeyEnter || k.Mods != 0 {
 					return false
 				}
@@ -84,8 +121,32 @@ func Composer(p ComposerProps) {
 				}
 			})
 			in.Style(s.Width(s.Fill), s.MinHeight(0), s.Padding(6, 6))
+			if p.MentionItems != nil {
+				mentionPopup(p)
+			}
 			ui.Dynamic(func() {
 				ui.Row().Style(s.Height(28), s.Align(s.Center), s.Gap(8), s.Padding(0, 2)).Children(func() {
+					if p.ModeLabel != nil {
+						if label := p.ModeLabel(); label != "" {
+							modeDot := s.Transparent
+							if p.ModeActive != nil && p.ModeActive() {
+								modeDot = s.Palette.Accent
+							}
+							Chip(ChipProps{
+								Label:       label,
+								Dot:         modeDot,
+								AccessLabel: label,
+								OnClick:     p.OnMode,
+							})
+						}
+					}
+					if p.OnAttach != nil {
+						Chip(ChipProps{
+							Label:       p.AttachLabel,
+							AccessLabel: p.AttachLabel,
+							OnClick:     p.OnAttach,
+						})
+					}
 					dot := s.Transparent
 					if p.ModelLive != nil && p.ModelLive() {
 						dot = s.Palette.Success
@@ -216,6 +277,71 @@ func stopButton(p ComposerProps) {
 			p.OnStop()
 		}
 	})
+}
+
+// attachmentRow lists the pictures waiting to ride on the next send, each removable by click.
+func attachmentRow(p ComposerProps) {
+	ui.Show(
+		func() bool { return len(p.Attachments()) > 0 },
+		func() {
+			ui.Dynamic(func() {
+				names := p.Attachments()
+				ui.Column().Style(s.Gap(4), s.Padding(6, 6, 0, 6)).Children(func() {
+					for i, name := range names {
+						at := i
+						chip := ui.ButtonBase().
+							Style(s.Height(24), s.Padding(0, 8), s.Radius(12), s.Background(s.Palette.Surface), s.Hover(s.Background(s.Palette.SurfaceHover))).
+							Label(name)
+						chip.OnClick(func() {
+							if p.OnRemoveAttachment != nil {
+								p.OnRemoveAttachment(at)
+							}
+						})
+						chip.Children(func() {
+							ui.Text(name+" ×").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
+						})
+					}
+				})
+			})
+		},
+	)
+}
+
+// mentionPopup lists the file suggestions for a trailing @token while the draft ends with one.
+func mentionPopup(p ComposerProps) {
+	ui.Show(
+		func() bool { return len(p.MentionItems()) > 0 },
+		func() {
+			ui.Dynamic(func() {
+				items := p.MentionItems()
+				index := 0
+				if p.MentionIndex != nil {
+					index = p.MentionIndex()
+				}
+				ui.Column().Style(s.Gap(2), s.Padding(6, 0, 2, 0)).Children(func() {
+					for i, path := range items {
+						row := ui.ButtonBase().
+							Style(s.Width(s.Fill), s.Height(26), s.Padding(0, 8), s.Radius(6), s.Align(s.Center)).
+							Label(path)
+						if i == index {
+							row.Style(s.Background(s.Palette.SurfacePressed))
+						} else {
+							row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+						}
+						at := i
+						row.OnClick(func() {
+							if p.OnMentionPick != nil {
+								p.OnMentionPick(at)
+							}
+						})
+						row.Children(func() {
+							ui.Text(path).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.MaxLines(1))
+						})
+					}
+				})
+			})
+		},
+	)
 }
 
 // drawSendGlyph draws an arrow pointing up.

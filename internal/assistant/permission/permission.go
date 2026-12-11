@@ -43,15 +43,22 @@ type Request struct {
 	Save      []string
 }
 
-// Defaults are the rules the app starts with, as opencode's: every action is allowed, except writing outside the workspace, which asks.
+// Defaults are the rules the app starts with, as opencode's: every action is allowed, except writing outside the workspace and reading env files, which ask.
 func Defaults() []Rule {
 	return []Rule{
 		{Action: "read", Resource: "*", Effect: Allow},
+		{Action: "read", Resource: "*.env", Effect: Ask},
+		{Action: "read", Resource: "*.env.*", Effect: Ask},
+		{Action: "read", Resource: "*.env.example", Effect: Allow},
 		{Action: "glob", Resource: "*", Effect: Allow},
 		{Action: "grep", Resource: "*", Effect: Allow},
 		{Action: "edit", Resource: "*", Effect: Allow},
 		{Action: "shell", Resource: "*", Effect: Allow},
 		{Action: "webfetch", Resource: "*", Effect: Allow},
+		{Action: "websearch", Resource: "*", Effect: Allow},
+		{Action: "skill", Resource: "*", Effect: Allow},
+		{Action: "subagent", Resource: "*", Effect: Allow},
+		{Action: "git", Resource: "*", Effect: Allow},
 		{Action: "external_directory", Resource: "*", Effect: Ask},
 	}
 }

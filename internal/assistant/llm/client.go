@@ -113,7 +113,7 @@ type chatThinking struct {
 
 type chatMessage struct {
 	Role             string          `json:"role"`
-	Content          string          `json:"content"`
+	Content          json.RawMessage `json:"content"`
 	ToolCalls        []chatToolCall  `json:"tool_calls,omitempty"`
 	ToolCallID       string          `json:"tool_call_id,omitempty"`
 	ReasoningContent string          `json:"reasoning_content,omitempty"`
@@ -121,6 +121,15 @@ type chatMessage struct {
 	ReasoningText    string          `json:"reasoning_text,omitempty"`
 	ReasoningDetails json.RawMessage `json:"reasoning_details,omitempty"`
 	ReasoningOpaque  string          `json:"reasoning_opaque,omitempty"`
+}
+
+// chatContentPart is one text or image piece of a message's content array.
+type chatContentPart struct {
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	ImageURL *struct {
+		URL string `json:"url"`
+	} `json:"image_url,omitempty"`
 }
 
 type chatTool struct {
@@ -145,6 +154,35 @@ type chatCallFunction struct {
 	Arguments string `json:"arguments"`
 }
 
+// chatContent renders a message's content: plain text, or a parts array when it carries pictures.
+func chatContent(m agent.Message) json.RawMessage {
+	images := append([]string(nil), m.Images...)
+	if m.Role == agent.RoleUser {
+		for _, part := range m.Parts {
+			if part.Type == agent.PartImage && part.Image != "" {
+				images = append(images, part.Image)
+			}
+		}
+	}
+	if len(images) == 0 {
+		data, _ := json.Marshal(m.Text)
+		return data
+	}
+	parts := make([]chatContentPart, 0, len(images)+1)
+	if m.Text != "" {
+		parts = append(parts, chatContentPart{Type: "text", Text: m.Text})
+	}
+	for _, image := range images {
+		part := chatContentPart{Type: "image_url"}
+		part.ImageURL = &struct {
+			URL string `json:"url"`
+		}{URL: image}
+		parts = append(parts, part)
+	}
+	data, _ := json.Marshal(parts)
+	return data
+}
+
 // Stream sends messages and the tools the model may call, then streams its reply and tool calls.
 func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []agent.ToolDef) (<-chan agent.Chunk, error) {
 	body := chatRequest{Model: c.Model, Stream: true, ReasoningEffort: c.ReasoningEffort}
@@ -166,7 +204,7 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 		case agent.RoleTool:
 			role = "tool"
 		}
-		message := chatMessage{Role: role, Content: m.Text, ToolCallID: m.ToolCallID}
+		message := chatMessage{Role: role, Content: chatContent(m), ToolCallID: m.ToolCallID}
 		for _, call := range m.ToolCalls {
 			message.ToolCalls = append(message.ToolCalls, chatToolCall{
 				ID:       call.ID,

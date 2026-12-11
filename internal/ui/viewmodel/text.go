@@ -83,6 +83,14 @@ func ToolLabel(name string, text locales.Messages) string {
 		return text.ToolShell()
 	case "webfetch":
 		return text.ToolWebFetch()
+	case "websearch":
+		return text.ToolWebSearch()
+	case "git":
+		return text.ToolGit()
+	case "skill":
+		return text.ToolSkill()
+	case "subagent":
+		return text.ToolSubagent()
 	case "question":
 		return text.ToolQuestion()
 	case "":

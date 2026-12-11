@@ -9,6 +9,14 @@ import (
 	"time"
 )
 
+// Conversation modes.
+const (
+	// ModeBuild offers every tool.
+	ModeBuild = "build"
+	// ModePlan offers only tools that read, so a reply can research and propose without changing files.
+	ModePlan = "plan"
+)
+
 // Conversation is one chat: its title, its draft, its messages, the model that answers it, and when it last changed.
 type Conversation struct {
 	ID        uint64
@@ -16,6 +24,11 @@ type Conversation struct {
 	Draft     string
 	Messages  []*Message
 	UpdatedAt time.Time
+
+	// Mode is ModeBuild (also empty, for conversations saved before modes) or ModePlan.
+	Mode string
+	// TitleCustom says the title came from the user or the model, so it is not derived from the first message again.
+	TitleCustom bool
 
 	// ModelProvider and ModelID choose this conversation's model. Empty means it uses the first configured model.
 	ModelProvider string
@@ -57,6 +70,42 @@ func NewConversation(id uint64) *Conversation {
 	return &Conversation{ID: id, UpdatedAt: time.Now(), SessionID: NewSessionID()}
 }
 
+// ForkAt copies the conversation up to and including the message with id, under a new id and session, so the copy can diverge without touching the original. It returns nil when no such message exists.
+func (conv *Conversation) ForkAt(id uint64, newID uint64) *Conversation {
+	idx := -1
+	for i, m := range conv.Messages {
+		if m.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return nil
+	}
+	forked := &Conversation{
+		ID:              newID,
+		Title:           conv.Title,
+		TitleCustom:     conv.TitleCustom,
+		Mode:            conv.Mode,
+		UpdatedAt:       time.Now(),
+		ModelProvider:   conv.ModelProvider,
+		ModelID:         conv.ModelID,
+		ReasoningEffort: conv.ReasoningEffort,
+		SessionID:       NewSessionID(),
+		Workspace:       conv.Workspace,
+	}
+	for _, m := range conv.Messages[:idx+1] {
+		copied := m.Snapshot()
+		copied.Done = true
+		forked.Messages = append(forked.Messages, copied)
+	}
+	if conv.Summary != "" && conv.SummaryCutoff < conv.Messages[idx].ID {
+		forked.Summary = conv.Summary
+		forked.SummaryCutoff = conv.SummaryCutoff
+	}
+	return forked
+}
+
 // NewSessionID makes an opaque id that is stable for the conversation.
 func NewSessionID() string {
 	var b [16]byte
@@ -85,7 +134,18 @@ func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	}
 	conv.Draft = ""
 	conv.UpdatedAt = time.Now()
-	conv.add(RoleUser, text, true)
+	sent := conv.add(RoleUser, text, true)
+	if len(opts.Attachments) > 0 {
+		sent.Parts = append(sent.Parts, Part{Type: PartText, Text: text, Status: PartDone})
+	}
+	for _, attachment := range opts.Attachments {
+		sent.Parts = append(sent.Parts, Part{
+			Type:  PartImage,
+			Text:  attachment.Mime,
+			Input: attachment.Name,
+			Image: attachment.Data,
+		})
+	}
 	if conv.Title == "" {
 		conv.Title = titleFrom(text)
 	}
@@ -248,6 +308,9 @@ func (conv *Conversation) history(prompt string) []Message {
 				ToolCallID: call.ID,
 				Text:       copied.toolOutput(call.ID),
 			})
+			if image := copied.toolImage(call.ID); image != "" {
+				out = append(out, Message{Role: RoleUser, Images: []string{image}})
+			}
 		}
 	}
 	return out

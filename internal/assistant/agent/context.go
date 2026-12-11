@@ -273,6 +273,7 @@ func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget,
 		}
 	}
 	modelStep.Complete()
+	priceStep(opts, modelStep)
 	emitStep(opts, modelStep)
 	text := strings.TrimSpace(summary.String())
 	if text == "" {

@@ -34,6 +34,10 @@ type SidebarProps struct {
 	OnAppearance  func()
 	OnSettings    func()
 	OnCloseChat   func(uint64)
+	OnRenameChat  func(uint64)
+	OnForkChat    func(uint64)
+	OnExportChat  func(uint64, string)
+	OnDeleteChat  func(uint64)
 }
 
 // Sidebar draws the conversation list: search and a new chat above, the conversations, and settings below.
@@ -131,9 +135,34 @@ func conversationItem(props SidebarProps, chat SidebarChat) {
 		})
 	})
 	item.ContextMenu(func(m *ui.Menu) {
+		m.Item(props.Text.RenameChat()).OnClick(func() {
+			if props.OnRenameChat != nil {
+				props.OnRenameChat(chat.ID)
+			}
+		})
+		m.Item(props.Text.ForkChat()).OnClick(func() {
+			if props.OnForkChat != nil {
+				props.OnForkChat(chat.ID)
+			}
+		})
+		m.Item(props.Text.ExportMarkdown()).OnClick(func() {
+			if props.OnExportChat != nil {
+				props.OnExportChat(chat.ID, "md")
+			}
+		})
+		m.Item(props.Text.ExportJSON()).OnClick(func() {
+			if props.OnExportChat != nil {
+				props.OnExportChat(chat.ID, "json")
+			}
+		})
 		m.Item(props.Text.CloseChat()).OnClick(func() {
 			if props.OnCloseChat != nil {
 				props.OnCloseChat(chat.ID)
+			}
+		})
+		m.Item(props.Text.DeleteChatForever()).OnClick(func() {
+			if props.OnDeleteChat != nil {
+				props.OnDeleteChat(chat.ID)
 			}
 		})
 	})

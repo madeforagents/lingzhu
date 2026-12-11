@@ -164,3 +164,67 @@ func (h *chatHost) BackgroundJobs(conv *agent.Conversation) []job.Record {
 
 // StopBackground stops one background command.
 func (h *chatHost) StopBackground(id string) { h.a.stopBackground(id) }
+
+// ModeLabel names the conversation's mode.
+func (h *chatHost) ModeLabel(conv *agent.Conversation) string {
+	if conv.Mode == agent.ModePlan {
+		return h.a.text.PlanMode()
+	}
+	return h.a.text.BuildMode()
+}
+
+// ModeActive reports whether the conversation is in plan mode.
+func (h *chatHost) ModeActive(conv *agent.Conversation) bool { return conv.Mode == agent.ModePlan }
+
+// ToggleMode switches the conversation between build and plan.
+func (h *chatHost) ToggleMode(conv *agent.Conversation) { h.a.toggleMode(conv) }
+
+// ForkMessage forks the conversation from one message and shows the copy.
+func (h *chatHost) ForkMessage(conv *agent.Conversation, messageID uint64) {
+	h.a.forkChat(conv.ID, messageID)
+}
+
+// MentionItems lists @mention suggestions for the draft.
+func (h *chatHost) MentionItems(conv *agent.Conversation) []string { return h.a.mentionItems(conv) }
+
+// MentionIndex returns the chosen suggestion.
+func (h *chatHost) MentionIndex(conv *agent.Conversation) int { return h.a.mentionIndexFor(conv) }
+
+// MentionKey handles mention navigation keys.
+func (h *chatHost) MentionKey(conv *agent.Conversation, key ui.Key) bool {
+	return h.a.mentionKey(conv, key)
+}
+
+// MentionPick accepts a suggestion by index.
+func (h *chatHost) MentionPick(conv *agent.Conversation, index int) { h.a.mentionPick(conv, index) }
+
+// HistoryMove walks sent prompts on up and down.
+func (h *chatHost) HistoryMove(conv *agent.Conversation, up bool) (string, bool) {
+	return h.a.historyMove(conv, up)
+}
+
+// UndoFrom rolls the conversation back from a message, restoring the files it changed since.
+func (h *chatHost) UndoFrom(conv *agent.Conversation, messageID uint64) {
+	h.a.confirmUndoFrom(conv, messageID)
+}
+
+// AttachmentNames names the pictures waiting to ride on the next send.
+func (h *chatHost) AttachmentNames(conv *agent.Conversation) []string {
+	return h.a.attachmentNames(conv)
+}
+
+// Attach picks pictures to queue for the next send.
+func (h *chatHost) Attach(conv *agent.Conversation) { h.a.pickAttachments(conv) }
+
+// AttachPaths queues dropped picture files.
+func (h *chatHost) AttachPaths(conv *agent.Conversation, paths []string) {
+	h.a.addAttachmentPaths(conv, paths)
+}
+
+// RemoveAttachment drops one pending picture.
+func (h *chatHost) RemoveAttachment(conv *agent.Conversation, index int) {
+	h.a.removeAttachment(conv, index)
+}
+
+// PasteAttachment queues a clipboard picture.
+func (h *chatHost) PasteAttachment(conv *agent.Conversation) bool { return h.a.pasteAttachment(conv) }

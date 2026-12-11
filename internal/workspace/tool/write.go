@@ -59,12 +59,16 @@ func (t Write) Run(ctx context.Context, input json.RawMessage, env Env) (agent.T
 		before = string(data)
 		existed = true
 	}
-	diff := UnifiedDiff(info.display, before, in.Content)
+	content := formatGoSource(info.abs, in.Content)
+	if err := env.backupFile(info.abs, existed, before); err != nil {
+		return agent.ToolResult{}, err
+	}
+	diff := UnifiedDiff(info.display, before, content)
 	reportDiff(ctx, diff)
 	if err := os.MkdirAll(filepath.Dir(info.abs), 0o755); err != nil {
 		return agent.ToolResult{}, err
 	}
-	if err := os.WriteFile(info.abs, []byte(in.Content), 0o644); err != nil {
+	if err := os.WriteFile(info.abs, []byte(content), 0o644); err != nil {
 		return agent.ToolResult{}, err
 	}
 	verb := "Created"

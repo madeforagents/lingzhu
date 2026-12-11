@@ -14,6 +14,11 @@ const (
 	OpenAI     PresetID = "openai"
 	DeepSeek   PresetID = "deepseek"
 	OpenCodeGo PresetID = "opencode-go"
+	Ollama     PresetID = "ollama"
+	LMStudio   PresetID = "lmstudio"
+	OpenRouter PresetID = "openrouter"
+	Groq       PresetID = "groq"
+	Mistral    PresetID = "mistral"
 	Custom     PresetID = "custom"
 )
 
@@ -43,6 +48,8 @@ type Model struct {
 	ReasoningEfforts []string `json:"reasoning_efforts,omitempty"`
 	// Disabled keeps the model out of the model pickers while it stays listed with its provider.
 	Disabled bool `json:"disabled,omitempty"`
+	// Manual marks a model the user added by hand, kept across model-list refreshes that do not list it.
+	Manual bool `json:"manual,omitempty"`
 }
 
 // Ref names a model on a provider.
@@ -89,6 +96,47 @@ var presets = []Preset{
 		ModelsPath:  "/v1/models",
 		KeyRequired: true,
 		Headers:     openCodeHeaders,
+	},
+	{
+		ID:          Ollama,
+		Name:        "Ollama",
+		BaseURL:     "http://localhost:11434/v1",
+		ChatPath:    "/chat/completions",
+		ModelsPath:  "/models",
+		KeyRequired: false,
+	},
+	{
+		ID:          LMStudio,
+		Name:        "LM Studio",
+		BaseURL:     "http://localhost:1234/v1",
+		ChatPath:    "/chat/completions",
+		ModelsPath:  "/models",
+		KeyRequired: false,
+	},
+	{
+		ID:          OpenRouter,
+		Name:        "OpenRouter",
+		BaseURL:     "https://openrouter.ai/api/v1",
+		ChatPath:    "/chat/completions",
+		ModelsPath:  "/models",
+		KeyRequired: true,
+		Headers:     openRouterHeaders,
+	},
+	{
+		ID:          Groq,
+		Name:        "Groq",
+		BaseURL:     "https://api.groq.com/openai/v1",
+		ChatPath:    "/chat/completions",
+		ModelsPath:  "/models",
+		KeyRequired: true,
+	},
+	{
+		ID:          Mistral,
+		Name:        "Mistral",
+		BaseURL:     "https://api.mistral.ai/v1",
+		ChatPath:    "/chat/completions",
+		ModelsPath:  "/models",
+		KeyRequired: true,
 	},
 }
 
@@ -170,6 +218,14 @@ func (c Config) Headers(sessionID string) map[string]string {
 		return nil
 	}
 	return p.Headers(sessionID)
+}
+
+// openRouterHeaders names the app the way OpenRouter asks clients to.
+func openRouterHeaders(string) map[string]string {
+	return map[string]string{
+		"User-Agent": UserAgent,
+		"X-Title":    "Lingzhu",
+	}
 }
 
 // openCodeHeaders identifies Lingzhu and keeps one routing session per conversation, as OpenCode Go asks clients to.

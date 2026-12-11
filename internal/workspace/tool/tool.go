@@ -29,6 +29,24 @@ type Env struct {
 	Jobs *job.Manager
 	// Ask asks the user the question tool's prompts and returns one answer list per prompt.
 	Ask func(context.Context, []QuestionPrompt) ([][]string, error)
+	// Nested returns the instruction text for the directory holding a read path, the first time this run reads under that directory.
+	Nested func(path string) string
+	// Backup remembers a file's content before this call changes it, so the change can be undone.
+	Backup func(path string, existed bool, body string) error
+	// Search finds web pages for the websearch tool.
+	Search SearchProvider
+	// Skill loads one skill's instructions by id.
+	Skill func(id string) (string, bool)
+	// Subagent runs a task in a fresh read-only conversation and returns its report.
+	Subagent func(ctx context.Context, task string) (string, error)
+}
+
+// backupFile records a file's pre-change state when the app keeps backups; a failure stops the change, since it could not be undone.
+func (env Env) backupFile(path string, existed bool, body string) error {
+	if env.Backup == nil {
+		return nil
+	}
+	return env.Backup(path, existed, body)
 }
 
 // Tool is one function a model may call.
@@ -46,6 +64,14 @@ type Runtime struct {
 	tools      []Tool
 	saveOutput func(string) (string, error)
 	authorize  func(context.Context, permission.Request) error
+	plan       bool
+	nested     func(path string) string
+	backup     func(conversationID uint64, toolCallID, path string, existed bool, body string) error
+	search     SearchProvider
+	skill      func(id string) (string, bool)
+	subagent   func(ctx context.Context, task string) (string, error)
+	mu         sync.Mutex
+	nestedSeen map[string]bool
 }
 
 // NewRuntime makes the tools for a workspace. authorize is called for every request; nil allows everything, as tests do.
@@ -63,9 +89,10 @@ func NewRuntime(workspace, sessionID string, authorize func(context.Context, per
 		env: Env{Workspace: workspace, SessionID: sessionID},
 		tools: []Tool{
 			Read{}, Glob{}, Grep{}, Edit{}, Write{}, Shell{},
-			WebFetch{}, Ask{},
+			WebFetch{}, Ask{}, Git{}, WebSearch{}, Skill{}, Subagent{},
 		},
-		authorize: authorize,
+		authorize:  authorize,
+		nestedSeen: map[string]bool{},
 	}
 }
 
@@ -80,10 +107,61 @@ func (r *Runtime) SetJobs(jobs *job.Manager, conversationID uint64) {
 	r.env.ConversationID = conversationID
 }
 
+// SetPlanMode restricts the offered tools to ones that only read, as a plan conversation does.
+func (r *Runtime) SetPlanMode(plan bool) {
+	r.plan = plan
+}
+
+// SetSubagentHandler lets the subagent tool delegate to a fresh conversation. A runtime without one neither offers nor runs subagents, so nesting stops at one level.
+func (r *Runtime) SetSubagentHandler(fn func(ctx context.Context, task string) (string, error)) {
+	r.subagent = fn
+}
+
+// SetSkillLoader lets the skill tool load a workspace skill by id.
+func (r *Runtime) SetSkillLoader(fn func(id string) (string, bool)) {
+	r.skill = fn
+}
+
+// SetSearchProvider decides how the websearch tool searches.
+func (r *Runtime) SetSearchProvider(provider SearchProvider) {
+	r.search = provider
+}
+
+// SetBackupHandler lets changing tools remember a file's prior content under the call that is about to change it.
+func (r *Runtime) SetBackupHandler(fn func(conversationID uint64, toolCallID, path string, existed bool, body string) error) {
+	r.backup = fn
+}
+
+// SetNestedInstructions lets the read tool prepend a directory's own instruction files the first time a run reads under it.
+func (r *Runtime) SetNestedInstructions(fn func(path string) string) {
+	r.nested = fn
+}
+
+// markNested reports whether path's directory is new to this run.
+func (r *Runtime) markNested(path string) bool {
+	dir := filepath.Dir(path)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.nestedSeen[dir] {
+		return false
+	}
+	r.nestedSeen[dir] = true
+	return true
+}
+
+// planDenied are the tools a plan run never offers or runs.
+var planDenied = map[string]bool{"edit": true, "write": true, "shell": true}
+
 // Tools returns the definitions sent to the model.
 func (r *Runtime) Tools() []agent.ToolDef {
 	out := make([]agent.ToolDef, 0, len(r.tools))
 	for _, item := range r.tools {
+		if r.plan && planDenied[item.Name()] {
+			continue
+		}
+		if item.Name() == "subagent" && r.subagent == nil {
+			continue
+		}
 		out = append(out, item.Definition())
 	}
 	return out
@@ -99,8 +177,31 @@ func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolR
 	if len(input) == 0 {
 		input = json.RawMessage("{}")
 	}
+	if r.plan && planDenied[call.Name] {
+		return agent.ToolResult{}, fmt.Errorf("the %s tool is not available in plan mode", call.Name)
+	}
 	env := r.env
 	env.CallID = call.ID
+	env.Search = r.search
+	env.Skill = r.skill
+	env.Subagent = r.subagent
+	if r.backup != nil {
+		backup := r.backup
+		conversationID := r.env.ConversationID
+		callID := call.ID
+		env.Backup = func(path string, existed bool, body string) error {
+			return backup(conversationID, callID, path, existed, body)
+		}
+	}
+	if r.nested != nil {
+		nested := r.nested
+		env.Nested = func(path string) string {
+			if !r.markNested(path) {
+				return ""
+			}
+			return nested(path)
+		}
+	}
 	requests, err := item.Requests(input, env)
 	if err != nil {
 		return agent.ToolResult{}, err

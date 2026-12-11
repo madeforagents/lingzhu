@@ -2,7 +2,7 @@ package permission
 
 import "testing"
 
-// Everything is allowed by default except writing outside the workspace, as opencode allows every action and only external access is configurable.
+// Everything is allowed by default except writing outside the workspace and reading env files, as opencode allows every action and only external access is configurable.
 func TestDefaults(t *testing.T) {
 	tests := []struct {
 		action, resource string
@@ -10,7 +10,8 @@ func TestDefaults(t *testing.T) {
 	}{
 		{"read", "main.go", Allow},
 		{"read", "C:/Users/me/.ssh/id_rsa", Allow},
-		{"read", "config/.env", Allow},
+		{"read", "config/.env", Ask},
+		{"read", "config/.env.example", Allow},
 		{"glob", "**/*.go", Allow},
 		{"grep", "func main", Allow},
 		{"edit", "main.go", Allow},

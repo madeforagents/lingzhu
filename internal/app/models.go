@@ -73,17 +73,42 @@ func (a *App) modelSupportsTools(conv *agent.Conversation) bool {
 	return model.Tools
 }
 
-// modelLimits returns the context window and output limit of conv's model, or zeros when its provider does not list them.
+// modelLimits returns the context window and output limit of conv's model: its provider's numbers, else the catalog's, else zeros when neither knows.
 func (a *App) modelLimits(conv *agent.Conversation) (contextWindow, maxOutput int) {
 	ref := a.modelRef(conv)
 	cfg, ok := a.providerByID(ref.Provider)
 	if !ok {
 		return 0, 0
 	}
-	if model, ok := cfg.Model(ref.Model); ok {
+	if model, ok := cfg.Model(ref.Model); ok && (model.ContextWindow != 0 || model.MaxOutput != 0) {
 		return model.ContextWindow, model.MaxOutput
 	}
+	if info, ok := a.catalog.LookupInfo(cfg.ID, ref.Model); ok {
+		return info.ContextWindow, info.MaxOutput
+	}
 	return 0, 0
+}
+
+// costOf prices one model call's tokens from the catalog, in USD. Cached tokens bill at the cache price instead of the input price; a part the catalog does not price bills nothing.
+func (a *App) costOf(ref provider.Ref, tokens *agent.TokenUsage) float64 {
+	if tokens == nil || ref.Provider == "" || ref.Model == "" {
+		return 0
+	}
+	cfg, ok := a.providerByID(ref.Provider)
+	if !ok {
+		return 0
+	}
+	info, ok := a.catalog.LookupInfo(cfg.ID, ref.Model)
+	if !ok {
+		return 0
+	}
+	price := info.Cost
+	cost := float64(tokens.Output) * price.Output
+	cost += float64(tokens.CacheRead) * price.CacheRead
+	cost += float64(tokens.CacheWrite) * price.CacheWrite
+	plain := max(tokens.Input-tokens.CacheRead-tokens.CacheWrite, 0)
+	cost += float64(plain) * price.Input
+	return cost / 1_000_000
 }
 
 // modelLabel names what answers conv, or says that no model is available.

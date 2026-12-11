@@ -72,16 +72,16 @@ func TestStream(t *testing.T) {
 		t.Errorf("reasoning effort %q without a choice", req.body.ReasoningEffort)
 	}
 	want := []chatMessage{
-		{Role: "user", Content: "hi"},
-		{Role: "assistant", Content: "hello"},
-		{Role: "user", Content: "again"},
+		{Role: "user", Content: json.RawMessage(`"hi"`)},
+		{Role: "assistant", Content: json.RawMessage(`"hello"`)},
+		{Role: "user", Content: json.RawMessage(`"again"`)},
 	}
 	if len(req.body.Messages) != len(want) {
 		t.Fatalf("messages %+v", req.body.Messages)
 	}
 	for i, m := range want {
 		got := req.body.Messages[i]
-		if got.Role != m.Role || got.Content != m.Content {
+		if got.Role != m.Role || string(got.Content) != string(m.Content) {
 			t.Errorf("message %d is %+v, want %+v", i, got, m)
 		}
 	}

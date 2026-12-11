@@ -33,10 +33,24 @@ func message(host ChatHost, conv *agent.Conversation, m *agent.Message, copyable
 				ui.Spacer()
 				ui.Show(hovered, func() {
 					components.CopyButton(host.Copier(fmt.Sprintf("%d:%d:user", conv.ID, m.ID), m.Text))
+					fork := ui.ButtonBase().
+						Style(s.Height(24), s.Padding(0, 7), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).
+						Label(host.Text().ForkFromHere()).
+						Tooltip(host.Text().ForkFromHere())
+					fork.OnClick(func() { host.ForkMessage(conv, m.ID) })
+					fork.Children(func() {
+						ui.Text(host.Text().ForkFromHere()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					})
 				})
 				ui.Text(m.Text).
 					Selectable().
 					Style(s.Padding(8, 12), s.Radius(10), s.Background(s.Palette.Surface), s.MaxWidth(s.Percent(82)))
+				for _, part := range m.Parts {
+					if part.Type == agent.PartImage {
+						ui.Text("["+host.Text().ImageLabel()+"] "+part.Input).
+							Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
+					}
+				}
 			})
 		})
 		return
@@ -55,7 +69,7 @@ func message(host ChatHost, conv *agent.Conversation, m *agent.Message, copyable
 		if footer {
 			copyFooter(host, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), func() string { return m.Text }, func() bool {
 				return copyable && m.Done && body.Revealed().Get()
-			})
+			}, viewmodel.MessageCostLabel(m))
 		}
 	})
 }
@@ -91,17 +105,20 @@ func messagePart(host ChatHost, conv *agent.Conversation, part viewmodel.PartRef
 		if footer {
 			copyFooter(host, key, func() string { return part.Part.Text }, func() bool {
 				return copyable && part.Part.Status != agent.PartStreaming && body.Revealed().Get()
-			})
+			}, viewmodel.MessageCostLabel(part.Message))
 		}
 	})
 }
 
-// copyFooter is the quiet copy control under a block of text, which keeps its space while the text streams or the turn goes on.
-func copyFooter(host ChatHost, key string, text func() string, ready func() bool) {
-	ui.Row().Style(s.Width(s.Fill), s.Height(22), s.Margin(chatCopyGap, 0, 0, 0)).Children(func() {
+// copyFooter is the quiet copy control under a block of text, which keeps its space while the text streams or the turn goes on. It also names what the block's model calls cost, when that is known.
+func copyFooter(host ChatHost, key string, text func() string, ready func() bool, cost string) {
+	ui.Row().Style(s.Width(s.Fill), s.Height(22), s.Margin(chatCopyGap, 0, 0, 0), s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.Show(ready, func() {
 			components.CopyButton(host.CopierFunc(key, text))
 		})
+		if cost != "" {
+			ui.Text(cost).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		}
 	})
 }
 

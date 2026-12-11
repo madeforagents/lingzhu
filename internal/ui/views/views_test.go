@@ -12,21 +12,23 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The appearance dialog draws its text and closes through OnClose.
+// The appearance dialog draws its theme choices and closes through OnClose.
 func TestAppearanceDialog(t *testing.T) {
 	open := ui.NewSignal(true)
+	theme := ui.NewSignal("")
 	closed := false
+	text := locales.In("en")
 	tt := ui.NewTester(func() {
 		AppearanceDialog(AppearanceProps{
-			Open:        open,
-			Title:       "Appearance",
-			Placeholder: "Coming soon",
-			CloseLabel:  "Close",
-			OnClose:     func() { closed = true },
+			Open:       open,
+			Text:       text,
+			Theme:      theme,
+			ThemeNames: []string{"", "slate", "sepia"},
+			OnClose:    func() { closed = true },
 		})
 	}, 500, 400)
 	tt.Frame()
-	if !tt.HasText("Appearance") || !tt.HasText("Coming soon") {
+	if !tt.HasText("Appearance") || !tt.HasText("Warm") || !tt.HasText("Slate") || !tt.HasText("Sepia") {
 		t.Fatalf("texts %q", tt.Texts())
 	}
 	if err := tt.Click("Close"); err != nil {
