@@ -5,7 +5,7 @@ go 1.27.3
 tool github.com/egoist/mygo/cmd/mygo
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.2
+	github.com/egoist/mygo v1.0.0-beta.11
 	golang.org/x/net v0.59.0
 	modernc.org/sqlite v1.62.0
 )

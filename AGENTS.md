@@ -4,7 +4,7 @@
 
 ## 技术栈与命令
 
-- 技术栈：Lingzhu Agent（灵珠），Go 1.27.3+ + MyGo v1.0.0-beta.2（native UI）桌面应用；module `lingzhu`，无 cgo。
+- 技术栈：Lingzhu Agent（灵珠），Go 1.27.3+ + MyGo v1.0.0-beta.11（native UI）桌面应用；module `lingzhu`，无 cgo。
 - 常用命令：
   - `go tool mygo dev`
   - `go test ./...`

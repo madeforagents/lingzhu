@@ -25,9 +25,10 @@ const (
 func Shimmer(p ShimmerProps) ui.Element {
 	c := ui.Current()
 	runes := []rune(p.Text)
-	if len(runes) == 0 || c.Preferences().ReduceMotion {
+	if len(runes) == 0 {
 		return ui.RichText(func() { ui.Text(p.Text).Style(s.TextColor(p.Base)) })
 	}
+	still := ui.NewMemo(func() bool { return c.Preferences().ReduceMotion })
 	phase := ui.NewSignal(float64(0))
 	ui.OnFrame(func(f ui.Frame) bool {
 		period := float64(shimmerPeriod)
@@ -35,11 +36,15 @@ func Shimmer(p ShimmerProps) ui.Element {
 		return true
 	})
 	return ui.Spans(func() []ui.Span {
+		reduce := still.Get()
 		u := phase.Get() / float64(shimmerPeriod)
 		centre := u*(float64(len(runes))+2*shimmerWindow) - shimmerWindow
 		spans := make([]ui.Span, 0, len(runes))
 		for i, r := range runes {
 			lit := float32(max(0, 1-math.Abs(float64(i)+0.5-centre)/shimmerWindow))
+			if reduce {
+				lit = 0
+			}
 			spans = append(spans, ui.Span{Text: string(r), Style: s.TextColor(p.Base.Mix(p.Peak, lit*lit*(3-2*lit)))})
 		}
 		return spans

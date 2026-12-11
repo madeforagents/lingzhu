@@ -41,12 +41,7 @@ type ComposerProps struct {
 
 // Composer draws the floating message card: a borderless field, and below it the model chip and the contrast send or stop button. It fills the column its caller gives it.
 func Composer(p ComposerProps) {
-	c := ui.Current()
-	t := c.Theme()
-	shadow := s.RGBA(0, 0, 0, 0.06)
-	if t.Dark {
-		shadow = s.RGBA(0, 0, 0, 0.35)
-	}
+	shadow := s.LightDark(s.RGBA(0, 0, 0, 0.06), s.RGBA(0, 0, 0, 0.35))
 	empty := func() bool {
 		return p.Text == nil || strings.TrimSpace(p.Text.Get()) == ""
 	}

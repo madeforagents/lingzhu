@@ -91,8 +91,8 @@ func Sidebar(props SidebarProps) {
 				})
 			}, ui.PopoverMenuButtonOptions{
 				Placement: ui.Placement{Side: ui.SideTop, Align: s.Start},
-				Panel:     components.MenuPanelStyle(ui.Current().Theme()),
-				Item:      components.MenuItemStyle(ui.Current().Theme()),
+				Panel:     components.MenuPanelStyle(),
+				Item:      components.MenuItemStyle(),
 			})
 		})
 }

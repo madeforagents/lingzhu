@@ -29,7 +29,6 @@ func OpenAppButton(p OpenAppProps) {
 	if p.Current.Label == "" {
 		return
 	}
-	t := ui.Current().Theme()
 	parts := ui.SplitButton("")
 	parts.Group.Label(p.Current.Label).Style(s.Height(28))
 	parts.Group.Disabled(p.Busy)
@@ -59,7 +58,7 @@ func OpenAppButton(p OpenAppProps) {
 	}, ui.PopoverMenuButtonOptions{
 		Placement: ui.Placement{Side: ui.SideBottom, Align: s.End},
 		Open:      p.MenuOpen,
-		Panel:     MenuPanelStyle(t),
-		Item:      MenuItemStyle(t),
+		Panel:     MenuPanelStyle(),
+		Item:      MenuItemStyle(),
 	})
 }
