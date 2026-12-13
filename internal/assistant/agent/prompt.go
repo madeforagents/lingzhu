@@ -39,10 +39,16 @@ func systemPrompt(workspace string, tools []ToolDef, instructions string) string
 		b.WriteString("- When a task matches an available skill, load it with the skill tool before starting.\n")
 	}
 	if names["subagent"] {
-		b.WriteString("- Delegate self-contained research to the subagent tool when its reading would flood this conversation; give it a complete task, because it sees none of this history and cannot ask questions.\n")
+		b.WriteString("- Delegate self-contained research to the subagent tool when its reading would flood this conversation; give it a complete task, because it sees none of this history and cannot ask questions. For long or independent work, set its background option and keep working; its report arrives later.\n")
 	}
 	if names["git"] {
 		b.WriteString("- Use the git tool to read repository status, diffs, recent commits and branches; use shell only for git operations that change something.\n")
+	}
+	for name := range names {
+		if strings.HasPrefix(name, "mcp__") {
+			b.WriteString("- Tools named `mcp__<server>__<tool>` come from MCP servers the user configured; use them when they fit the task.\n")
+			break
+		}
 	}
 	b.WriteString("\n# Communication\n")
 	b.WriteString("- Use clear file paths when referring to files.\n")

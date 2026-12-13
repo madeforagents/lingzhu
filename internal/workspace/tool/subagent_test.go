@@ -9,8 +9,8 @@ import (
 // The tool forwards its task to the handler and reports the reply; without a handler it refuses.
 func TestSubagentTool(t *testing.T) {
 	env := testEnv(t)
-	handler := func(_ context.Context, task string) (string, error) {
-		return "report on " + task, nil
+	handler := func(_ context.Context, req SubagentRequest) (string, error) {
+		return "report on " + req.Task, nil
 	}
 	env.Subagent = handler
 	out := runTool(t, Subagent{}, env, subagentInput{Task: "the layout", Description: "layout"}).Output

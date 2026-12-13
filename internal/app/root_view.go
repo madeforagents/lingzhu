@@ -53,6 +53,7 @@ func (a *App) View() {
 					a.questionDialog()
 					a.appearanceDialog()
 					a.preferencesDialog()
+					a.mcpSettingsDialog()
 					a.renameDialog()
 				},
 			)

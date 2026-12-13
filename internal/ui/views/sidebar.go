@@ -33,6 +33,7 @@ type SidebarProps struct {
 	OnPreferences func()
 	OnAppearance  func()
 	OnSettings    func()
+	OnMCPSettings func()
 	OnCloseChat   func(uint64)
 	OnRenameChat  func(uint64)
 	OnForkChat    func(uint64)
@@ -91,6 +92,11 @@ func Sidebar(props SidebarProps) {
 				m.Item(props.Text.Model()).OnClick(func() {
 					if props.OnSettings != nil {
 						props.OnSettings()
+					}
+				})
+				m.Item(props.Text.McpServers()).OnClick(func() {
+					if props.OnMCPSettings != nil {
+						props.OnMCPSettings()
 					}
 				})
 			}, ui.PopoverMenuButtonOptions{

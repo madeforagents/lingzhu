@@ -1416,6 +1416,258 @@ func (msgs Messages) ToolSubagent() string {
 	return Catalog.Format(msgs.locale, "toolSubagent", nil)
 }
 
+// ToolMCP says "MCP"
+// in the language the app shows.
+func ToolMCP() string {
+	return i18n.Say(func(l string) string { return In(l).ToolMCP() })
+}
+
+// ToolMCP says "MCP"
+// in the language of msgs.
+func (msgs Messages) ToolMCP() string {
+	return Catalog.Format(msgs.locale, "toolMCP", nil)
+}
+
+// SubagentDone says "子代理已完成。"
+// in the language the app shows.
+func SubagentDone() string {
+	return i18n.Say(func(l string) string { return In(l).SubagentDone() })
+}
+
+// SubagentDone says "子代理已完成。"
+// in the language of msgs.
+func (msgs Messages) SubagentDone() string {
+	return Catalog.Format(msgs.locale, "subagentDone", nil)
+}
+
+// SubagentFailed says "子代理失败：{message}。"
+// in the language the app shows.
+//
+// A background subagent failed.
+func SubagentFailed(message string) string {
+	return i18n.Say(func(l string) string { return In(l).SubagentFailed(message) })
+}
+
+// SubagentFailed says "子代理失败：{message}。"
+// in the language of msgs.
+//
+// A background subagent failed.
+func (msgs Messages) SubagentFailed(message string) string {
+	return Catalog.Format(msgs.locale, "subagentFailed", map[string]any{"message": message})
+}
+
+// SubagentStopped says "子代理已停止：{reason}。"
+// in the language the app shows.
+//
+// A background subagent was stopped or timed out.
+func SubagentStopped(reason string) string {
+	return i18n.Say(func(l string) string { return In(l).SubagentStopped(reason) })
+}
+
+// SubagentStopped says "子代理已停止：{reason}。"
+// in the language of msgs.
+//
+// A background subagent was stopped or timed out.
+func (msgs Messages) SubagentStopped(reason string) string {
+	return Catalog.Format(msgs.locale, "subagentStopped", map[string]any{"reason": reason})
+}
+
+// McpServers says "MCP 服务器"
+// in the language the app shows.
+func McpServers() string {
+	return i18n.Say(func(l string) string { return In(l).McpServers() })
+}
+
+// McpServers says "MCP 服务器"
+// in the language of msgs.
+func (msgs Messages) McpServers() string {
+	return Catalog.Format(msgs.locale, "mcpServers", nil)
+}
+
+// McpAddServer says "添加服务器"
+// in the language the app shows.
+func McpAddServer() string {
+	return i18n.Say(func(l string) string { return In(l).McpAddServer() })
+}
+
+// McpAddServer says "添加服务器"
+// in the language of msgs.
+func (msgs Messages) McpAddServer() string {
+	return Catalog.Format(msgs.locale, "mcpAddServer", nil)
+}
+
+// McpName says "名称"
+// in the language the app shows.
+func McpName() string {
+	return i18n.Say(func(l string) string { return In(l).McpName() })
+}
+
+// McpName says "名称"
+// in the language of msgs.
+func (msgs Messages) McpName() string {
+	return Catalog.Format(msgs.locale, "mcpName", nil)
+}
+
+// McpCommand says "命令"
+// in the language the app shows.
+func McpCommand() string {
+	return i18n.Say(func(l string) string { return In(l).McpCommand() })
+}
+
+// McpCommand says "命令"
+// in the language of msgs.
+func (msgs Messages) McpCommand() string {
+	return Catalog.Format(msgs.locale, "mcpCommand", nil)
+}
+
+// McpArgs says "参数"
+// in the language the app shows.
+func McpArgs() string {
+	return i18n.Say(func(l string) string { return In(l).McpArgs() })
+}
+
+// McpArgs says "参数"
+// in the language of msgs.
+func (msgs Messages) McpArgs() string {
+	return Catalog.Format(msgs.locale, "mcpArgs", nil)
+}
+
+// McpEnv says "环境变量"
+// in the language the app shows.
+func McpEnv() string {
+	return i18n.Say(func(l string) string { return In(l).McpEnv() })
+}
+
+// McpEnv says "环境变量"
+// in the language of msgs.
+func (msgs Messages) McpEnv() string {
+	return Catalog.Format(msgs.locale, "mcpEnv", nil)
+}
+
+// McpEnvHint says "每行一个 KEY=VALUE；值只存入系统凭据库。"
+// in the language the app shows.
+func McpEnvHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpEnvHint() })
+}
+
+// McpEnvHint says "每行一个 KEY=VALUE；值只存入系统凭据库。"
+// in the language of msgs.
+func (msgs Messages) McpEnvHint() string {
+	return Catalog.Format(msgs.locale, "mcpEnvHint", nil)
+}
+
+// McpEnabled says "启用"
+// in the language the app shows.
+func McpEnabled() string {
+	return i18n.Say(func(l string) string { return In(l).McpEnabled() })
+}
+
+// McpEnabled says "启用"
+// in the language of msgs.
+func (msgs Messages) McpEnabled() string {
+	return Catalog.Format(msgs.locale, "mcpEnabled", nil)
+}
+
+// McpDelete says "删除服务器"
+// in the language the app shows.
+func McpDelete() string {
+	return i18n.Say(func(l string) string { return In(l).McpDelete() })
+}
+
+// McpDelete says "删除服务器"
+// in the language of msgs.
+func (msgs Messages) McpDelete() string {
+	return Catalog.Format(msgs.locale, "mcpDelete", nil)
+}
+
+// McpSave says "保存"
+// in the language the app shows.
+func McpSave() string {
+	return i18n.Say(func(l string) string { return In(l).McpSave() })
+}
+
+// McpSave says "保存"
+// in the language of msgs.
+func (msgs Messages) McpSave() string {
+	return Catalog.Format(msgs.locale, "mcpSave", nil)
+}
+
+// McpHint says "本地 MCP 服务器通过标准输入输出通信；每个工具首次调用时会询问授权。"
+// in the language the app shows.
+func McpHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpHint() })
+}
+
+// McpHint says "本地 MCP 服务器通过标准输入输出通信；每个工具首次调用时会询问授权。"
+// in the language of msgs.
+func (msgs Messages) McpHint() string {
+	return Catalog.Format(msgs.locale, "mcpHint", nil)
+}
+
+// McpToolsCount says "{n} 个工具"
+// in the language the app shows.
+//
+// How many tools an MCP server offers.
+func McpToolsCount(n int) string {
+	return i18n.Say(func(l string) string { return In(l).McpToolsCount(n) })
+}
+
+// McpToolsCount says "{n} 个工具"
+// in the language of msgs.
+//
+// How many tools an MCP server offers.
+func (msgs Messages) McpToolsCount(n int) string {
+	return Catalog.Format(msgs.locale, "mcpToolsCount", map[string]any{"n": n})
+}
+
+// McpStatusDisabled says "已停用"
+// in the language the app shows.
+func McpStatusDisabled() string {
+	return i18n.Say(func(l string) string { return In(l).McpStatusDisabled() })
+}
+
+// McpStatusDisabled says "已停用"
+// in the language of msgs.
+func (msgs Messages) McpStatusDisabled() string {
+	return Catalog.Format(msgs.locale, "mcpStatusDisabled", nil)
+}
+
+// McpStatusReady says "已连接"
+// in the language the app shows.
+func McpStatusReady() string {
+	return i18n.Say(func(l string) string { return In(l).McpStatusReady() })
+}
+
+// McpStatusReady says "已连接"
+// in the language of msgs.
+func (msgs Messages) McpStatusReady() string {
+	return Catalog.Format(msgs.locale, "mcpStatusReady", nil)
+}
+
+// McpStatusFailed says "连接失败"
+// in the language the app shows.
+func McpStatusFailed() string {
+	return i18n.Say(func(l string) string { return In(l).McpStatusFailed() })
+}
+
+// McpStatusFailed says "连接失败"
+// in the language of msgs.
+func (msgs Messages) McpStatusFailed() string {
+	return Catalog.Format(msgs.locale, "mcpStatusFailed", nil)
+}
+
+// McpStatusStarting says "连接中…"
+// in the language the app shows.
+func McpStatusStarting() string {
+	return i18n.Say(func(l string) string { return In(l).McpStatusStarting() })
+}
+
+// McpStatusStarting says "连接中…"
+// in the language of msgs.
+func (msgs Messages) McpStatusStarting() string {
+	return Catalog.Format(msgs.locale, "mcpStatusStarting", nil)
+}
+
 // Attach says "附件"
 // in the language the app shows.
 func Attach() string {

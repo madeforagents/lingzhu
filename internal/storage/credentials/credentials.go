@@ -29,6 +29,30 @@ func SaveKey(providerID, key string) error {
 	return mygo.Secrets.Set(KeyName(providerID), []byte(key))
 }
 
+// LoadEnv reads one MCP server's env values.
+func LoadEnv(server string) ([]byte, error) {
+	data, err := mygo.Secrets.Get(EnvKeyName(server))
+	if errors.Is(err, mygo.ErrSecretNotFound) {
+		return nil, nil
+	}
+	return data, err
+}
+
+// SaveEnv writes one MCP server's env values.
+func SaveEnv(server string, data []byte) error {
+	return mygo.Secrets.Set(EnvKeyName(server), data)
+}
+
+// DeleteEnv removes one MCP server's env values.
+func DeleteEnv(server string) error {
+	return mygo.Secrets.Delete(EnvKeyName(server))
+}
+
+// EnvKeyName is the credential store name for an MCP server's environment map.
+func EnvKeyName(server string) string {
+	return "mcp." + server + ".env"
+}
+
 // DeleteKey removes a provider's API key.
 func DeleteKey(providerID string) error {
 	return mygo.Secrets.Delete(KeyName(providerID))

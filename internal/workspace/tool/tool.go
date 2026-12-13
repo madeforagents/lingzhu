@@ -15,6 +15,7 @@ import (
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/permission"
 	"lingzhu/internal/workspace/job"
+	"lingzhu/internal/workspace/mcp"
 )
 
 // Env is where a tool runs.
@@ -38,7 +39,7 @@ type Env struct {
 	// Skill loads one skill's instructions by id.
 	Skill func(id string) (string, bool)
 	// Subagent runs a task in a fresh read-only conversation and returns its report.
-	Subagent func(ctx context.Context, task string) (string, error)
+	Subagent func(ctx context.Context, req SubagentRequest) (string, error)
 }
 
 // backupFile records a file's pre-change state when the app keeps backups; a failure stops the change, since it could not be undone.
@@ -69,7 +70,8 @@ type Runtime struct {
 	backup     func(conversationID uint64, toolCallID, path string, existed bool, body string) error
 	search     SearchProvider
 	skill      func(id string) (string, bool)
-	subagent   func(ctx context.Context, task string) (string, error)
+	subagent   func(ctx context.Context, req SubagentRequest) (string, error)
+	mcp        *mcp.Manager
 	mu         sync.Mutex
 	nestedSeen map[string]bool
 }
@@ -113,8 +115,13 @@ func (r *Runtime) SetPlanMode(plan bool) {
 }
 
 // SetSubagentHandler lets the subagent tool delegate to a fresh conversation. A runtime without one neither offers nor runs subagents, so nesting stops at one level.
-func (r *Runtime) SetSubagentHandler(fn func(ctx context.Context, task string) (string, error)) {
+func (r *Runtime) SetSubagentHandler(fn func(ctx context.Context, req SubagentRequest) (string, error)) {
 	r.subagent = fn
+}
+
+// SetMCP lets the runtime offer tools from MCP servers; plan runs never offer them.
+func (r *Runtime) SetMCP(manager *mcp.Manager) {
+	r.mcp = manager
 }
 
 // SetSkillLoader lets the skill tool load a workspace skill by id.
@@ -164,6 +171,11 @@ func (r *Runtime) Tools() []agent.ToolDef {
 		}
 		out = append(out, item.Definition())
 	}
+	if r.mcp != nil && !r.plan {
+		for _, ref := range r.mcp.Tools() {
+			out = append(out, NewMCPTool(r.mcp, ref).Definition())
+		}
+	}
 	return out
 }
 
@@ -171,7 +183,14 @@ func (r *Runtime) Tools() []agent.ToolDef {
 func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	item := r.find(call.Name)
 	if item == nil {
-		return agent.ToolResult{}, fmt.Errorf("unknown tool %q", call.Name)
+		if mt, ok := r.mcpTool(call.Name); ok {
+			if r.plan {
+				return agent.ToolResult{}, fmt.Errorf("the %s tool is not available in plan mode", call.Name)
+			}
+			item = mt
+		} else {
+			return agent.ToolResult{}, fmt.Errorf("unknown tool %q", call.Name)
+		}
 	}
 	input := json.RawMessage(strings.TrimSpace(call.Arguments))
 	if len(input) == 0 {

@@ -14,6 +14,7 @@ import (
 	"lingzhu/internal/storage/store"
 	"lingzhu/internal/workspace/instructions"
 	"lingzhu/internal/workspace/job"
+	"lingzhu/internal/workspace/mcp"
 	"lingzhu/internal/workspace/openapp"
 	"lingzhu/internal/workspace/tool"
 
@@ -42,6 +43,12 @@ type App struct {
 	queues *convqueue.Queue
 	// jobs runs shell commands in the background and reports each one to its conversation.
 	jobs *job.Manager
+	// mcp holds the configured MCP servers' connections; mcpConfigs is what the settings edit.
+	mcp        *mcp.Manager
+	mcpConfigs []mcp.Config
+	// subagents tracks background subagents by session id.
+	subagentMu sync.Mutex
+	subagents  map[string]*backgroundSubagent
 	// permission and question hold the requests waiting for the user, one at a time.
 	permission pending.Queue[permissionPrompt]
 	question   pending.Queue[questionPrompt]
@@ -145,6 +152,7 @@ func (a *App) Load() {
 		a.loadThemeVariant()
 		a.loadSearchProvider()
 	}
+	a.loadMCPServers()
 	a.loadCatalog()
 	a.cleanToolOutput()
 	a.loadChats()

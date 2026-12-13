@@ -24,6 +24,9 @@ func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog)
 	})
 	runtime.SetSkillLoader(func(id string) (string, bool) { return skillText(catalog, id) })
 	runtime.SetSubagentHandler(a.subagentHandler(conv))
+	if a.mcp != nil {
+		runtime.SetMCP(a.mcp)
+	}
 	if a.store != nil {
 		runtime.SetOutputSaver(a.store.SaveOutput)
 		runtime.SetBackupHandler(a.store.SaveFileBackup)

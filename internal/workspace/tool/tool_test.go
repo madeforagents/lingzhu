@@ -180,7 +180,7 @@ func TestToolSchemas(t *testing.T) {
 	if names["subagent"] {
 		t.Error("subagent offered without a handler")
 	}
-	runtime.SetSubagentHandler(func(context.Context, string) (string, error) { return "", nil })
+	runtime.SetSubagentHandler(func(context.Context, SubagentRequest) (string, error) { return "", nil })
 	found := false
 	for _, def := range runtime.Tools() {
 		if def.Name == "subagent" {

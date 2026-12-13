@@ -8,6 +8,7 @@ import (
 
 	"lingzhu/internal/assistant/permission"
 	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/workspace/mcp"
 )
 
 // LoadLastModel reads the model the user chose last, which conversations without one start from.
@@ -131,6 +132,36 @@ func (s *Store) SaveRecentWorkspaces(paths []string) error {
 	}
 	_, err = s.db.Exec(
 		"INSERT INTO app_state (key, value) VALUES ('recent_workspaces', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		string(data),
+	)
+	return err
+}
+
+// LoadMCPServers reads the configured MCP servers.
+func (s *Store) LoadMCPServers() ([]mcp.Config, error) {
+	var value string
+	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'mcp_servers'").Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []mcp.Config
+	if err := json.Unmarshal([]byte(value), &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SaveMCPServers writes the configured MCP servers.
+func (s *Store) SaveMCPServers(cfgs []mcp.Config) error {
+	data, err := json.Marshal(cfgs)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('mcp_servers', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
 		string(data),
 	)
 	return err

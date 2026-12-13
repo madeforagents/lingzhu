@@ -68,6 +68,9 @@ func RelativeTime(t, now time.Time, text locales.Messages) string {
 
 // ToolLabel names a tool in the interface.
 func ToolLabel(name string, text locales.Messages) string {
+	if server, _, ok := toolpkg.MCPServerOf(name); ok {
+		return text.ToolMCP() + " " + server
+	}
 	switch name {
 	case "read":
 		return text.ToolRead()
@@ -101,6 +104,9 @@ func ToolLabel(name string, text locales.Messages) string {
 
 // ToolSummary is the short argument a tool row shows beside its name.
 func ToolSummary(name, input string) string {
+	if _, tool, ok := toolpkg.MCPServerOf(name); ok {
+		return tool
+	}
 	switch name {
 	case "question":
 		var asked struct {

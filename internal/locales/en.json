@@ -149,6 +149,44 @@
   "toolWebSearch": "Search",
   "toolSkill": "Skill",
   "toolSubagent": "Subagent",
+  "toolMCP": "MCP",
+  "subagentDone": "Subagent finished.",
+  "subagentFailed": "Subagent failed: {message}.",
+  "@subagentFailed": {
+    "description": "A background subagent failed.",
+    "placeholders": {
+      "message": { "type": "String", "example": "the subagent failed" }
+    }
+  },
+  "subagentStopped": "Subagent stopped: {reason}.",
+  "@subagentStopped": {
+    "description": "A background subagent was stopped or timed out.",
+    "placeholders": {
+      "reason": { "type": "String", "example": "context deadline exceeded" }
+    }
+  },
+  "mcpServers": "MCP servers",
+  "mcpAddServer": "Add server",
+  "mcpName": "Name",
+  "mcpCommand": "Command",
+  "mcpArgs": "Arguments",
+  "mcpEnv": "Environment",
+  "mcpEnvHint": "One KEY=VALUE per line; values go only to the system credential store.",
+  "mcpEnabled": "Enabled",
+  "mcpDelete": "Delete server",
+  "mcpSave": "Save",
+  "mcpHint": "Local MCP servers speak over stdin and stdout; each tool asks for approval the first time it runs.",
+  "mcpToolsCount": "{n} tools",
+  "@mcpToolsCount": {
+    "description": "How many tools an MCP server offers.",
+    "placeholders": {
+      "n": { "type": "int", "example": "3" }
+    }
+  },
+  "mcpStatusDisabled": "Disabled",
+  "mcpStatusReady": "Connected",
+  "mcpStatusFailed": "Connection failed",
+  "mcpStatusStarting": "Connecting…",
   "attach": "Attach",
   "imageLabel": "Image",
   "errImageUnsupported": "This model does not accept images.",

@@ -99,6 +99,8 @@ const (
 const (
 	// NoticeBackground is a background command that ended.
 	NoticeBackground = "background"
+	// NoticeSubagent is a background subagent that ended.
+	NoticeSubagent = "subagent"
 )
 
 // Notice outcomes.

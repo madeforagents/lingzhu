@@ -42,6 +42,7 @@ type viewState struct {
 
 	search      searchView
 	settings    settingsView
+	mcp         mcpView
 	modelPicker modelPickerView
 	openApp     openAppView
 	background  map[uint64]*ui.Signal[bool]
@@ -96,6 +97,7 @@ func newViewState() viewState {
 		search:          newSearchView(),
 		modelPicker:     newModelPickerView(),
 		settings:        newSettingsView(),
+		mcp:             newMCPView(),
 	}
 }
 

@@ -40,6 +40,7 @@ func (a *App) sidebar() {
 		OnPreferences: a.openPreferences,
 		OnAppearance:  func() { a.view.appearanceOpen.Set(true) },
 		OnSettings:    a.openSettings,
+		OnMCPSettings: a.openMCPSettings,
 		OnCloseChat:   a.closeChat,
 		OnRenameChat:  a.openRename,
 		OnForkChat:    func(id uint64) { a.forkChat(id, 0) },

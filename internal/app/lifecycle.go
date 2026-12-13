@@ -9,6 +9,10 @@ func (a *App) Close() {
 		a.instr.Close()
 	}
 	a.closed = true
+	a.stopBackgroundSubagents()
+	if a.mcp != nil {
+		a.mcp.Close()
+	}
 	if a.jobs != nil {
 		a.jobs.Close()
 	}

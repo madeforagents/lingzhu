@@ -164,6 +164,44 @@
   "toolWebSearch": "搜索",
   "toolSkill": "技能",
   "toolSubagent": "子代理",
+  "toolMCP": "MCP",
+  "subagentDone": "子代理已完成。",
+  "subagentFailed": "子代理失败：{message}。",
+  "@subagentFailed": {
+    "description": "A background subagent failed.",
+    "placeholders": {
+      "message": { "type": "String", "example": "the subagent failed" }
+    }
+  },
+  "subagentStopped": "子代理已停止：{reason}。",
+  "@subagentStopped": {
+    "description": "A background subagent was stopped or timed out.",
+    "placeholders": {
+      "reason": { "type": "String", "example": "context deadline exceeded" }
+    }
+  },
+  "mcpServers": "MCP 服务器",
+  "mcpAddServer": "添加服务器",
+  "mcpName": "名称",
+  "mcpCommand": "命令",
+  "mcpArgs": "参数",
+  "mcpEnv": "环境变量",
+  "mcpEnvHint": "每行一个 KEY=VALUE；值只存入系统凭据库。",
+  "mcpEnabled": "启用",
+  "mcpDelete": "删除服务器",
+  "mcpSave": "保存",
+  "mcpHint": "本地 MCP 服务器通过标准输入输出通信；每个工具首次调用时会询问授权。",
+  "mcpToolsCount": "{n} 个工具",
+  "@mcpToolsCount": {
+    "description": "How many tools an MCP server offers.",
+    "placeholders": {
+      "n": { "type": "int", "example": "3" }
+    }
+  },
+  "mcpStatusDisabled": "已停用",
+  "mcpStatusReady": "已连接",
+  "mcpStatusFailed": "连接失败",
+  "mcpStatusStarting": "连接中…",
   "attach": "附件",
   "imageLabel": "图片",
   "errImageUnsupported": "当前模型不接受图片。",
