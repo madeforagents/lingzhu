@@ -58,6 +58,10 @@ type ChatHost interface {
 	MentionIndex(*agent.Conversation) int
 	MentionKey(*agent.Conversation, ui.Key) bool
 	MentionPick(*agent.Conversation, int)
+	CommandItems(*agent.Conversation) []components.CommandSuggestion
+	CommandIndex(*agent.Conversation) int
+	CommandKey(*agent.Conversation, ui.Key) bool
+	CommandPick(*agent.Conversation, int)
 	HistoryMove(*agent.Conversation, bool) (string, bool)
 	UndoFrom(*agent.Conversation, uint64)
 	AttachmentNames(*agent.Conversation) []string
@@ -388,6 +392,10 @@ func composer(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string])
 		MentionIndex:       func() int { return host.MentionIndex(conv) },
 		OnMentionKey:       func(key ui.Key) bool { return host.MentionKey(conv, key) },
 		OnMentionPick:      func(index int) { host.MentionPick(conv, index) },
+		CommandItems:       func() []components.CommandSuggestion { rev.Get(); return host.CommandItems(conv) },
+		CommandIndex:       func() int { return host.CommandIndex(conv) },
+		OnCommandKey:       func(key ui.Key) bool { return host.CommandKey(conv, key) },
+		OnCommandPick:      func(index int) { host.CommandPick(conv, index) },
 		OnHistory:          func(up bool) (string, bool) { return host.HistoryMove(conv, up) },
 		Attachments:        func() []string { rev.Get(); return host.AttachmentNames(conv) },
 		AttachLabel:        text.Attach(),

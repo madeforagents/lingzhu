@@ -7,6 +7,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// CommandSuggestion is one slash command the composer offers.
+type CommandSuggestion struct {
+	Name        string
+	Description string
+}
+
 // ComposerProps is the message composer: the draft it edits, what it says about the model, and what sending, stopping and choosing a model do.
 type ComposerProps struct {
 	// Text is the draft the field edits.
@@ -46,6 +52,11 @@ type ComposerProps struct {
 	MentionIndex  func() int
 	OnMentionKey  func(key ui.Key) bool
 	OnMentionPick func(index int)
+	// CommandItems lists slash commands for a draft that starts with /name; CommandIndex picks one. OnCommandKey takes up, down, tab and enter while suggestions show, and OnCommandPick accepts one by mouse.
+	CommandItems  func() []CommandSuggestion
+	CommandIndex  func() int
+	OnCommandKey  func(key ui.Key) bool
+	OnCommandPick func(index int)
 	// OnHistory moves through sent prompts on up and down, returning the draft to show and whether the key was taken.
 	OnHistory func(up bool) (string, bool)
 	// Attachments names the pictures waiting to ride on the next send; OnAttach picks more, OnRemoveAttachment drops one by index.
@@ -92,6 +103,9 @@ func Composer(p ComposerProps) {
 			if p.OnMentionKey != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyTab || k.Key == ui.KeyEnter) && p.OnMentionKey(k.Key) {
 				return true
 			}
+			if p.OnCommandKey != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyTab || k.Key == ui.KeyEnter) && p.OnCommandKey(k.Key) {
+				return true
+			}
 			if p.OnHistory != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
 				if text, ok := p.OnHistory(k.Key == ui.KeyUp); ok {
 					k.SetText(text)
@@ -124,6 +138,9 @@ func Composer(p ComposerProps) {
 		)
 		if p.MentionItems != nil {
 			mentionPopup(p)
+		}
+		if p.CommandItems != nil {
+			commandPopup(p)
 		}
 		ui.Dynamic(func() {
 			ui.Row().Style(s.Height(32), s.Align(s.Center), s.Gap(2)).Children(func() {
@@ -289,6 +306,49 @@ func attachmentRow(p ComposerProps) {
 							SmallIcon("image").Style(s.TextColor(s.Palette.TextMuted))
 							ui.Text(name).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.MaxLines(1), s.MaxWidth(240))
 							SmallIcon("x").Style(s.TextColor(s.Palette.TextMuted))
+						})
+					}
+				})
+			})
+		},
+	)
+}
+
+// commandPopup lists the slash commands matching a draft that starts with /name.
+func commandPopup(p ComposerProps) {
+	ui.Show(
+		func() bool { return len(p.CommandItems()) > 0 },
+		func() {
+			ui.Dynamic(func() {
+				items := p.CommandItems()
+				index := 0
+				if p.CommandIndex != nil {
+					index = p.CommandIndex()
+				}
+				ui.Column().Style(s.Gap(2), s.Padding(6, 0, 2, 0)).Children(func() {
+					for i, item := range items {
+						row := ui.ButtonBase().
+							Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8), s.Gap(8), s.Radius(6), s.Align(s.Center)).
+							Label("/" + item.Name + " " + item.Description)
+						if i == index {
+							row.Style(s.Background(OverlayPressed()))
+						} else {
+							row.Style(s.Hover(s.Background(OverlayHover())))
+						}
+						at := i
+						row.OnClick(func() {
+							if p.OnCommandPick != nil {
+								p.OnCommandPick(at)
+							}
+						})
+						row.Children(func() {
+							SmallIcon("terminal").Style(s.TextColor(s.Palette.TextMuted))
+							ui.Text("/"+item.Name).
+								Style(s.Font("monospace"), s.FontSize(13), s.TextColor(s.Palette.Text), s.NoShrink(true))
+							if item.Description != "" {
+								ui.Text(item.Description).
+									Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+							}
 						})
 					}
 				})

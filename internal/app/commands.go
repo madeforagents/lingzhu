@@ -8,12 +8,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/permission"
+	"lingzhu/internal/locales"
 	"lingzhu/internal/workspace/skills"
 )
 
@@ -22,6 +24,102 @@ type slashCommand struct {
 	Name        string
 	Description string
 	Template    string
+}
+
+// builtinCommand is one action a /name prompt runs without asking the model.
+type builtinCommand struct {
+	Name        string
+	Description func(locales.Messages) string
+	Run         func(*App, *agent.Conversation)
+}
+
+// builtinCommands are the slash commands the app answers itself, in the order the palette lists them.
+var builtinCommands = []builtinCommand{
+	{Name: "new", Description: func(t locales.Messages) string { return t.NewChat() }, Run: func(a *App, _ *agent.Conversation) { a.newChat() }},
+	{Name: "model", Description: func(t locales.Messages) string { return t.Model() }, Run: func(a *App, conv *agent.Conversation) { a.openModelPicker(conv) }},
+	{Name: "search", Description: func(t locales.Messages) string { return t.SearchChats() }, Run: func(a *App, _ *agent.Conversation) { a.openSearch() }},
+	{Name: "settings", Description: func(t locales.Messages) string { return t.Settings() }, Run: func(a *App, _ *agent.Conversation) { a.openSettings() }},
+	{Name: "mcp", Description: func(t locales.Messages) string { return t.McpServers() }, Run: func(a *App, _ *agent.Conversation) { a.openMCPSettings() }},
+	{Name: "preferences", Description: func(t locales.Messages) string { return t.Preferences() }, Run: func(a *App, _ *agent.Conversation) { a.openPreferences() }},
+	{Name: "stop", Description: func(t locales.Messages) string { return t.Stop() }, Run: func(a *App, conv *agent.Conversation) { a.stop(conv) }},
+}
+
+// commandSuggestion is one slash command the composer offers.
+type commandSuggestion struct {
+	Name        string
+	Description string
+}
+
+// builtinCommandByName finds an app action by its slash name.
+func builtinCommandByName(name string) (builtinCommand, bool) {
+	for _, cmd := range builtinCommands {
+		if cmd.Name == name {
+			return cmd, true
+		}
+	}
+	return builtinCommand{}, false
+}
+
+// commandName returns the name of a prompt that is one slash command and nothing else.
+func commandName(text string) (string, bool) {
+	body, found := strings.CutPrefix(strings.TrimSpace(text), "/")
+	if !found || body == "" || strings.ContainsAny(body, " \t\n") {
+		return "", false
+	}
+	return body, true
+}
+
+// commandToken returns the query of a draft that starts with a slash command being typed.
+func commandToken(text string) (string, bool) {
+	body, found := strings.CutPrefix(text, "/")
+	if !found || strings.ContainsAny(body, " \t\n") {
+		return "", false
+	}
+	return body, true
+}
+
+// commandSuggestions lists the built-in and workspace slash commands matching query, built-ins first.
+func (a *App) commandSuggestions(conv *agent.Conversation, query string) []commandSuggestion {
+	query = strings.ToLower(query)
+	matches := func(name string) bool { return strings.HasPrefix(strings.ToLower(name), query) }
+	var out []commandSuggestion
+	for _, cmd := range builtinCommands {
+		if matches(cmd.Name) {
+			out = append(out, commandSuggestion{Name: cmd.Name, Description: cmd.Description(a.text)})
+		}
+	}
+	custom := discoverCommands(conv.Workspace, a.dataDir)
+	names := make([]string, 0, len(custom))
+	for name := range custom {
+		if _, builtin := builtinCommandByName(name); !builtin {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		if !matches(name) {
+			continue
+		}
+		out = append(out, commandSuggestion{Name: name, Description: custom[name].Description})
+	}
+	if len(out) > 8 {
+		out = out[:8]
+	}
+	return out
+}
+
+// runBuiltinCommand runs a prompt that is exactly one app action and reports whether it was one.
+func (a *App) runBuiltinCommand(conv *agent.Conversation, text string) bool {
+	name, ok := commandName(text)
+	if !ok {
+		return false
+	}
+	cmd, ok := builtinCommandByName(name)
+	if !ok {
+		return false
+	}
+	cmd.Run(a, conv)
+	return true
 }
 
 // discoverCommands reads the commands a workspace sees, project commands winning over global ones per name.

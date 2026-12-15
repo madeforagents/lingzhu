@@ -64,6 +64,7 @@ func (a *App) enqueueQuestion(prompt *questionPrompt) bool {
 	}
 	a.update(func() {
 		a.question.Enqueue(prompt)
+		a.questionWaiting(prompt.convID)
 	})
 	return true
 }

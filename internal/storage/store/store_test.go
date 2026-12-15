@@ -1071,6 +1071,26 @@ func TestCleanupUnusedOutputs(t *testing.T) {
 	}
 }
 
+// Desktop notifications are on until the user turns them off, and the choice survives a reopen.
+func TestNotificationsSetting(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	on, err := s.LoadNotifications()
+	if err != nil || !on {
+		t.Fatalf("default %v, %v", on, err)
+	}
+	if err := s.SaveNotifications(false); err != nil {
+		t.Fatal(err)
+	}
+	on, err = s.LoadNotifications()
+	if err != nil || on {
+		t.Errorf("after saving off %v, %v", on, err)
+	}
+}
+
 // Replacing and deleting messages drops rows the conversation no longer holds.
 func TestReplaceAndDeleteMessages(t *testing.T) {
 	s, err := Open(t.TempDir())

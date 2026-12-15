@@ -15,6 +15,7 @@ func main() {
 		return
 	}
 	a := app.New()
+	mygo.App.OnNotificationClick(a.NotificationClicked)
 	mygo.App.OnSecondInstance(func([]string, string) {
 		a.Focus()
 	})
@@ -34,6 +35,7 @@ func main() {
 			BackgroundColor:   components.WindowBackground,
 			Content:           ui.View(a.View),
 		})
+		a.Win.OnFocus(a.ClearAttention)
 		a.StartModelRefresh()
 		a.StartCatalogRefresh()
 	})

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // Templates fill positional arguments, run shell blocks through the given runner, and append bare arguments.
@@ -34,6 +36,72 @@ func TestExpandCommand(t *testing.T) {
 	headers := map[string]string{"Authorization": "Bearer token", "X-Test": "yes"}
 	if got := parseMCPHeaders(formatMCPHeaders(headers)); !maps.Equal(got, headers) {
 		t.Errorf("MCP headers round trip %q", got)
+	}
+}
+
+// Built-in commands run as app actions without reaching the model.
+func TestBuiltinSlashCommand(t *testing.T) {
+	a := newTestApp(t)
+	conv := a.current()
+	if !a.send(conv, "/new") {
+		t.Fatal("send refused /new")
+	}
+	if len(conv.Messages) != 0 {
+		t.Errorf("built-in command added messages %+v", conv.Messages)
+	}
+	if current := a.current(); current == nil || current.ID == conv.ID {
+		t.Errorf("current %+v after /new", current)
+	}
+}
+
+// Slash suggestions list matching built-ins and workspace commands, built-ins first.
+func TestCommandSuggestions(t *testing.T) {
+	a := newTestApp(t)
+	conv := a.current()
+	conv.Workspace = t.TempDir()
+	path := filepath.Join(conv.Workspace, ".lingzhu", "commands", "review.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("---\ndescription: review a file\n---\nReview it.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	items := a.commandSuggestions(conv, "mo")
+	if len(items) != 1 || items[0].Name != "model" || items[0].Description != a.text.Model() {
+		t.Errorf("model suggestions %+v", items)
+	}
+	items = a.commandSuggestions(conv, "")
+	names := make([]string, len(items))
+	for i, item := range items {
+		names[i] = item.Name
+	}
+	if !slices.Contains(names, "new") || !slices.Contains(names, "review") {
+		t.Errorf("suggestions %q", names)
+	}
+	if names[0] != "new" || names[len(names)-1] != "review" {
+		t.Errorf("suggestion order %q", names)
+	}
+	if _, ok := commandToken("/model x"); ok {
+		t.Error("arguments ended the command token")
+	}
+	if query, ok := commandToken("/mod"); !ok || query != "mod" {
+		t.Errorf("token %q, %v", query, ok)
+	}
+}
+
+// The composer lists slash commands while the draft starts with one.
+func TestSlashCommandPalette(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.View, 1000, 700)
+	a.view.draftFor(a.current()).Set("/")
+	tt.Frame()
+	if !tt.HasText("/new") || !tt.HasText("/model") {
+		t.Errorf("no slash commands in %q", tt.Texts())
+	}
+	a.view.draftFor(a.current()).Set("/mod")
+	tt.Frame()
+	if !tt.HasText("/model") || tt.HasText("/new") {
+		t.Errorf("filtered slash commands %q", tt.Texts())
 	}
 }
 

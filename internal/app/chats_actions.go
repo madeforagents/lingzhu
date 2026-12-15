@@ -76,6 +76,7 @@ func (a *App) closeChat(id uint64) {
 	target.Queued = nil
 	a.queues.Clear(id)
 	a.dropDraftSave(id)
+	a.forgetAttention(id)
 	if target.Temporary {
 		a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
 		delete(a.attachments, id)
@@ -112,6 +113,9 @@ func (a *App) closeChat(id uint64) {
 
 // send expands a slash command when the text is one, then sends it; a template with shell blocks expands off the UI thread.
 func (a *App) send(conv *agent.Conversation, text string) bool {
+	if a.runBuiltinCommand(conv, text) {
+		return true
+	}
 	if conv.Busy() {
 		return false
 	}
@@ -258,6 +262,7 @@ func (a *App) deleteChatForever(id uint64) {
 	target.Stop()
 	a.queues.Clear(id)
 	a.dropDraftSave(id)
+	a.forgetAttention(id)
 	delete(a.attachments, id)
 	a.saveAttachments()
 	a.forgetChatView(id)
@@ -352,6 +357,9 @@ func (a *App) finishTurn(conv *agent.Conversation, async bool) {
 		a.maybeGenerateTitle(conv)
 		if async {
 			a.afterTurn(conv)
+		}
+		if !conv.Busy() {
+			a.turnFinished(conv)
 		}
 	})
 }

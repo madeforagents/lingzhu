@@ -114,6 +114,7 @@ func (a *App) enqueuePermission(prompt *permissionPrompt) bool {
 	}
 	a.update(func() {
 		a.permission.Enqueue(prompt)
+		a.permissionWaiting(prompt.convID)
 	})
 	return true
 }

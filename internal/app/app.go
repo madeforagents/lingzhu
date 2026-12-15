@@ -58,6 +58,8 @@ type App struct {
 	histories map[uint64]*historyState
 	// mentionIndex holds each conversation's chosen @mention suggestion.
 	mentionIndex map[uint64]int
+	// commandIndex holds each conversation's chosen /command suggestion.
+	commandIndex map[uint64]int
 	// workspaceFiles caches each workspace's file list for @mentions.
 	workspaceFiles map[string][]string
 	// attachments holds each conversation's pictures waiting for its next send.
@@ -80,9 +82,19 @@ type App struct {
 	permissionAnswer func(permission.Request) permission.Decision
 	// questionAnswer answers the question tool without a window, as tests do.
 	questionAnswer func([]tool.QuestionPrompt) ([][]string, error)
-	text           locales.Messages
-	language       string
-	lister         modelLister
+	// notifications says whether desktop notifications may show; notify hands one to the system, as tests replace.
+	notifications bool
+	notify        func(desktopNotification)
+	// focused reports whether the window is in front, as tests replace.
+	focused func() bool
+	// attention counts the conversations whose replies finished while the window was away.
+	attention map[uint64]bool
+	// loaded says the conversations are read, so a notification click can open one; one that arrives earlier waits in pendingNotification.
+	loaded              bool
+	pendingNotification string
+	text                locales.Messages
+	language            string
+	lister              modelLister
 	// openAppLaunch starts a desktop application for a workspace; tests replace it.
 	openAppLaunch func(openapp.App, string) error
 	// modelTimer refreshes the providers' model lists periodically.
@@ -115,8 +127,11 @@ func New() *App {
 		catalogFetch:   fetchCatalog,
 		drafts:         map[uint64]*draftSave{},
 		outputs:        map[string]string{},
+		notifications:  true,
 		timelineStyle:  timelineGrouped,
 	}
+	a.notify = a.showDesktopNotification
+	a.focused = func() bool { return a.Win == nil || a.Win.IsFocused() }
 	a.queues = convqueue.NewQueue(a.send, a.wake, a.saveChats, a.conversation, func() bool { return a.closed })
 	a.jobs = job.NewManager(nil, a.backgroundDone)
 	a.useLanguage("")
@@ -151,6 +166,7 @@ func (a *App) Load() {
 		a.loadTimelineStyle()
 		a.loadThemeVariant()
 		a.loadSearchProvider()
+		a.loadNotificationChoice()
 	}
 	a.loadMCPServers()
 	a.loadCatalog()
@@ -159,4 +175,6 @@ func (a *App) Load() {
 	a.loadAttachments()
 	a.initDefaultWorkspace()
 	a.preloadInstructions()
+	a.loaded = true
+	a.openPendingNotification()
 }

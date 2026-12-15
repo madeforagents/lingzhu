@@ -506,6 +506,90 @@ func (msgs Messages) PreferencesTimelineHint() string {
 	return Catalog.Format(msgs.locale, "preferencesTimelineHint", nil)
 }
 
+// PreferencesNotifications says "桌面通知"
+// in the language the app shows.
+func PreferencesNotifications() string {
+	return i18n.Say(func(l string) string { return In(l).PreferencesNotifications() })
+}
+
+// PreferencesNotifications says "桌面通知"
+// in the language of msgs.
+func (msgs Messages) PreferencesNotifications() string {
+	return Catalog.Format(msgs.locale, "preferencesNotifications", nil)
+}
+
+// PreferencesNotificationsEnabled says "通知"
+// in the language the app shows.
+func PreferencesNotificationsEnabled() string {
+	return i18n.Say(func(l string) string { return In(l).PreferencesNotificationsEnabled() })
+}
+
+// PreferencesNotificationsEnabled says "通知"
+// in the language of msgs.
+func (msgs Messages) PreferencesNotificationsEnabled() string {
+	return Catalog.Format(msgs.locale, "preferencesNotificationsEnabled", nil)
+}
+
+// PreferencesNotificationsHint says "窗口在后台时，回复完成或需要你确认时发送系统通知。"
+// in the language the app shows.
+func PreferencesNotificationsHint() string {
+	return i18n.Say(func(l string) string { return In(l).PreferencesNotificationsHint() })
+}
+
+// PreferencesNotificationsHint says "窗口在后台时，回复完成或需要你确认时发送系统通知。"
+// in the language of msgs.
+func (msgs Messages) PreferencesNotificationsHint() string {
+	return Catalog.Format(msgs.locale, "preferencesNotificationsHint", nil)
+}
+
+// NotificationReplyDone says "回复已完成"
+// in the language the app shows.
+func NotificationReplyDone() string {
+	return i18n.Say(func(l string) string { return In(l).NotificationReplyDone() })
+}
+
+// NotificationReplyDone says "回复已完成"
+// in the language of msgs.
+func (msgs Messages) NotificationReplyDone() string {
+	return Catalog.Format(msgs.locale, "notificationReplyDone", nil)
+}
+
+// NotificationReplyFailed says "回复因错误结束。"
+// in the language the app shows.
+func NotificationReplyFailed() string {
+	return i18n.Say(func(l string) string { return In(l).NotificationReplyFailed() })
+}
+
+// NotificationReplyFailed says "回复因错误结束。"
+// in the language of msgs.
+func (msgs Messages) NotificationReplyFailed() string {
+	return Catalog.Format(msgs.locale, "notificationReplyFailed", nil)
+}
+
+// NotificationApproval says "等待你的确认。"
+// in the language the app shows.
+func NotificationApproval() string {
+	return i18n.Say(func(l string) string { return In(l).NotificationApproval() })
+}
+
+// NotificationApproval says "等待你的确认。"
+// in the language of msgs.
+func (msgs Messages) NotificationApproval() string {
+	return Catalog.Format(msgs.locale, "notificationApproval", nil)
+}
+
+// NotificationQuestion says "等待你的回答。"
+// in the language the app shows.
+func NotificationQuestion() string {
+	return i18n.Say(func(l string) string { return In(l).NotificationQuestion() })
+}
+
+// NotificationQuestion says "等待你的回答。"
+// in the language of msgs.
+func (msgs Messages) NotificationQuestion() string {
+	return Catalog.Format(msgs.locale, "notificationQuestion", nil)
+}
+
 // PermissionRules says "保存的授权"
 // in the language the app shows.
 func PermissionRules() string {

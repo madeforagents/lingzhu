@@ -107,6 +107,32 @@ func (s *Store) SaveWebSearchProvider(provider string) error {
 	return err
 }
 
+// LoadNotifications reads whether desktop notifications may show, true until the user turns them off.
+func (s *Store) LoadNotifications() (bool, error) {
+	var value string
+	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'notifications'").Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	return value != "off", nil
+}
+
+// SaveNotifications writes whether desktop notifications may show.
+func (s *Store) SaveNotifications(enabled bool) error {
+	value := "on"
+	if !enabled {
+		value = "off"
+	}
+	_, err := s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('notifications', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		value,
+	)
+	return err
+}
+
 // LoadRecentWorkspaces reads the folders the user chose lately, newest first.
 func (s *Store) LoadRecentWorkspaces() ([]string, error) {
 	var value string

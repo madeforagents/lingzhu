@@ -17,6 +17,12 @@ func (a *App) View() {
 	ui.Shortcut(ui.Cmd, ui.KeyK, a.openSearch)
 	ui.Shortcut(ui.Ctrl, ui.KeyN, func() { a.newChat() })
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.newChat() })
+	ui.Shortcut(ui.Cmd, ui.KeyComma, a.openPreferences)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyM, func() {
+		if conv := a.current(); conv != nil {
+			a.openModelPicker(conv)
+		}
+	})
 	views.Root(views.RootProps{
 		Theme: a.view.theme,
 		TitleBar: components.TitleBarProps{

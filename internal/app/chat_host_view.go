@@ -184,6 +184,27 @@ func (h *chatHost) MentionKey(conv *agent.Conversation, key ui.Key) bool {
 // MentionPick accepts a suggestion by index.
 func (h *chatHost) MentionPick(conv *agent.Conversation, index int) { h.a.mentionPick(conv, index) }
 
+// CommandItems lists slash command suggestions for the draft.
+func (h *chatHost) CommandItems(conv *agent.Conversation) []components.CommandSuggestion {
+	items := h.a.commandItems(conv)
+	out := make([]components.CommandSuggestion, len(items))
+	for i, item := range items {
+		out[i] = components.CommandSuggestion{Name: item.Name, Description: item.Description}
+	}
+	return out
+}
+
+// CommandIndex returns the chosen slash command.
+func (h *chatHost) CommandIndex(conv *agent.Conversation) int { return h.a.commandIndexFor(conv) }
+
+// CommandKey handles slash command navigation keys.
+func (h *chatHost) CommandKey(conv *agent.Conversation, key ui.Key) bool {
+	return h.a.commandKey(conv, key)
+}
+
+// CommandPick accepts a slash command by index.
+func (h *chatHost) CommandPick(conv *agent.Conversation, index int) { h.a.commandPick(conv, index) }
+
 // HistoryMove walks sent prompts on up and down.
 func (h *chatHost) HistoryMove(conv *agent.Conversation, up bool) (string, bool) {
 	return h.a.historyMove(conv, up)

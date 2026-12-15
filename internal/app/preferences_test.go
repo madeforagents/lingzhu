@@ -48,6 +48,24 @@ func TestAppearanceDialog(t *testing.T) {
 	}
 }
 
+// Preferences turns desktop notifications off and keeps the choice.
+func TestPreferencesNotifications(t *testing.T) {
+	a := New()
+	tt := ui.NewTester(a.View, 1000, 700)
+	if err := tt.Click("设置"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("偏好设置"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(a.text.PreferencesNotificationsEnabled()); err != nil {
+		t.Fatal(err)
+	}
+	if a.notifications {
+		t.Error("desktop notifications stay on")
+	}
+}
+
 // Preferences switches the interface language at once.
 func TestPreferencesLanguage(t *testing.T) {
 	a := New()

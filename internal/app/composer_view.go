@@ -101,6 +101,92 @@ func (a *App) acceptMention(conv *agent.Conversation, path string) {
 	a.saveDraftText(conv)
 }
 
+// commandItemsPeek lists slash suggestions for the draft without subscribing to it, for key handling.
+func (a *App) commandItemsPeek(conv *agent.Conversation) ([]commandSuggestion, bool) {
+	draft := a.view.draftFor(conv).Peek()
+	query, ok := commandToken(draft)
+	if !ok {
+		return nil, false
+	}
+	return a.commandSuggestions(conv, query), true
+}
+
+// commandItems lists slash suggestions as a binding reads them.
+func (a *App) commandItems(conv *agent.Conversation) []commandSuggestion {
+	_ = a.view.draftFor(conv).Get()
+	items, _ := a.commandItemsPeek(conv)
+	return items
+}
+
+// commandIndexFor returns the clamped slash suggestion index for a conversation.
+func (a *App) commandIndexFor(conv *agent.Conversation) int {
+	items, _ := a.commandItemsPeek(conv)
+	if len(items) == 0 {
+		return 0
+	}
+	if a.commandIndex == nil {
+		a.commandIndex = map[uint64]int{}
+	}
+	return min(a.commandIndex[conv.ID], len(items)-1)
+}
+
+// setCommandIndex stores a conversation's chosen slash suggestion.
+func (a *App) setCommandIndex(id uint64, index int) {
+	if a.commandIndex == nil {
+		a.commandIndex = map[uint64]int{}
+	}
+	a.commandIndex[id] = index
+}
+
+// commandKey handles up, down, tab and enter while slash suggestions show.
+func (a *App) commandKey(conv *agent.Conversation, key ui.Key) bool {
+	items, ok := a.commandItemsPeek(conv)
+	if !ok || len(items) == 0 {
+		return false
+	}
+	idx := a.commandIndexFor(conv)
+	switch key {
+	case ui.KeyUp:
+		a.setCommandIndex(conv.ID, (idx-1+len(items))%len(items))
+		a.touch()
+		return true
+	case ui.KeyDown:
+		a.setCommandIndex(conv.ID, (idx+1)%len(items))
+		a.touch()
+		return true
+	case ui.KeyTab, ui.KeyEnter:
+		a.acceptCommand(conv, items[idx])
+		return true
+	}
+	return false
+}
+
+// acceptCommand runs a built-in command or completes a workspace command in the draft.
+func (a *App) acceptCommand(conv *agent.Conversation, item commandSuggestion) {
+	a.setCommandIndex(conv.ID, 0)
+	if cmd, ok := builtinCommandByName(item.Name); ok {
+		a.setDraftText(conv, "")
+		conv.Draft = ""
+		a.saveDraftText(conv)
+		cmd.Run(a, conv)
+		a.touch()
+		return
+	}
+	text := "/" + item.Name + " "
+	conv.Draft = text
+	a.setDraftText(conv, text)
+	a.saveDraftText(conv)
+}
+
+// commandPick accepts a slash suggestion by index.
+func (a *App) commandPick(conv *agent.Conversation, index int) {
+	items, _ := a.commandItemsPeek(conv)
+	if index < 0 || index >= len(items) {
+		return
+	}
+	a.acceptCommand(conv, items[index])
+}
+
 // setDraftText puts text into a conversation's composer.
 func (a *App) setDraftText(conv *agent.Conversation, text string) {
 	a.view.draftFor(conv).Set(text)
