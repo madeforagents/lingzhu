@@ -85,10 +85,9 @@ func (a *App) undoFrom(convID, messageID uint64) {
 	}
 	conv.Queued = nil
 	a.queues.Clear(conv.ID)
-	conv.Draft = prompt
+	a.setDraft(conv, prompt)
 	conv.UpdatedAt = time.Now()
 	a.forgetChatView(conv.ID)
-	a.setDraftText(conv, prompt)
 	a.saveChats()
 	a.deleteMessagesFrom(conv.ID, removedFirstID)
 	if restoreErr != nil {

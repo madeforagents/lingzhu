@@ -3,9 +3,9 @@ package views
 import (
 	"strconv"
 
-	"lingzhu/internal/assistant/provider"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
+	"lingzhu/internal/ui/viewmodel"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -15,7 +15,7 @@ import (
 type ProviderEntry struct {
 	ID        string
 	Name      string
-	Preset    provider.PresetID
+	Preset    viewmodel.PresetID
 	Connected bool
 	Custom    bool
 }
@@ -37,12 +37,12 @@ type SettingsProps struct {
 	Text          locales.Messages
 	Entries       func() []ProviderEntry
 	SelectedID    func() string
-	Preset        func() provider.PresetID
+	Preset        func() viewmodel.PresetID
 	Title         func() string
 	Description   func() string
 	KeyOptional   func() bool
 	Form          SettingsForm
-	Models        func() []provider.Model
+	Models        func() []viewmodel.ProviderModel
 	Loading       func() bool
 	IsNew         func() bool
 	ConfirmDelete func() bool
@@ -96,7 +96,7 @@ func providerList(props SettingsProps) {
 					}
 				})
 			})
-			if props.Preset() == provider.Custom && !props.IsNew() && props.ConfirmDelete() {
+			if props.Preset() == viewmodel.PresetCustom && !props.IsNew() && props.ConfirmDelete() {
 				ui.Text(props.Text.DeleteProviderHint()).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.LineHeight(1.4))
 			}
 		})
@@ -135,7 +135,7 @@ func providerRow(props SettingsProps, entry ProviderEntry) {
 // providerDetail draws the selected provider's form. A built-in provider only asks for its key; a custom provider also names its endpoint.
 func providerDetail(props SettingsProps) {
 	f := props.Form
-	custom := props.Preset() == provider.Custom
+	custom := props.Preset() == viewmodel.PresetCustom
 	ui.Column().Style(s.Gap(10)).Children(func() {
 		ui.Text(func() string { return props.Title() }).Style(s.FontSize(15), s.FontWeight(530))
 		ui.Text(props.Description()).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
@@ -156,7 +156,7 @@ func providerDetail(props SettingsProps) {
 			}
 			field := ui.Field(props.Text.ApiKey(), func() {
 				placeholder := "sk-…"
-				if props.Preset() == provider.OpenCodeGo {
+				if props.Preset() == viewmodel.PresetOpenCodeGo {
 					placeholder = "oc_sk_…"
 				}
 				in := components.QuietTextInput(f.Key).Placeholder(placeholder)
@@ -213,7 +213,7 @@ func providerDetail(props SettingsProps) {
 				ui.Text(props.Text.ModelsCount(strconv.Itoa(len(models)))).
 					Style(s.FontSize(13), s.FontWeight(s.Bold), s.Margin(4, 0, 0, 0))
 				ui.Column().Style(s.Gap(8)).Children(func() {
-					ui.For(models, func(model provider.Model) string { return model.ID }, func(model provider.Model) {
+					ui.For(models, func(model viewmodel.ProviderModel) string { return model.ID }, func(model viewmodel.ProviderModel) {
 						providerModelRow(props, model)
 					})
 				})
@@ -241,7 +241,7 @@ func providerDetail(props SettingsProps) {
 }
 
 // providerModelRow draws one model with a switch that shows it in the pickers.
-func providerModelRow(props SettingsProps, model provider.Model) {
+func providerModelRow(props SettingsProps, model viewmodel.ProviderModel) {
 	name := model.Name
 	if name == "" {
 		name = model.ID

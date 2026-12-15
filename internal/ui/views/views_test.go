@@ -3,11 +3,8 @@ package views
 import (
 	"testing"
 
-	"lingzhu/internal/assistant/agent"
-	"lingzhu/internal/assistant/permission"
-	"lingzhu/internal/assistant/provider"
 	"lingzhu/internal/locales"
-	"lingzhu/internal/workspace/job"
+	"lingzhu/internal/ui/viewmodel"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -43,7 +40,7 @@ func TestAppearanceDialog(t *testing.T) {
 func TestPermissionDialog(t *testing.T) {
 	text := locales.In("en")
 	open := ui.NewSignal(true)
-	decision := permission.Decision(-1)
+	decision := viewmodel.PermissionDecision(255)
 	tt := ui.NewTester(func() {
 		PermissionDialog(PermissionProps{
 			Open: open,
@@ -55,7 +52,7 @@ func TestPermissionDialog(t *testing.T) {
 				}
 			},
 			Text: text,
-			OnDecision: func(d permission.Decision) {
+			OnDecision: func(d viewmodel.PermissionDecision) {
 				decision = d
 			},
 		})
@@ -67,7 +64,7 @@ func TestPermissionDialog(t *testing.T) {
 	if err := tt.Click(text.PermissionOnce()); err != nil {
 		t.Fatal(err)
 	}
-	if decision != permission.AllowOnce {
+	if decision != viewmodel.AllowOnce {
 		t.Errorf("decision %v", decision)
 	}
 }
@@ -118,17 +115,18 @@ func TestSearchDialog(t *testing.T) {
 	query := ui.NewSignal("")
 	index := ui.NewSignal(0)
 	chosen := uint64(0)
-	conv := &agent.Conversation{ID: 7, Title: "SQL index"}
 	tt := ui.NewTester(func() {
 		SearchDialog(SearchProps{
 			Rev:   rev,
 			Open:  open,
 			Query: query,
 			Index: index,
-			Chats: func() []*agent.Conversation { return []*agent.Conversation{conv} },
-			Text:  text,
-			OnChoose: func(c *agent.Conversation) {
-				chosen = c.ID
+			Results: func(string) []viewmodel.SearchItem {
+				return []viewmodel.SearchItem{{ID: 7, Title: "SQL index"}}
+			},
+			Text: text,
+			OnChoose: func(id uint64) {
+				chosen = id
 			},
 		})
 	}, 1000, 700)
@@ -160,12 +158,12 @@ func TestSettingsDialog(t *testing.T) {
 			Text: text,
 			Entries: func() []ProviderEntry {
 				return []ProviderEntry{
-					{ID: "openai", Name: "OpenAI", Preset: provider.OpenAI},
-					{ID: "deepseek", Name: "DeepSeek", Preset: provider.DeepSeek},
+					{ID: "openai", Name: "OpenAI", Preset: viewmodel.PresetID("openai")},
+					{ID: "deepseek", Name: "DeepSeek", Preset: viewmodel.PresetID("deepseek")},
 				}
 			},
 			SelectedID:  func() string { return "openai" },
-			Preset:      func() provider.PresetID { return provider.OpenAI },
+			Preset:      func() viewmodel.PresetID { return viewmodel.PresetID("openai") },
 			Title:       func() string { return "OpenAI" },
 			Description: func() string { return "OpenAI models" },
 			KeyOptional: func() bool { return false },
@@ -177,7 +175,7 @@ func TestSettingsDialog(t *testing.T) {
 				Key:        key,
 				Advanced:   advanced,
 			},
-			Models:        func() []provider.Model { return nil },
+			Models:        func() []viewmodel.ProviderModel { return nil },
 			Loading:       func() bool { return false },
 			IsNew:         func() bool { return false },
 			ConfirmDelete: func() bool { return false },
@@ -265,7 +263,7 @@ func TestBackgroundTasks(t *testing.T) {
 	text := locales.In("en")
 	open := ui.NewSignal(false)
 	stopped := ""
-	jobs := []job.Record{
+	jobs := []viewmodel.BackgroundJob{
 		{ID: "job-1", Command: "go test ./..."},
 		{ID: "job-2", Command: "npm run dev", Stopping: true},
 	}
@@ -273,7 +271,7 @@ func TestBackgroundTasks(t *testing.T) {
 		BackgroundTasks(BackgroundProps{
 			Open: open,
 			Text: text,
-			Jobs: func() []job.Record { return jobs },
+			Jobs: func() []viewmodel.BackgroundJob { return jobs },
 			OnStop: func(id string) {
 				stopped = id
 			},

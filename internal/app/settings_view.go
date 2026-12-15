@@ -2,6 +2,7 @@ package app
 
 import (
 	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/ui/views"
 )
 
@@ -14,7 +15,7 @@ func (a *App) providerEntries() []views.ProviderEntry {
 		entry := views.ProviderEntry{
 			ID:        string(preset.ID),
 			Name:      preset.Name,
-			Preset:    preset.ID,
+			Preset:    viewmodel.PresetID(preset.ID),
 			Connected: connected,
 		}
 		if configured && cfg.Name != "" {
@@ -29,7 +30,7 @@ func (a *App) providerEntries() []views.ProviderEntry {
 		out = append(out, views.ProviderEntry{
 			ID:        cfg.ID,
 			Name:      cfg.Name,
-			Preset:    cfg.Preset,
+			Preset:    viewmodel.PresetID(cfg.Preset),
 			Connected: true,
 			Custom:    true,
 		})
@@ -77,7 +78,7 @@ func (a *App) settingsDialog() {
 			return a.providerEntries()
 		},
 		SelectedID:  func() string { return a.view.settings.form.id },
-		Preset:      func() provider.PresetID { return a.view.settings.form.preset },
+		Preset:      func() viewmodel.PresetID { return viewmodel.PresetID(a.view.settings.form.preset) },
 		Title:       a.providerTitle,
 		Description: a.providerDescription,
 		KeyOptional: func() bool { return !a.providerPreset().KeyRequired },
@@ -89,12 +90,19 @@ func (a *App) settingsDialog() {
 			Key:        a.view.settings.key,
 			Advanced:   a.view.settings.advanced,
 		},
-		Models: func() []provider.Model {
+		Models: func() []viewmodel.ProviderModel {
 			a.view.rev.Get()
+			var models []provider.Model
 			if cfg, ok := a.providerByID(a.view.settings.form.id); ok {
-				return cfg.Models
+				models = cfg.Models
+			} else {
+				models = a.view.settings.form.models
 			}
-			return a.view.settings.form.models
+			out := make([]viewmodel.ProviderModel, len(models))
+			for i, model := range models {
+				out[i] = viewmodel.ProviderModel{ID: model.ID, Name: model.Name, Disabled: model.Disabled}
+			}
+			return out
 		},
 		Loading:       func() bool { return a.providerStatus[a.view.settings.form.id].loading },
 		IsNew:         func() bool { return a.view.settings.form.isNew },

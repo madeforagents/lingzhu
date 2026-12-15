@@ -3,7 +3,6 @@ package views
 import (
 	"strings"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 
@@ -12,22 +11,22 @@ import (
 )
 
 // toolGroup draws thoughts and calls as one activity line; a lone question keeps its own row.
-func toolGroup(host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef) {
+func toolGroup(host ChatHost, convID uint64, tools []viewmodel.PartRef) {
 	if len(tools) == 0 {
 		return
 	}
-	if len(tools) == 1 && tools[0].Part.Type == agent.PartTool && tools[0].Part.Tool == "question" {
+	if len(tools) == 1 && tools[0].Part.Type == viewmodel.PartTool && tools[0].Part.Tool == "question" {
 		tool := tools[0]
-		toolRow(host, conv, tool.Message, tool.Part, tool.Index, false)
+		toolRow(host, convID, tool.Message, tool.Part, tool.Index, false)
 		return
 	}
-	activityGroup(host, conv, tools, viewmodel.ToolGroupLabel(tools, host.Text()))
+	activityGroup(host, convID, tools, viewmodel.ToolGroupLabel(tools, host.Text()))
 }
 
 // activityGroup draws a run of calls as one line with label, opening to the calls and thoughts it holds.
-func activityGroup(host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef, label string) {
+func activityGroup(host ChatHost, convID uint64, tools []viewmodel.PartRef, label string) {
 	first := tools[0]
-	key := viewmodel.ActivityKey(conv, first)
+	key := viewmodel.ActivityKey(convID, first)
 	open := host.OpenPart(key)
 	hovered := ui.NewSignal(false)
 
@@ -54,7 +53,7 @@ func activityGroup(host ChatHost, conv *agent.Conversation, tools []viewmodel.Pa
 		})
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
-			toolGroupDetails(host, conv, tools)
+			toolGroupDetails(host, convID, tools)
 		})
 	})
 }
@@ -70,15 +69,15 @@ func fileGroupLabel(host ChatHost, tools []viewmodel.PartRef) string {
 }
 
 // toolGroupDetails lists a group's calls and thoughts along the rail, each a row of its own.
-func toolGroupDetails(host ChatHost, conv *agent.Conversation, tools []viewmodel.PartRef) {
+func toolGroupDetails(host ChatHost, convID uint64, tools []viewmodel.PartRef) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(ChatRowPad, 0, 6, 0)).Children(func() {
 		railColumn(func() {
 			for _, tool := range tools {
-				if tool.Part.Type == agent.PartReasoning {
-					reasoningRow(host, conv, tool.Message, tool.Part, tool.Index, true)
+				if tool.Part.Type == viewmodel.PartReasoning {
+					reasoningRow(host, convID, tool.Message, tool.Part, tool.Index, true)
 					continue
 				}
-				toolRow(host, conv, tool.Message, tool.Part, tool.Index, true)
+				toolRow(host, convID, tool.Message, tool.Part, tool.Index, true)
 			}
 		})
 	})
@@ -90,19 +89,19 @@ func toolGroupStatus(host ChatHost, tools []viewmodel.PartRef) {
 	streaming, running := false, false
 	for _, tool := range tools {
 		part := tool.Part
-		if part.Type != agent.PartTool {
+		if part.Type != viewmodel.PartTool {
 			continue
 		}
 		switch part.Status {
-		case agent.PartStreaming:
+		case viewmodel.PartStreaming:
 			streaming = true
-		case agent.PartRunning:
+		case viewmodel.PartRunning:
 			running = true
-		case agent.PartError:
+		case viewmodel.PartError:
 			switch part.ErrorKind {
-			case agent.ErrorCanceled, agent.ErrorDismissed:
+			case viewmodel.ErrorCanceled, viewmodel.ErrorDismissed:
 				canceled = true
-			case agent.ErrorDenied:
+			case viewmodel.ErrorDenied:
 				denied = true
 			default:
 				failed = true

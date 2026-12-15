@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 
@@ -14,10 +13,13 @@ import (
 )
 
 // message builds one turn: the user's in a quiet bubble on the right, the assistant's as Markdown, streaming while it comes.
-func message(host ChatHost, conv *agent.Conversation, m *agent.Message, copyable, footer bool, list *ui.ListElement[viewmodel.Row, any]) {
-	if m.Role == agent.RoleNotice {
-		if part := m.NoticePart(); part != nil {
-			noticeLine(host, conv, m, part, list)
+func message(host ChatHost, convID uint64, m *viewmodel.Message, copyable, footer bool, list *ui.ListElement[viewmodel.Row, any]) {
+	if m == nil {
+		return
+	}
+	if m.Role == viewmodel.RoleNotice {
+		if m.Notice != nil {
+			noticeLine(host, convID, m, m.Notice, list)
 			return
 		}
 		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
@@ -25,26 +27,26 @@ func message(host ChatHost, conv *agent.Conversation, m *agent.Message, copyable
 		})
 		return
 	}
-	if m.Role == agent.RoleUser {
+	if m.Role == viewmodel.RoleUser {
 		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
 			hovered := ui.NewSignal(false)
 			row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).OnHover(hovered.Set)
 			row.Children(func() {
 				ui.Spacer()
 				ui.Show(hovered, func() {
-					components.CopyButton(host.Copier(fmt.Sprintf("%d:%d:user", conv.ID, m.ID), m.Text))
+					components.CopyButton(host.Copier(fmt.Sprintf("%d:%d:user", convID, m.ID), m.Text))
 					components.IconButton(components.IconButtonProps{
 						Icon:    "git-fork",
 						Label:   host.Text().ForkFromHere(),
 						Size:    22,
-						OnClick: func() { host.ForkMessage(conv, m.ID) },
+						OnClick: func() { host.ForkMessage(convID, m.ID) },
 					})
 				})
 				ui.Text(m.Text).
 					Selectable().
 					Style(s.Padding(8, 12), s.Radius(10), s.Background(s.Palette.Surface), s.MaxWidth(s.Percent(82)))
 				for _, part := range m.Parts {
-					if part.Type == agent.PartImage {
+					if part.Type == viewmodel.PartImage {
 						ui.Text("["+host.Text().ImageLabel()+"] "+part.Input).
 							Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
 					}
@@ -65,20 +67,20 @@ func message(host ChatHost, conv *agent.Conversation, m *agent.Message, copyable
 			)
 		}
 		if footer {
-			copyFooter(host, fmt.Sprintf("%d:%d:text", conv.ID, m.ID), func() string { return m.Text }, func() bool {
+			copyFooter(host, fmt.Sprintf("%d:%d:text", convID, m.ID), func() string { return m.Text }, func() bool {
 				return copyable && m.Done && body.Revealed().Get()
-			}, viewmodel.MessageCostLabel(m))
+			}, m.CostLabel)
 		}
 	})
 }
 
 // messageError draws the stable error row that follows a failed reply's content.
-func messageError(host ChatHost, m *agent.Message) {
+func messageError(host ChatHost, m *viewmodel.Message) {
 	if m == nil || m.Err == "" {
 		return
 	}
 	text := m.Err
-	if text == agent.ErrToolLimit {
+	if text == viewmodel.ErrToolLimit {
 		text = host.Text().ToolLimit()
 	}
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
@@ -87,14 +89,14 @@ func messageError(host ChatHost, m *agent.Message) {
 }
 
 // messagePart draws one text part as a row of its own, so text between calls breaks the run around it rather than joining it.
-func messagePart(host ChatHost, conv *agent.Conversation, part viewmodel.PartRef, copyable, footer bool) {
-	key := fmt.Sprintf("%d:%d:%d", conv.ID, part.Message.ID, part.Index)
+func messagePart(host ChatHost, convID uint64, part viewmodel.PartRef, copyable, footer bool) {
+	key := fmt.Sprintf("%d:%d:%d", convID, part.Message.ID, part.Index)
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
 		var body *markdown.ViewElement
-		if part.Part.Status == agent.PartStreaming {
+		if part.Part.Status == viewmodel.PartStreaming {
 			body = markdown.Stream(
 				func() string { host.Revision().Get(); return part.Part.Text },
-				func() bool { host.Revision().Get(); return part.Part.Status != agent.PartStreaming },
+				func() bool { host.Revision().Get(); return part.Part.Status != viewmodel.PartStreaming },
 				host.Markdown(),
 			)
 		} else {
@@ -102,8 +104,8 @@ func messagePart(host ChatHost, conv *agent.Conversation, part viewmodel.PartRef
 		}
 		if footer {
 			copyFooter(host, key, func() string { return part.Part.Text }, func() bool {
-				return copyable && part.Part.Status != agent.PartStreaming && body.Revealed().Get()
-			}, viewmodel.MessageCostLabel(part.Message))
+				return copyable && part.Part.Status != viewmodel.PartStreaming && body.Revealed().Get()
+			}, part.Message.CostLabel)
 		}
 	})
 }
@@ -121,12 +123,12 @@ func copyFooter(host ChatHost, key string, text func() string, ready func() bool
 }
 
 // reasoningRow draws a step's thinking as a row, open to its text.
-func reasoningRow(host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
+func reasoningRow(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, index int, nested bool) {
 	if !viewmodel.ReasoningVisible(*part) {
 		return
 	}
 
-	key := fmt.Sprintf("%d:%d:r%d", conv.ID, m.ID, index)
+	key := fmt.Sprintf("%d:%d:r%d", convID, m.ID, index)
 	open := host.OpenPart(key)
 	hovered := ui.NewSignal(false)
 	label := host.Text().ReasoningDone()
@@ -152,7 +154,7 @@ func reasoningRow(host ChatHost, conv *agent.Conversation, m *agent.Message, par
 }
 
 // reasoningDetails shows a step's thinking along the rail.
-func reasoningDetails(part *agent.Part, nested bool) {
+func reasoningDetails(part *viewmodel.Part, nested bool) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(nested), 0, 6, 0)).Children(func() {
 		railColumn(func() {
 			ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
@@ -163,13 +165,13 @@ func reasoningDetails(part *agent.Part, nested bool) {
 }
 
 // reasoningGroup draws thoughts one after another as one row, opening to each of them.
-func reasoningGroup(host ChatHost, conv *agent.Conversation, parts []viewmodel.PartRef) {
+func reasoningGroup(host ChatHost, convID uint64, parts []viewmodel.PartRef) {
 	if len(parts) == 0 {
 		return
 	}
 
 	first := parts[0]
-	key := fmt.Sprintf("%d:t%d:%d", conv.ID, first.Message.ID, first.Index)
+	key := fmt.Sprintf("%d:t%d:%d", convID, first.Message.ID, first.Index)
 	open := host.OpenPart(key)
 	hovered := ui.NewSignal(false)
 	label := host.Text().ReasoningDone()

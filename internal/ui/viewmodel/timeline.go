@@ -39,9 +39,9 @@ const (
 
 // PartRef is one visible part of a conversation, with the message that holds it.
 type PartRef struct {
-	Message *agent.Message
+	Message *Message
 	Index   int
-	Part    *agent.Part
+	Part    *Part
 }
 
 // Vertical rhythm of the message list, shared with the chat layout.
@@ -60,13 +60,13 @@ type Row struct {
 	Spacer   float32
 	Copy     bool
 	Footer   bool
-	Message  *agent.Message
+	Message  *Message
 	Parts    []PartRef
 	// Snapshot says the row holds copied parts, so its key includes text that changes while a reply streams.
 	Snapshot bool
 }
 
-// Signature hashes the message shape a row projection depends on, not text that grows in place.
+// Signature hashes the fields a row projection copies, so cached rows follow every displayed change.
 func Signature(conv *agent.Conversation, separate bool) uint64 {
 	const (
 		offset64 = 14695981039346656037
@@ -90,7 +90,7 @@ func Signature(conv *agent.Conversation, separate bool) uint64 {
 	if conv.Busy() {
 		mix(6)
 	}
-	mix(uint64(len(conv.Summary)))
+	mixString(conv.Summary)
 	mix(conv.SummaryCutoff)
 	for _, m := range conv.Messages {
 		mix(m.ID)
@@ -99,23 +99,30 @@ func Signature(conv *agent.Conversation, separate bool) uint64 {
 		if m.Done {
 			mix(4)
 		}
-		if m.Text != "" {
-			mix(1)
-		}
-		if m.Err != "" {
-			mix(2)
+		mixString(m.Text)
+		mixString(m.Err)
+		if m.Meta != nil {
+			mix(uint64(m.Meta.Cost * 1e6))
 		}
 		for i := range m.Parts {
 			part := &m.Parts[i]
 			mix(uint64(partKind(part.Type)))
 			mix(uint64(partStatus(part.Status)))
 			mixString(part.Tool)
-			if part.Text != "" {
-				mix(3)
+			mixString(part.Text)
+			mixString(part.ToolCallID)
+			mixString(part.Input)
+			mixString(part.Output)
+			mixString(part.Diff)
+			mixString(part.Error)
+			mixString(part.ErrorKind)
+			mixString(part.OutputID)
+			mixString(part.Outcome)
+			if part.Truncated {
+				mix(7)
 			}
-			if part.Tool == "question" {
-				mix(5)
-			}
+			mix(uint64(part.StartedAt))
+			mix(uint64(part.CompletedAt))
 		}
 	}
 	return h
@@ -124,6 +131,10 @@ func Signature(conv *agent.Conversation, separate bool) uint64 {
 // Rows groups adjacent thoughts and calls into runs, breaking them at text, questions, turns and summaries; separate also splits reads and edits.
 func Rows(conv *agent.Conversation, separate bool) []Row {
 	messages := conv.Messages
+	views := make([]*Message, len(messages))
+	for i, message := range messages {
+		views[i] = viewMessage(message)
+	}
 	rows := make([]Row, 0, len(messages)+1)
 	inserted := conv.Summary == ""
 	var activity []PartRef
@@ -138,7 +149,7 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 		activity = nil
 		kind = ActivityContext
 		rows = append(rows, Row{
-			Key:      ActivityKey(conv, parts[0]),
+			Key:      ActivityKey(conv.ID, parts[0]),
 			Kind:     RowActivity,
 			Activity: groupKind,
 			Parts:    parts,
@@ -161,28 +172,30 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 			insertCompaction()
 		}
 		message := messages[i]
+		view := views[i]
 		if !MessageVisible(message) {
 			continue
 		}
 		if message.Role != agent.RoleAssistant || !MessagePartsVisible(message) {
 			flush()
 			if message.Role != agent.RoleAssistant || strings.TrimSpace(message.Text) != "" {
-				rows = append(rows, Row{Key: message.ID, Kind: RowMessage, Message: message})
+				rows = append(rows, Row{Key: message.ID, Kind: RowMessage, Message: view})
 			}
 			if message.Role == agent.RoleAssistant && message.Err != "" {
-				rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: message})
+				rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: view})
 			}
 			continue
 		}
 		for j := range message.Parts {
 			part := &message.Parts[j]
 			if partJoinsActivity(*part) {
-				if part.Type == agent.PartReasoning && !ReasoningVisible(*part) {
+				if part.Type == agent.PartReasoning && !reasoningVisible(*part) {
 					continue
 				}
+				ref := PartRef{Message: view, Index: j, Part: &view.Parts[j]}
 				if separate && part.Type == agent.PartTool && part.Status == agent.PartError {
 					flush()
-					activity = []PartRef{{Message: message, Index: j, Part: part}}
+					activity = []PartRef{ref}
 					flush()
 					continue
 				}
@@ -196,7 +209,7 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 				if len(activity) == 0 {
 					kind = next
 				}
-				activity = append(activity, PartRef{Message: message, Index: j, Part: part})
+				activity = append(activity, ref)
 				continue
 			}
 			if part.Type == agent.PartText {
@@ -207,21 +220,21 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 				rows = append(rows, Row{
 					Key:   fmt.Sprintf("%d:text:%d:%d", conv.ID, message.ID, j),
 					Kind:  RowText,
-					Parts: []PartRef{{Message: message, Index: j, Part: part}},
+					Parts: []PartRef{{Message: view, Index: j, Part: &view.Parts[j]}},
 				})
 				continue
 			}
 			flush()
-			ref := PartRef{Message: message, Index: j, Part: part}
+			ref := PartRef{Message: view, Index: j, Part: &view.Parts[j]}
 			rows = append(rows, Row{
-				Key:   ActivityKey(conv, ref),
+				Key:   ActivityKey(conv.ID, ref),
 				Kind:  RowActivity,
 				Parts: []PartRef{ref},
 			})
 		}
 		if message.Err != "" {
 			flush()
-			rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: message})
+			rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: view})
 		}
 	}
 	flush()
@@ -252,21 +265,21 @@ func settleLast(rows []Row, running bool) {
 
 // userRow reports whether a row is the user's own message.
 func userRow(row Row) bool {
-	return row.Kind == RowMessage && row.Message != nil && row.Message.Role == agent.RoleUser
+	return row.Kind == RowMessage && row.Message != nil && row.Message.Role == RoleUser
 }
 
 // ActivityKey names a run of activity by its first part, so the row stays open as calls append to its end.
-func ActivityKey(conv *agent.Conversation, first PartRef) string {
-	return fmt.Sprintf("%d:g%d:%d", conv.ID, first.Message.ID, first.Index)
+func ActivityKey(convID uint64, first PartRef) string {
+	return fmt.Sprintf("%d:g%d:%d", convID, first.Message.ID, first.Index)
 }
 
 // PartKey names one message part's open state.
-func PartKey(conv *agent.Conversation, ref PartRef) string {
-	return fmt.Sprintf("%d:%d:%d", conv.ID, ref.Message.ID, ref.Index)
+func PartKey(convID uint64, ref PartRef) string {
+	return fmt.Sprintf("%d:%d:%d", convID, ref.Message.ID, ref.Index)
 }
 
 // CallKeys finds a tool call and returns its row, group key and part key.
-func CallKeys(conv *agent.Conversation, rows []Row, callID string) (rowIndex int, groupKey, partKey string, ok bool) {
+func CallKeys(convID uint64, rows []Row, callID string) (rowIndex int, groupKey, partKey string, ok bool) {
 	if callID == "" {
 		return 0, "", "", false
 	}
@@ -275,8 +288,8 @@ func CallKeys(conv *agent.Conversation, rows []Row, callID string) (rowIndex int
 			continue
 		}
 		for _, ref := range row.Parts {
-			if ref.Part.Type == agent.PartTool && ref.Part.ToolCallID == callID {
-				return i, ActivityKey(conv, row.Parts[0]), PartKey(conv, ref), true
+			if ref.Part.Type == PartTool && ref.Part.ToolCallID == callID {
+				return i, ActivityKey(convID, row.Parts[0]), PartKey(convID, ref), true
 			}
 		}
 	}
@@ -289,7 +302,7 @@ func ToolGroupCounts(tools []PartRef) (edits, reads, searches, shells, others in
 	read := map[string]bool{}
 	for _, tool := range tools {
 		part := tool.Part
-		if part.Type != agent.PartTool {
+		if part.Type != PartTool {
 			continue
 		}
 		desc := toolpkg.Describe(part.Tool)
@@ -320,7 +333,7 @@ func ToolFileNames(tools []PartRef) []string {
 	seen := map[string]bool{}
 	var names []string
 	for _, tool := range tools {
-		if tool.Part.Type != agent.PartTool {
+		if tool.Part.Type != PartTool {
 			continue
 		}
 		path := InputValue(tool.Part.Input, "path")
@@ -395,7 +408,7 @@ func ToolGroupLabel(tools []PartRef, text locales.Messages) string {
 // toolGroupHasKind reports whether a group contains a call of kind, even when its path is not known yet.
 func toolGroupHasKind(tools []PartRef, kind toolpkg.Kind) bool {
 	for _, tool := range tools {
-		if tool.Part.Type == agent.PartTool && toolpkg.Describe(tool.Part.Tool).Kind == kind {
+		if tool.Part.Type == PartTool && toolpkg.Describe(tool.Part.Tool).Kind == kind {
 			return true
 		}
 	}
@@ -439,7 +452,7 @@ func Text(row Row) string {
 			return row.Parts[0].Part.Text
 		}
 	case RowMessage:
-		if row.Message != nil && row.Message.Role == agent.RoleAssistant {
+		if row.Message != nil && row.Message.Role == RoleAssistant {
 			return row.Message.Text
 		}
 	}
@@ -447,7 +460,17 @@ func Text(row Row) string {
 }
 
 // ReasoningVisible reports whether a reasoning part has something to show: text, or a thought still coming.
-func ReasoningVisible(part agent.Part) bool {
+func ReasoningVisible(part Part) bool {
+	if part.Type != PartReasoning {
+		return false
+	}
+	return strings.TrimSpace(part.Text) != "" ||
+		part.Status == PartRunning ||
+		part.Status == PartStreaming
+}
+
+// reasoningVisible reports whether a domain reasoning part has something to show.
+func reasoningVisible(part agent.Part) bool {
 	if part.Type != agent.PartReasoning {
 		return false
 	}
@@ -467,7 +490,7 @@ func MessagePartsVisible(m *agent.Message) bool {
 				return true
 			}
 		case agent.PartReasoning:
-			if ReasoningVisible(part) {
+			if reasoningVisible(part) {
 				return true
 			}
 		default:
@@ -497,7 +520,7 @@ func MessageVisible(m *agent.Message) bool {
 				return true
 			}
 		case agent.PartReasoning:
-			if ReasoningVisible(part) {
+			if reasoningVisible(part) {
 				return true
 			}
 		default:

@@ -16,8 +16,8 @@ func (a *App) chat() {
 			}
 			return 0
 		},
-		func(uint64) {
-			views.Chat(&chatHost{a: a}, a.current())
+		func(id uint64) {
+			views.Chat(&chatHost{a: a}, id)
 		},
 	)
 }

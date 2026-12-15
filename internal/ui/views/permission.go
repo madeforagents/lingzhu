@@ -1,7 +1,6 @@
 package views
 
 import (
-	"lingzhu/internal/assistant/permission"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
@@ -22,7 +21,7 @@ type PermissionProps struct {
 	Open       *ui.Signal[bool]
 	Prompt     func() *PermissionPrompt
 	Text       locales.Messages
-	OnDecision func(permission.Decision)
+	OnDecision func(viewmodel.PermissionDecision)
 }
 
 // PermissionDialog asks the user to allow or refuse the open request and ignores dismissals.
@@ -58,16 +57,16 @@ func PermissionDialog(props PermissionProps) {
 			}
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				components.NeutralButton(props.Text.PermissionDeny(), func() {
-					props.OnDecision(permission.DenyOnce)
+					props.OnDecision(viewmodel.DenyOnce)
 				})
 				ui.Spacer()
 				if prompt.CanRemember {
 					components.NeutralButton(props.Text.PermissionAlways(), func() {
-						props.OnDecision(permission.AllowAlways)
+						props.OnDecision(viewmodel.AllowAlways)
 					})
 				}
 				components.ContrastButton(props.Text.PermissionOnce(), func() {
-					props.OnDecision(permission.AllowOnce)
+					props.OnDecision(viewmodel.AllowOnce)
 				})
 			})
 		})

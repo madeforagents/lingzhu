@@ -136,7 +136,7 @@ func TestCloseChat(t *testing.T) {
 	if len(results) != 1 || results[0] != first {
 		t.Fatalf("search results %+v", results)
 	}
-	a.chooseSearchResult(first)
+	a.chooseSearchResult(first.ID)
 	if first.Closed || a.current() != first {
 		t.Errorf("closed chat was not reopened: %+v", first)
 	}
@@ -173,7 +173,7 @@ func TestCloseLastSavedChat(t *testing.T) {
 	if len(results) != 1 || results[0] != closed {
 		t.Fatalf("search results %+v", results)
 	}
-	a.chooseSearchResult(closed)
+	a.chooseSearchResult(closed.ID)
 	if closed.Closed || a.current() != closed {
 		t.Errorf("closed chat was not reopened: %+v", closed)
 	}

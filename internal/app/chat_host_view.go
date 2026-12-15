@@ -6,7 +6,6 @@ import (
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/ui/views"
-	"lingzhu/internal/workspace/job"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -20,6 +19,14 @@ type chatHost struct {
 // ChatHost keeps the chat views drawing from the app's state and actions.
 var _ views.ChatHost = (*chatHost)(nil)
 
+// conversation resolves the conversation a view names.
+func (h *chatHost) conversation(id uint64) *agent.Conversation {
+	if id == 0 {
+		return nil
+	}
+	return h.a.conversation(id)
+}
+
 // Revision returns the signal that wakes the views when the app changes.
 func (h *chatHost) Revision() *ui.Signal[uint64] { return h.a.view.rev }
 
@@ -27,29 +34,80 @@ func (h *chatHost) Revision() *ui.Signal[uint64] { return h.a.view.rev }
 func (h *chatHost) Text() locales.Messages { return h.a.text }
 
 // Title names a conversation in the header and the list.
-func (h *chatHost) Title(conv *agent.Conversation) string { return h.a.chatTitle(conv.View()) }
+func (h *chatHost) Title(id uint64) string {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.chatTitle(conv.View())
+	}
+	return ""
+}
 
 // Rows projects a conversation into timeline rows.
-func (h *chatHost) Rows(conv *agent.Conversation) []viewmodel.Row { return h.a.rowsFor(conv) }
+func (h *chatHost) Rows(id uint64) []viewmodel.Row {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.rowsFor(conv)
+	}
+	return nil
+}
 
 // TurnView returns the timeline phase for a conversation.
-func (h *chatHost) TurnView(conv *agent.Conversation) viewmodel.TurnView { return h.a.turnView(conv) }
+func (h *chatHost) TurnView(id uint64) viewmodel.TurnView {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.turnView(conv)
+	}
+	return viewmodel.TurnView{Kind: viewmodel.TurnIdle, Outcome: viewmodel.TurnOutcomeUnknown}
+}
 
 // CostLabel prices a conversation from its current view.
-func (h *chatHost) CostLabel(conv *agent.Conversation) string { return h.a.costLabel(conv) }
+func (h *chatHost) CostLabel(id uint64) string {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.costLabel(conv)
+	}
+	return ""
+}
 
 // ContextTokens reads the last request size from its current view.
-func (h *chatHost) ContextTokens(conv *agent.Conversation) int { return h.a.contextTokens(conv) }
+func (h *chatHost) ContextTokens(id uint64) int {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.contextTokens(conv)
+	}
+	return 0
+}
 
 // Summary reads the compaction summary from its current view.
-func (h *chatHost) Summary(conv *agent.Conversation) string { return h.a.compactionSummary(conv) }
+func (h *chatHost) Summary(id uint64) string {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.compactionSummary(conv)
+	}
+	return ""
+}
 
 // Empty reports whether the conversation still has its welcome draft.
-func (h *chatHost) Empty(conv *agent.Conversation) bool { return h.a.emptyConversation(conv) }
+func (h *chatHost) Empty(id uint64) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.emptyConversation(conv)
+	}
+	return false
+}
+
+// Busy reports whether the conversation is still streaming a reply.
+func (h *chatHost) Busy(id uint64) bool {
+	if conv := h.conversation(id); conv != nil {
+		return conv.Busy()
+	}
+	return false
+}
+
+// Queued returns the prompts waiting for the reply to end.
+func (h *chatHost) Queued(id uint64) []string {
+	if conv := h.conversation(id); conv != nil {
+		return append([]string(nil), conv.Queued...)
+	}
+	return nil
+}
 
 // Draft returns a conversation's composer text.
 func (h *chatHost) Draft(id uint64) *ui.Signal[string] {
-	conv := h.a.conversation(id)
+	conv := h.conversation(id)
 	if conv == nil {
 		return ui.NewSignal("")
 	}
@@ -57,7 +115,11 @@ func (h *chatHost) Draft(id uint64) *ui.Signal[string] {
 }
 
 // SetDraft records the composer text before it is saved.
-func (h *chatHost) SetDraft(conv *agent.Conversation, text string) { conv.Draft = text }
+func (h *chatHost) SetDraft(id uint64, text string) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.setDraft(conv, text)
+	}
+}
 
 // Markdown returns the timeline's Markdown options.
 func (h *chatHost) Markdown() *markdown.Options { return &h.a.view.md }
@@ -88,9 +150,13 @@ func (h *chatHost) CopierOutput(key, id string) components.CopyProps {
 func (h *chatHost) OutputText(id string) string { return h.a.outputText(id) }
 
 // RevealCall opens the call that started background work and returns its row.
-func (h *chatHost) RevealCall(conv *agent.Conversation, callID string) (int, bool) {
+func (h *chatHost) RevealCall(id uint64, callID string) (int, bool) {
+	conv := h.conversation(id)
+	if conv == nil {
+		return 0, false
+	}
 	rows := h.a.rowsFor(conv)
-	rowIndex, groupKey, partKey, ok := viewmodel.CallKeys(conv, rows, callID)
+	rowIndex, groupKey, partKey, ok := viewmodel.CallKeys(id, rows, callID)
 	if !ok {
 		return 0, false
 	}
@@ -103,101 +169,193 @@ func (h *chatHost) RevealCall(conv *agent.Conversation, callID string) (int, boo
 func (h *chatHost) NewChat() { h.a.newChat() }
 
 // WorkspaceLabel names a conversation's folder.
-func (h *chatHost) WorkspaceLabel(conv *agent.Conversation) string {
-	if conv.Workspace != "" {
+func (h *chatHost) WorkspaceLabel(id uint64) string {
+	if conv := h.conversation(id); conv != nil && conv.Workspace != "" {
 		return viewmodel.WorkspaceName(conv.Workspace)
 	}
 	return h.a.text.NoWorkspace()
 }
 
 // WorkspaceMenu lists the folders the user worked in.
-func (h *chatHost) WorkspaceMenu(conv *agent.Conversation) func(*ui.Menu) {
-	return h.a.workspaceMenu(conv)
+func (h *chatHost) WorkspaceMenu(id uint64) func(*ui.Menu) {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.workspaceMenu(conv)
+	}
+	return func(*ui.Menu) {}
 }
 
 // ModelLabel names the conversation's model or its missing choice.
-func (h *chatHost) ModelLabel(conv *agent.Conversation) string { return h.a.modelLabel(conv) }
+func (h *chatHost) ModelLabel(id uint64) string {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.modelLabel(conv)
+	}
+	return ""
+}
 
 // HasModel reports whether the conversation has a usable model.
-func (h *chatHost) HasModel(conv *agent.Conversation) bool { return h.a.hasModel(conv) }
+func (h *chatHost) HasModel(id uint64) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.hasModel(conv)
+	}
+	return false
+}
 
 // Send sends text to the conversation.
-func (h *chatHost) Send(conv *agent.Conversation, text string) bool { return h.a.send(conv, text) }
+func (h *chatHost) Send(id uint64, text string) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.send(conv, text)
+	}
+	return false
+}
 
 // Queue queues text until the reply ends.
-func (h *chatHost) Queue(conv *agent.Conversation, text string) bool { return h.a.queue(conv, text) }
+func (h *chatHost) Queue(id uint64, text string) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.queue(conv, text)
+	}
+	return false
+}
 
 // Stop ends the reply that is streaming.
-func (h *chatHost) Stop(conv *agent.Conversation) { h.a.stop(conv) }
+func (h *chatHost) Stop(id uint64) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.stop(conv)
+	}
+}
 
 // OpenModelPicker shows the conversation's model choices.
-func (h *chatHost) OpenModelPicker(conv *agent.Conversation) { h.a.openModelPicker(conv) }
+func (h *chatHost) OpenModelPicker(id uint64) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.openModelPicker(conv)
+	}
+}
 
 // OpenApp builds the header's open-in-app control.
-func (h *chatHost) OpenApp(conv *agent.Conversation) components.OpenAppProps {
-	return h.a.openAppProps(conv)
+func (h *chatHost) OpenApp(id uint64) components.OpenAppProps {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.openAppProps(conv)
+	}
+	return components.OpenAppProps{}
 }
 
 // SaveDraft saves the conversation's composer draft.
-func (h *chatHost) SaveDraft(conv *agent.Conversation) { h.a.saveDraftText(conv) }
+func (h *chatHost) SaveDraft(id uint64) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.saveDraftText(conv)
+	}
+}
 
 // HasReasoning reports whether the model offers reasoning levels.
-func (h *chatHost) HasReasoning(conv *agent.Conversation) bool { return h.a.hasReasoning(conv) }
+func (h *chatHost) HasReasoning(id uint64) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.hasReasoning(conv)
+	}
+	return false
+}
 
 // ReasoningLabel names the conversation's reasoning level.
-func (h *chatHost) ReasoningLabel(conv *agent.Conversation) string { return h.a.reasoningLabel(conv) }
+func (h *chatHost) ReasoningLabel(id uint64) string {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.reasoningLabel(conv)
+	}
+	return ""
+}
 
 // ReasoningMenu lists the reasoning levels the composer offers.
-func (h *chatHost) ReasoningMenu(conv *agent.Conversation) func(*ui.Menu) {
-	return h.a.reasoningMenu(conv)
+func (h *chatHost) ReasoningMenu(id uint64) func(*ui.Menu) {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.reasoningMenu(conv)
+	}
+	return func(*ui.Menu) {}
 }
 
 // QueuePaused reports whether the conversation's queue waits for the user.
-func (h *chatHost) QueuePaused(conv *agent.Conversation) bool { return h.a.queuePaused(conv) }
+func (h *chatHost) QueuePaused(id uint64) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.queuePaused(conv)
+	}
+	return false
+}
 
 // SendQueued sends the first waiting prompt.
-func (h *chatHost) SendQueued(conv *agent.Conversation) bool { return h.a.sendQueued(conv) }
+func (h *chatHost) SendQueued(id uint64) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.sendQueued(conv)
+	}
+	return false
+}
 
 // SteerQueued sends one waiting prompt now.
-func (h *chatHost) SteerQueued(conv *agent.Conversation, index int) bool {
-	return h.a.steerQueued(conv, index)
+func (h *chatHost) SteerQueued(id uint64, index int) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.steerQueued(conv, index)
+	}
+	return false
 }
 
 // RemoveQueued drops one waiting prompt.
-func (h *chatHost) RemoveQueued(conv *agent.Conversation, index int) { h.a.removeQueued(conv, index) }
+func (h *chatHost) RemoveQueued(id uint64, index int) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.removeQueued(conv, index)
+	}
+}
 
 // BackgroundOpen returns a conversation's background panel state.
 func (h *chatHost) BackgroundOpen(id uint64) *ui.Signal[bool] { return h.a.view.backgroundFor(id) }
 
 // BackgroundJobs lists the conversation's running commands.
-func (h *chatHost) BackgroundJobs(conv *agent.Conversation) []job.Record {
-	return h.a.runningJobs(conv.ID)
+func (h *chatHost) BackgroundJobs(id uint64) []viewmodel.BackgroundJob {
+	records := h.a.runningJobs(id)
+	jobs := make([]viewmodel.BackgroundJob, len(records))
+	for i, record := range records {
+		jobs[i] = viewmodel.BackgroundJob{ID: record.ID, Command: record.Command, Stopping: record.Stopping}
+	}
+	return jobs
 }
 
 // StopBackground stops one background command.
 func (h *chatHost) StopBackground(id string) { h.a.stopBackground(id) }
 
 // ForkMessage forks the conversation from one message and shows the copy.
-func (h *chatHost) ForkMessage(conv *agent.Conversation, messageID uint64) {
-	h.a.forkChat(conv.ID, messageID)
-}
+func (h *chatHost) ForkMessage(id, messageID uint64) { h.a.forkChat(id, messageID) }
 
 // MentionItems lists @mention suggestions for the draft.
-func (h *chatHost) MentionItems(conv *agent.Conversation) []string { return h.a.mentionItems(conv) }
+func (h *chatHost) MentionItems(id uint64) []string {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.mentionItems(conv)
+	}
+	return nil
+}
 
 // MentionIndex returns the chosen suggestion.
-func (h *chatHost) MentionIndex(conv *agent.Conversation) int { return h.a.mentionIndexFor(conv) }
+func (h *chatHost) MentionIndex(id uint64) int {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.mentionIndexFor(conv)
+	}
+	return 0
+}
 
 // MentionKey handles mention navigation keys.
-func (h *chatHost) MentionKey(conv *agent.Conversation, key ui.Key) bool {
-	return h.a.mentionKey(conv, key)
+func (h *chatHost) MentionKey(id uint64, key ui.Key) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.mentionKey(conv, key)
+	}
+	return false
 }
 
 // MentionPick accepts a suggestion by index.
-func (h *chatHost) MentionPick(conv *agent.Conversation, index int) { h.a.mentionPick(conv, index) }
+func (h *chatHost) MentionPick(id uint64, index int) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.mentionPick(conv, index)
+	}
+}
 
 // CommandItems lists slash command suggestions for the draft.
-func (h *chatHost) CommandItems(conv *agent.Conversation) []components.CommandSuggestion {
+func (h *chatHost) CommandItems(id uint64) []components.CommandSuggestion {
+	conv := h.conversation(id)
+	if conv == nil {
+		return nil
+	}
 	items := h.a.commandItems(conv)
 	out := make([]components.CommandSuggestion, len(items))
 	for i, item := range items {
@@ -207,43 +365,76 @@ func (h *chatHost) CommandItems(conv *agent.Conversation) []components.CommandSu
 }
 
 // CommandIndex returns the chosen slash command.
-func (h *chatHost) CommandIndex(conv *agent.Conversation) int { return h.a.commandIndexFor(conv) }
+func (h *chatHost) CommandIndex(id uint64) int {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.commandIndexFor(conv)
+	}
+	return 0
+}
 
 // CommandKey handles slash command navigation keys.
-func (h *chatHost) CommandKey(conv *agent.Conversation, key ui.Key) bool {
-	return h.a.commandKey(conv, key)
+func (h *chatHost) CommandKey(id uint64, key ui.Key) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.commandKey(conv, key)
+	}
+	return false
 }
 
 // CommandPick accepts a slash command by index.
-func (h *chatHost) CommandPick(conv *agent.Conversation, index int) { h.a.commandPick(conv, index) }
+func (h *chatHost) CommandPick(id uint64, index int) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.commandPick(conv, index)
+	}
+}
 
 // HistoryMove walks sent prompts on up and down.
-func (h *chatHost) HistoryMove(conv *agent.Conversation, up bool) (string, bool) {
-	return h.a.historyMove(conv, up)
+func (h *chatHost) HistoryMove(id uint64, up bool) (string, bool) {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.historyMove(conv, up)
+	}
+	return "", false
 }
 
 // UndoFrom rolls the conversation back from a message, restoring the files it changed since.
-func (h *chatHost) UndoFrom(conv *agent.Conversation, messageID uint64) {
-	h.a.confirmUndoFrom(conv, messageID)
+func (h *chatHost) UndoFrom(id, messageID uint64) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.confirmUndoFrom(conv, messageID)
+	}
 }
 
 // AttachmentNames names the pictures waiting to ride on the next send.
-func (h *chatHost) AttachmentNames(conv *agent.Conversation) []string {
-	return h.a.attachmentNames(conv)
+func (h *chatHost) AttachmentNames(id uint64) []string {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.attachmentNames(conv)
+	}
+	return nil
 }
 
 // Attach picks pictures to queue for the next send.
-func (h *chatHost) Attach(conv *agent.Conversation) { h.a.pickAttachments(conv) }
+func (h *chatHost) Attach(id uint64) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.pickAttachments(conv)
+	}
+}
 
 // AttachPaths queues dropped picture files.
-func (h *chatHost) AttachPaths(conv *agent.Conversation, paths []string) {
-	h.a.addAttachmentPaths(conv, paths)
+func (h *chatHost) AttachPaths(id uint64, paths []string) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.addAttachmentPaths(conv, paths)
+	}
 }
 
 // RemoveAttachment drops one pending picture.
-func (h *chatHost) RemoveAttachment(conv *agent.Conversation, index int) {
-	h.a.removeAttachment(conv, index)
+func (h *chatHost) RemoveAttachment(id uint64, index int) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.removeAttachment(conv, index)
+	}
 }
 
 // PasteAttachment queues a clipboard picture.
-func (h *chatHost) PasteAttachment(conv *agent.Conversation) bool { return h.a.pasteAttachment(conv) }
+func (h *chatHost) PasteAttachment(id uint64) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.pasteAttachment(conv)
+	}
+	return false
+}

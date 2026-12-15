@@ -3,9 +3,9 @@ package views
 import (
 	"strings"
 
-	"lingzhu/internal/assistant/provider"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
+	"lingzhu/internal/ui/viewmodel"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,7 +13,7 @@ import (
 
 // ModelOption is one choice of the conversation model.
 type ModelOption struct {
-	Ref   provider.Ref
+	Ref   viewmodel.ModelRef
 	Label string
 }
 
@@ -25,9 +25,9 @@ type ModelPickerProps struct {
 	Index    *ui.Signal[int]
 	Text     locales.Messages
 	Options  func() []ModelOption
-	Ref      func() provider.Ref
+	Ref      func() viewmodel.ModelRef
 	OnManage func()
-	OnChoose func(provider.Ref)
+	OnChoose func(viewmodel.ModelRef)
 }
 
 // modelPickerEntry is one row of the model palette: a model, or the providers action.

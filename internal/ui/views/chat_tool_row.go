@@ -5,24 +5,22 @@ import (
 	"strconv"
 	"strings"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
-	toolpkg "lingzhu/internal/workspace/tool"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // messageActivity draws a run of thoughts and calls as a summary line, with thought rows when there are no calls.
-func messageActivity(host ChatHost, conv *agent.Conversation, parts []viewmodel.PartRef, kind viewmodel.ActivityKind) {
+func messageActivity(host ChatHost, convID uint64, parts []viewmodel.PartRef, kind viewmodel.ActivityKind) {
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center), s.NoShrink(true)).Children(func() {
 		if len(parts) == 0 {
 			return
 		}
 		calls := false
 		for _, part := range parts {
-			if part.Part.Type == agent.PartTool {
+			if part.Part.Type == viewmodel.PartTool {
 				calls = true
 				break
 			}
@@ -30,26 +28,26 @@ func messageActivity(host ChatHost, conv *agent.Conversation, parts []viewmodel.
 		if calls {
 			switch kind {
 			case viewmodel.ActivityRead:
-				activityGroup(host, conv, parts, readGroupLabel(host, parts))
+				activityGroup(host, convID, parts, readGroupLabel(host, parts))
 			case viewmodel.ActivityFile:
-				activityGroup(host, conv, parts, fileGroupLabel(host, parts))
+				activityGroup(host, convID, parts, fileGroupLabel(host, parts))
 			default:
-				toolGroup(host, conv, parts)
+				toolGroup(host, convID, parts)
 			}
 			return
 		}
 		if len(parts) == 1 {
 			part := parts[0]
-			reasoningRow(host, conv, part.Message, part.Part, part.Index, false)
+			reasoningRow(host, convID, part.Message, part.Part, part.Index, false)
 			return
 		}
-		reasoningGroup(host, conv, parts)
+		reasoningGroup(host, convID, parts)
 	})
 }
 
 // toolRow draws one tool call as a line of activity, opening to its output, diff or error.
-func toolRow(host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, index int, nested bool) {
-	key := viewmodel.PartKey(conv, viewmodel.PartRef{Message: m, Index: index, Part: part})
+func toolRow(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, index int, nested bool) {
+	key := viewmodel.PartKey(convID, viewmodel.PartRef{Message: m, Index: index, Part: part})
 	label := viewmodel.ToolLabel(part.Tool, host.Text())
 	summary := viewmodel.ToolSummary(part.Tool, part.Input)
 	name := label
@@ -57,7 +55,7 @@ func toolRow(host ChatHost, conv *agent.Conversation, m *agent.Message, part *ag
 		name += " " + summary
 	}
 	detail := part.Output != "" || part.Diff != "" || part.Error != "" ||
-		part.Status == agent.PartRunning || part.Status == agent.PartStreaming
+		part.Status == viewmodel.PartRunning || part.Status == viewmodel.PartStreaming
 	open := host.OpenPart(key)
 	hovered := ui.NewSignal(false)
 
@@ -81,14 +79,14 @@ func toolRow(host ChatHost, conv *agent.Conversation, m *agent.Message, part *ag
 		row.Children(func() { toolRowText(host, part, label, summary, true, open, hovered) })
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
-			toolDetails(host, conv, m, part, summary, key, nested)
+			toolDetails(host, convID, m, part, summary, key, nested)
 		})
 	})
 }
 
 // toolRowText is the line a tool call shows: its name, what it touched, how it ended, and the arrow that opens it.
-func toolRowText(host ChatHost, part *agent.Part, label, summary string, expandable bool, open *ui.Signal[bool], hovered *ui.Signal[bool]) {
-	pending := part.Status == agent.PartRunning || part.Status == agent.PartStreaming
+func toolRowText(host ChatHost, part *viewmodel.Part, label, summary string, expandable bool, open *ui.Signal[bool], hovered *ui.Signal[bool]) {
+	pending := part.Status == viewmodel.PartRunning || part.Status == viewmodel.PartStreaming
 	if pending {
 		ui.Spinner().Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.TextMuted))
 	}
@@ -120,8 +118,8 @@ func toolRowText(host ChatHost, part *agent.Part, label, summary string, expanda
 }
 
 // toolDuration says how long a finished call took.
-func toolDuration(host ChatHost, part *agent.Part) {
-	if part.StartedAt == 0 || part.Type != agent.PartTool || part.Status != agent.PartDone {
+func toolDuration(host ChatHost, part *viewmodel.Part) {
+	if part.StartedAt == 0 || part.Type != viewmodel.PartTool || part.Status != viewmodel.PartDone {
 		return
 	}
 	if part.CompletedAt <= part.StartedAt {
@@ -146,27 +144,27 @@ func toolArrow(open *ui.Signal[bool], hovered *ui.Signal[bool]) {
 }
 
 // toolRowStatus says how a call ended, or counts a diff while it is closed.
-func toolRowStatus(host ChatHost, part *agent.Part, open *ui.Signal[bool]) {
+func toolRowStatus(host ChatHost, part *viewmodel.Part, open *ui.Signal[bool]) {
 	text := host.Text()
-	if part.Status == agent.PartError {
+	if part.Status == viewmodel.PartError {
 		label, tone := text.ToolFailed(), components.BadgeDanger
 		switch part.ErrorKind {
-		case agent.ErrorCanceled:
+		case viewmodel.ErrorCanceled:
 			label, tone = text.ToolCanceled(), components.BadgeNeutral
-		case agent.ErrorDenied:
+		case viewmodel.ErrorDenied:
 			label, tone = text.ToolDenied(), components.BadgeNeutral
-		case agent.ErrorDismissed:
+		case viewmodel.ErrorDismissed:
 			label, tone = text.ToolDismissed(), components.BadgeNeutral
 		}
 		components.Badge(components.BadgeProps{Label: label, Tone: tone})
 		return
 	}
-	if part.Tool == "shell" && part.Status == agent.PartDone {
-		if toolpkg.ShellTimedOut(part.Output) {
+	if part.Tool == "shell" && part.Status == viewmodel.PartDone {
+		if viewmodel.ShellTimedOut(part.Output) {
 			components.Badge(components.BadgeProps{Label: text.ToolTimeout(), Tone: components.BadgeDanger})
 			return
 		}
-		if code, ok := toolpkg.ShellExit(part.Output); ok && code != 0 {
+		if code, ok := viewmodel.ShellExit(part.Output); ok && code != 0 {
 			components.Badge(components.BadgeProps{Label: text.ToolExit(code), Tone: components.BadgeDanger})
 			return
 		}
@@ -174,7 +172,7 @@ func toolRowStatus(host ChatHost, part *agent.Part, open *ui.Signal[bool]) {
 	if part.Diff == "" {
 		return
 	}
-	_, additions, deletions := toolpkg.DiffStats(part.Diff)
+	_, additions, deletions := viewmodel.DiffStats(part.Diff)
 	ui.Show(
 		func() bool { return !open.Get() },
 		func() {
@@ -189,7 +187,7 @@ func toolRowStatus(host ChatHost, part *agent.Part, open *ui.Signal[bool]) {
 }
 
 // toolOutput shows a call's output, a shell's command above it, scrolling inside a bounded box rather than cutting it off.
-func toolOutput(host ChatHost, part *agent.Part, key string) {
+func toolOutput(host ChatHost, part *viewmodel.Part, key string) {
 	components.Panel(func() {
 		if command := viewmodel.InputValue(part.Input, "command"); command != "" {
 			command = strings.ReplaceAll(command, "\r\n", "\n")
@@ -197,7 +195,7 @@ func toolOutput(host ChatHost, part *agent.Part, key string) {
 			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 		}
 		scroll := host.ScrollState(key)
-		if part.Status == agent.PartRunning || part.Status == agent.PartStreaming {
+		if part.Status == viewmodel.PartRunning || part.Status == viewmodel.PartStreaming {
 			ui.Effect(func() {
 				y, maxY := scroll.Y(), scroll.MaxY()
 				if maxY == 0 || y >= maxY-4 {
@@ -226,10 +224,10 @@ func toolOutput(host ChatHost, part *agent.Part, key string) {
 }
 
 // toolError shows what a failed call said.
-func toolError(part *agent.Part) {
+func toolError(part *viewmodel.Part) {
 	color := s.Palette.Danger
 	switch part.ErrorKind {
-	case agent.ErrorCanceled, agent.ErrorDismissed, agent.ErrorDenied:
+	case viewmodel.ErrorCanceled, viewmodel.ErrorDismissed, viewmodel.ErrorDenied:
 		color = s.Palette.TextMuted
 	}
 	components.Panel(func() {

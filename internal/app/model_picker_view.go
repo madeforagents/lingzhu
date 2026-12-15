@@ -3,6 +3,7 @@ package app
 import (
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/ui/views"
 
 	"github.com/egoist/mygo/ui"
@@ -78,15 +79,23 @@ func (a *App) modelPickerDialog() {
 			options := a.modelPickerOptions()
 			out := make([]views.ModelOption, len(options))
 			for i, option := range options {
-				out[i] = views.ModelOption{Ref: option.Ref, Label: option.Label}
+				out[i] = views.ModelOption{
+					Ref:   viewmodel.ModelRef{Provider: option.Ref.Provider, Model: option.Ref.Model},
+					Label: option.Label,
+				}
 			}
 			return out
 		},
-		Ref: func() provider.Ref { return a.view.modelPicker.ref },
+		Ref: func() viewmodel.ModelRef {
+			ref := a.view.modelPicker.ref
+			return viewmodel.ModelRef{Provider: ref.Provider, Model: ref.Model}
+		},
 		OnManage: func() {
 			a.view.modelPicker.open.Set(false)
 			a.openSettings()
 		},
-		OnChoose: a.chooseModel,
+		OnChoose: func(ref viewmodel.ModelRef) {
+			a.chooseModel(provider.Ref{Provider: ref.Provider, Model: ref.Model})
+		},
 	})
 }

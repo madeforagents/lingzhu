@@ -3,7 +3,6 @@ package views
 import (
 	"fmt"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 
@@ -12,14 +11,14 @@ import (
 )
 
 // noticeLine draws a background result as one quiet line, which reveals the call that started it.
-func noticeLine(host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, list *ui.ListElement[viewmodel.Row, any]) {
-	key := fmt.Sprintf("%d:notice:%d", conv.ID, m.ID)
+func noticeLine(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, list *ui.ListElement[viewmodel.Row, any]) {
+	key := fmt.Sprintf("%d:notice:%d", convID, m.ID)
 	open := host.OpenPart(key)
 	color := s.Palette.Text
 	switch part.Outcome {
-	case agent.NoticeFailed:
+	case viewmodel.NoticeFailed:
 		color = s.Palette.Danger
-	case agent.NoticeStopped:
+	case viewmodel.NoticeStopped:
 		color = s.Palette.Warning
 	}
 	clickable := part.ToolCallID != "" || part.Output != ""
@@ -31,7 +30,7 @@ func noticeLine(host ChatHost, conv *agent.Conversation, m *agent.Message, part 
 				s.Hover(s.Background(components.OverlayHover())),
 			).Role(ui.RoleButton).Label(part.Text + " " + part.Input)
 			row.OnClick(func() {
-				if index, ok := host.RevealCall(conv, part.ToolCallID); ok {
+				if index, ok := host.RevealCall(convID, part.ToolCallID); ok {
 					list.ScrollTo(index, s.Start)
 					return
 				}
@@ -53,7 +52,7 @@ func noticeLine(host ChatHost, conv *agent.Conversation, m *agent.Message, part 
 }
 
 // noticeOutput shows a notice's output when its call is no longer in the timeline.
-func noticeOutput(host ChatHost, part *agent.Part) {
+func noticeOutput(host ChatHost, part *viewmodel.Part) {
 	output := part.Output
 	if output == "" && part.OutputID != "" {
 		output = host.OutputText(part.OutputID)

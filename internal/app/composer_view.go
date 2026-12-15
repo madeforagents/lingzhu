@@ -95,8 +95,7 @@ func (a *App) acceptMention(conv *agent.Conversation, path string) {
 		return
 	}
 	text := draft[:start] + "@" + path + " "
-	conv.Draft = text
-	a.view.draftFor(conv).Set(text)
+	a.setDraft(conv, text)
 	a.setMentionIndex(conv.ID, 0)
 	a.saveDraftText(conv)
 }
@@ -165,16 +164,13 @@ func (a *App) commandKey(conv *agent.Conversation, key ui.Key) bool {
 func (a *App) acceptCommand(conv *agent.Conversation, item commandSuggestion) {
 	a.setCommandIndex(conv.ID, 0)
 	if cmd, ok := builtinCommandByName(item.Name); ok {
-		a.setDraftText(conv, "")
-		conv.Draft = ""
+		a.setDraft(conv, "")
 		a.saveDraftText(conv)
 		cmd.Run(a, conv)
 		a.touch()
 		return
 	}
-	text := "/" + item.Name + " "
-	conv.Draft = text
-	a.setDraftText(conv, text)
+	a.setDraft(conv, "/"+item.Name+" ")
 	a.saveDraftText(conv)
 }
 
@@ -185,11 +181,6 @@ func (a *App) commandPick(conv *agent.Conversation, index int) {
 		return
 	}
 	a.acceptCommand(conv, items[index])
-}
-
-// setDraftText puts text into a conversation's composer.
-func (a *App) setDraftText(conv *agent.Conversation, text string) {
-	a.view.draftFor(conv).Set(text)
 }
 
 // mentionPick accepts the suggestion at index.

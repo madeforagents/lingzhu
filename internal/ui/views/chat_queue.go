@@ -3,7 +3,6 @@ package views
 import (
 	"strconv"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/components"
 
 	s "github.com/egoist/mygo/style"
@@ -11,12 +10,12 @@ import (
 )
 
 // queuedPrompts lists the prompts waiting for the reply to end, above the composer.
-func queuedPrompts(host ChatHost, conv *agent.Conversation) {
+func queuedPrompts(host ChatHost, convID uint64) {
 	rev := host.Revision()
 	ui.Show(
 		func() bool {
 			rev.Get()
-			return len(conv.Queued) > 0
+			return len(host.Queued(convID)) > 0
 		},
 		func() {
 			text := host.Text()
@@ -34,7 +33,7 @@ func queuedPrompts(host ChatHost, conv *agent.Conversation) {
 									s.Width(6), s.Height(6), s.Radius(3),
 									s.Background(func() s.Color {
 										rev.Get()
-										if host.QueuePaused(conv) {
+										if host.QueuePaused(convID) {
 											return s.Palette.Warning
 										}
 										return s.Palette.Success
@@ -43,14 +42,14 @@ func queuedPrompts(host ChatHost, conv *agent.Conversation) {
 								AccessHidden(true)
 							ui.Text(func() string {
 								rev.Get()
-								title := text.QueueTitle(len(conv.Queued))
-								if host.QueuePaused(conv) {
+								title := text.QueueTitle(len(host.Queued(convID)))
+								if host.QueuePaused(convID) {
 									title = text.QueuePaused() + " · " + title
 								}
 								return title
 							}).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 							ui.Show(
-								func() bool { rev.Get(); return host.QueuePaused(conv) && !conv.Busy() },
+								func() bool { rev.Get(); return host.QueuePaused(convID) && !host.Busy(convID) },
 								func() {
 									send := ui.ButtonBase().
 										Style(
@@ -58,7 +57,7 @@ func queuedPrompts(host ChatHost, conv *agent.Conversation) {
 											s.Hover(s.Background(components.OverlayHover())),
 										).
 										Label(text.QueueSend())
-									send.OnClick(func() { host.SendQueued(conv) })
+									send.OnClick(func() { host.SendQueued(convID) })
 									send.Children(func() {
 										ui.Text(text.QueueSend()).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 									})
@@ -69,15 +68,16 @@ func queuedPrompts(host ChatHost, conv *agent.Conversation) {
 							ui.For(
 								func() []queuedPrompt {
 									rev.Get()
-									out := make([]queuedPrompt, len(conv.Queued))
-									for i, text := range conv.Queued {
+									queued := host.Queued(convID)
+									out := make([]queuedPrompt, len(queued))
+									for i, text := range queued {
 										out[i] = queuedPrompt{Index: i, Text: text}
 									}
 									return out
 								},
 								func(prompt queuedPrompt) int { return prompt.Index },
 								func(prompt queuedPrompt) {
-									queuedPromptRow(host, conv, prompt.Text, prompt.Index)
+									queuedPromptRow(host, convID, prompt.Text, prompt.Index)
 								},
 							)
 						})
@@ -95,7 +95,7 @@ type queuedPrompt struct {
 }
 
 // queuedPromptRow draws one queued prompt with its position and actions.
-func queuedPromptRow(host ChatHost, conv *agent.Conversation, queued string, index int) {
+func queuedPromptRow(host ChatHost, convID uint64, queued string, index int) {
 	text := host.Text()
 	ui.Row().
 		Style(
@@ -120,7 +120,7 @@ func queuedPromptRow(host ChatHost, conv *agent.Conversation, queued string, ind
 				).
 				Label(text.QueueSendNow()).
 				Tooltip(text.QueueSteerHint())
-			steer.OnClick(func() { host.SteerQueued(conv, index) })
+			steer.OnClick(func() { host.SteerQueued(convID, index) })
 			steer.Children(func() {
 				ui.Text(text.QueueSendNow()).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 			})
@@ -128,7 +128,7 @@ func queuedPromptRow(host ChatHost, conv *agent.Conversation, queued string, ind
 				Icon:    "x",
 				Label:   text.QueueRemove(),
 				Size:    24,
-				OnClick: func() { host.RemoveQueued(conv, index) },
+				OnClick: func() { host.RemoveQueued(convID, index) },
 			})
 		})
 }

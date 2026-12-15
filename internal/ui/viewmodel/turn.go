@@ -40,10 +40,10 @@ type TurnSignals struct {
 
 // TurnView is the timeline's read model of a conversation's active or last turn.
 type TurnView struct {
-	Kind    TurnKind
-	Outcome TurnOutcome
-	Live    bool
-	Retry   *agent.MessageRetry
+	Kind         TurnKind
+	Outcome      TurnOutcome
+	Live         bool
+	RetryAttempt int
 }
 
 // DeriveTurnView projects conversation and app state into the phase the timeline shows.
@@ -78,7 +78,7 @@ func DeriveTurnView(conv *agent.Conversation, signals TurnSignals) TurnView {
 		view.Kind = TurnWaitingAnswer
 	case last != nil && last.Meta != nil && last.Meta.Retry != nil:
 		view.Kind = TurnRetrying
-		view.Retry = last.Meta.Retry
+		view.RetryAttempt = last.Meta.Retry.Attempt
 	case conv.Compacting:
 		view.Kind = TurnCompacting
 	case thinking(last):
@@ -104,7 +104,7 @@ func thinking(message *agent.Message) bool {
 	}
 	for i := range message.Parts {
 		part := &message.Parts[i]
-		if part.Type == agent.PartReasoning && ReasoningVisible(*part) &&
+		if part.Type == agent.PartReasoning && reasoningVisible(*part) &&
 			(part.Status == agent.PartStreaming || part.Status == agent.PartRunning) {
 			return true
 		}
@@ -120,11 +120,7 @@ func (v TurnView) Status(text locales.Messages) string {
 	case TurnThinking:
 		return text.Thinking()
 	case TurnRetrying:
-		attempt := 0
-		if v.Retry != nil {
-			attempt = v.Retry.Attempt
-		}
-		return text.Retrying(attempt)
+		return text.Retrying(v.RetryAttempt)
 	case TurnCompacting:
 		return text.Compacting()
 	case TurnWaitingApproval:

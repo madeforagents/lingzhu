@@ -9,13 +9,13 @@ import (
 	"testing"
 )
 
-// TestNoAppOrStoreImports keeps views limited to props, callbacks and hosts.
-func TestNoAppOrStoreImports(t *testing.T) {
+// TestNoDomainImports keeps views limited to props, view models and hosts.
+func TestNoDomainImports(t *testing.T) {
 	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") {
 			return nil
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
@@ -26,8 +26,9 @@ func TestNoAppOrStoreImports(t *testing.T) {
 			importPath := strings.Trim(imp.Path.Value, `"`)
 			switch {
 			case strings.HasPrefix(importPath, "lingzhu/internal/app"),
+				strings.HasPrefix(importPath, "lingzhu/internal/assistant/"),
 				strings.HasPrefix(importPath, "lingzhu/internal/storage/"),
-				strings.HasPrefix(importPath, "lingzhu/internal/assistant/llm"):
+				strings.HasPrefix(importPath, "lingzhu/internal/workspace/"):
 				t.Errorf("%s imports %s", path, importPath)
 			}
 		}

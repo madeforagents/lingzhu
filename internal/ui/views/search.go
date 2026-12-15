@@ -3,7 +3,6 @@ package views
 import (
 	"time"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
@@ -18,10 +17,10 @@ type SearchProps struct {
 	Open     *ui.Signal[bool]
 	Query    *ui.Signal[string]
 	Index    *ui.Signal[int]
-	Chats    func() []*agent.Conversation
+	Results  func(string) []viewmodel.SearchItem
 	Text     locales.Messages
 	OnClose  func()
-	OnChoose func(*agent.Conversation)
+	OnChoose func(uint64)
 }
 
 // SearchDialog draws the conversation search as OpenCode's command palette: a field over the matches.
@@ -69,7 +68,7 @@ func SearchDialog(props SearchProps) {
 						return true
 					case ui.KeyEnter:
 						if i := props.Index.Peek(); i >= 0 && i < len(found) && props.OnChoose != nil {
-							props.OnChoose(found[i])
+							props.OnChoose(found[i].ID)
 						}
 						return true
 					}
@@ -89,10 +88,10 @@ func SearchDialog(props SearchProps) {
 				},
 			)
 			list := ui.List(
-				func() []*agent.Conversation { return searchResults(props) },
-				func(conv *agent.Conversation) uint64 { return conv.ID },
-				func(conv *agent.Conversation, _ ui.ListRow) {
-					searchResultRow(props, conv)
+				func() []viewmodel.SearchItem { return searchResults(props) },
+				func(item viewmodel.SearchItem) uint64 { return item.ID },
+				func(item viewmodel.SearchItem, _ ui.ListRow) {
+					searchResultRow(props, item)
 				},
 			).Style(
 				s.Width(s.Fill),
@@ -111,19 +110,21 @@ func SearchDialog(props SearchProps) {
 }
 
 // searchResults filters the conversations by the query.
-func searchResults(props SearchProps) []*agent.Conversation {
+func searchResults(props SearchProps) []viewmodel.SearchItem {
 	props.Rev.Get()
-	return viewmodel.SearchResults(props.Chats(), props.Query.Get(), props.Text)
+	if props.Results == nil {
+		return nil
+	}
+	return props.Results(props.Query.Get())
 }
 
 // searchResultRow draws one match as OpenCode's compact row: its title and when it last changed.
-func searchResultRow(props SearchProps, conv *agent.Conversation) {
-	title := viewmodel.ChatTitle(conv, props.Text)
+func searchResultRow(props SearchProps, item viewmodel.SearchItem) {
 	row := ui.ButtonBase().
 		Style(
 			s.Width(s.Fill), s.Height(36), s.Justify(s.Start), s.Padding(0, 10), s.Radius(6),
 			s.Dynamic(func() s.Attr {
-				if conv.ID == currentSearchID(props) {
+				if item.ID == currentSearchID(props) {
 					return s.Background(components.OverlayPressed())
 				}
 				return s.Attr{}
@@ -131,19 +132,19 @@ func searchResultRow(props SearchProps, conv *agent.Conversation) {
 			s.Hover(s.Background(components.OverlayHover())),
 		).
 		KeepFocus().
-		Label(title)
+		Label(item.Title)
 	row.OnClick(func() {
 		if props.OnChoose != nil {
-			props.OnChoose(conv)
+			props.OnChoose(item.ID)
 		}
 	})
 	row.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.Text(title).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
-			if conv.Closed {
+			ui.Text(item.Title).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
+			if item.Closed {
 				ui.Text(props.Text.ClosedChat()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
-			if meta := viewmodel.RelativeTime(conv.UpdatedAt, time.Now(), props.Text); meta != "" {
+			if meta := viewmodel.RelativeTime(item.UpdatedAt, time.Now(), props.Text); meta != "" {
 				ui.Text(meta).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 		})

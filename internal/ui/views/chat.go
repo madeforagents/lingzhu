@@ -3,11 +3,9 @@ package views
 import (
 	"fmt"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
-	"lingzhu/internal/workspace/job"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,15 +16,17 @@ import (
 type ChatHost interface {
 	Revision() *ui.Signal[uint64]
 	Text() locales.Messages
-	Title(*agent.Conversation) string
-	Rows(*agent.Conversation) []viewmodel.Row
-	TurnView(*agent.Conversation) viewmodel.TurnView
-	CostLabel(*agent.Conversation) string
-	ContextTokens(*agent.Conversation) int
-	Summary(*agent.Conversation) string
-	Empty(*agent.Conversation) bool
+	Title(uint64) string
+	Rows(uint64) []viewmodel.Row
+	TurnView(uint64) viewmodel.TurnView
+	CostLabel(uint64) string
+	ContextTokens(uint64) int
+	Summary(uint64) string
+	Empty(uint64) bool
+	Busy(uint64) bool
+	Queued(uint64) []string
 	Draft(uint64) *ui.Signal[string]
-	SetDraft(*agent.Conversation, string)
+	SetDraft(uint64, string)
 	Markdown() *markdown.Options
 	SetList(*ui.ListElement[viewmodel.Row, any])
 	OpenPart(string) *ui.Signal[bool]
@@ -35,63 +35,63 @@ type ChatHost interface {
 	CopierFunc(string, func() string) components.CopyProps
 	CopierOutput(string, string) components.CopyProps
 	OutputText(string) string
-	RevealCall(*agent.Conversation, string) (int, bool)
+	RevealCall(uint64, string) (int, bool)
 	NewChat()
-	WorkspaceLabel(*agent.Conversation) string
-	WorkspaceMenu(*agent.Conversation) func(*ui.Menu)
-	ModelLabel(*agent.Conversation) string
-	HasModel(*agent.Conversation) bool
-	Send(*agent.Conversation, string) bool
-	Queue(*agent.Conversation, string) bool
-	Stop(*agent.Conversation)
-	OpenModelPicker(*agent.Conversation)
-	OpenApp(*agent.Conversation) components.OpenAppProps
-	SaveDraft(*agent.Conversation)
-	HasReasoning(*agent.Conversation) bool
-	ReasoningLabel(*agent.Conversation) string
-	ReasoningMenu(*agent.Conversation) func(*ui.Menu)
-	QueuePaused(*agent.Conversation) bool
-	SendQueued(*agent.Conversation) bool
-	SteerQueued(*agent.Conversation, int) bool
-	RemoveQueued(*agent.Conversation, int)
+	WorkspaceLabel(uint64) string
+	WorkspaceMenu(uint64) func(*ui.Menu)
+	ModelLabel(uint64) string
+	HasModel(uint64) bool
+	Send(uint64, string) bool
+	Queue(uint64, string) bool
+	Stop(uint64)
+	OpenModelPicker(uint64)
+	OpenApp(uint64) components.OpenAppProps
+	SaveDraft(uint64)
+	HasReasoning(uint64) bool
+	ReasoningLabel(uint64) string
+	ReasoningMenu(uint64) func(*ui.Menu)
+	QueuePaused(uint64) bool
+	SendQueued(uint64) bool
+	SteerQueued(uint64, int) bool
+	RemoveQueued(uint64, int)
 	BackgroundOpen(uint64) *ui.Signal[bool]
-	BackgroundJobs(*agent.Conversation) []job.Record
+	BackgroundJobs(uint64) []viewmodel.BackgroundJob
 	StopBackground(string)
-	ForkMessage(*agent.Conversation, uint64)
-	MentionItems(*agent.Conversation) []string
-	MentionIndex(*agent.Conversation) int
-	MentionKey(*agent.Conversation, ui.Key) bool
-	MentionPick(*agent.Conversation, int)
-	CommandItems(*agent.Conversation) []components.CommandSuggestion
-	CommandIndex(*agent.Conversation) int
-	CommandKey(*agent.Conversation, ui.Key) bool
-	CommandPick(*agent.Conversation, int)
-	HistoryMove(*agent.Conversation, bool) (string, bool)
-	UndoFrom(*agent.Conversation, uint64)
-	AttachmentNames(*agent.Conversation) []string
-	Attach(*agent.Conversation)
-	AttachPaths(*agent.Conversation, []string)
-	RemoveAttachment(*agent.Conversation, int)
-	PasteAttachment(*agent.Conversation) bool
+	ForkMessage(uint64, uint64)
+	MentionItems(uint64) []string
+	MentionIndex(uint64) int
+	MentionKey(uint64, ui.Key) bool
+	MentionPick(uint64, int)
+	CommandItems(uint64) []components.CommandSuggestion
+	CommandIndex(uint64) int
+	CommandKey(uint64, ui.Key) bool
+	CommandPick(uint64, int)
+	HistoryMove(uint64, bool) (string, bool)
+	UndoFrom(uint64, uint64)
+	AttachmentNames(uint64) []string
+	Attach(uint64)
+	AttachPaths(uint64, []string)
+	RemoveAttachment(uint64, int)
+	PasteAttachment(uint64) bool
 }
 
 // Chat draws the chosen conversation, its messages, and the composer.
-func Chat(host ChatHost, conv *agent.Conversation) {
-	if conv == nil {
+func Chat(host ChatHost, convID uint64) {
+	if convID == 0 {
 		emptyChat(host)
 		return
 	}
 	rev := host.Revision()
-	draft := host.Draft(conv.ID)
+	draft := host.Draft(convID)
 	chatCard(func() {
-		chatHeader(host, conv)
+		chatHeader(host, convID)
 		ui.Show(
 			func() bool {
 				rev.Get()
-				return host.Empty(conv)
+				return host.Empty(convID)
 			},
-			func() { draftPane(host, conv, draft) },
-			func() { conversationPane(host, conv, draft) },
+			func() { draftPane(host, convID, draft) },
+			func() { conversationPane(host, convID, draft) },
 		)
 	})
 }
@@ -107,7 +107,7 @@ func chatCard(children func()) {
 }
 
 // chatHeader draws the conversation's title and open-in-app control.
-func chatHeader(host ChatHost, conv *agent.Conversation) {
+func chatHeader(host ChatHost, convID uint64) {
 	rev := host.Revision()
 	ui.Row().
 		Style(
@@ -117,14 +117,14 @@ func chatHeader(host ChatHost, conv *agent.Conversation) {
 		Children(func() {
 			ui.Text(func() string {
 				rev.Get()
-				return host.Title(conv)
+				return host.Title(convID)
 			}).Style(s.FontSize(13), s.FontWeight(530), s.MaxLines(1), s.Grow(1), s.Shrink(1))
 			ui.Dynamic(func() {
 				rev.Get()
-				if label := host.CostLabel(conv); label != "" {
+				if label := host.CostLabel(convID); label != "" {
 					ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
 				}
-				openApp := host.OpenApp(conv)
+				openApp := host.OpenApp(convID)
 				if openApp.Error != "" {
 					ui.Text(openApp.Error).
 						Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.MaxLines(1), s.MaxWidth(260), s.Shrink(1)).
@@ -136,29 +136,29 @@ func chatHeader(host ChatHost, conv *agent.Conversation) {
 }
 
 // draftPane fills an empty conversation: a welcome, the workspace chip and the composer, together in the middle of the panel.
-func draftPane(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string]) {
+func draftPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 	rev := host.Revision()
 	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(chatGapInline)).Children(func() {
 			welcome(host)
 			DraftWorkspace(WorkspaceProps{
 				Text:        host.Text(),
-				Label:       func() string { rev.Get(); return host.WorkspaceLabel(conv) },
+				Label:       func() string { rev.Get(); return host.WorkspaceLabel(convID) },
 				AccessLabel: host.Text().ChooseWorkspace(),
-				Menu:        host.WorkspaceMenu(conv),
+				Menu:        host.WorkspaceMenu(convID),
 			})
-			composer(host, conv, draft)
+			composer(host, convID, draft)
 		})
 	})
 }
 
 // conversationPane draws the message list and the composer under it.
-func conversationPane(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string]) {
+func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 	rev := host.Revision()
 	rows := ui.NewMemoFunc(func() []viewmodel.Row {
 		rev.Get()
-		rows := host.Rows(conv)
-		if host.TurnView(conv).Live && (len(rows) == 0 || rows[len(rows)-1].Kind != viewmodel.RowActivity) {
+		rows := host.Rows(convID)
+		if host.TurnView(convID).Live && (len(rows) == 0 || rows[len(rows)-1].Kind != viewmodel.RowActivity) {
 			rows = append(rows, viewmodel.Row{Key: "reserve", Spacer: chatActivityHeight})
 		}
 		return rows
@@ -175,7 +175,7 @@ func conversationPane(host ChatHost, conv *agent.Conversation, draft *ui.Signal[
 				if row.Gap > 0 {
 					column.Style(s.Padding(0, 0, row.Gap, 0))
 				}
-				column.Children(func() { drawChatRow(host, conv, row, list) })
+				column.Children(func() { drawChatRow(host, convID, row, list) })
 			}).
 				FollowEnd().
 				FollowAnimation(ui.Smooth).
@@ -197,28 +197,28 @@ func conversationPane(host ChatHost, conv *agent.Conversation, draft *ui.Signal[
 		})
 		ui.Dynamic(func() {
 			rev.Get()
-			statusLane(host, conv)
+			statusLane(host, convID)
 		})
 		ui.Column().
 			Style(s.Width(s.Fill), s.Padding(0, chatDockGutter)).
 			Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(chatDockWidth), s.AlignSelf(s.Center)).Children(func() {
-					backgroundTasks(host, conv)
-					queuedPrompts(host, conv)
-					composer(host, conv, draft)
+					backgroundTasks(host, convID)
+					queuedPrompts(host, convID)
+					composer(host, convID, draft)
 				})
 			})
 	})
 }
 
 // backgroundTasks floats one chip above the composer naming the running commands.
-func backgroundTasks(host ChatHost, conv *agent.Conversation) {
+func backgroundTasks(host ChatHost, convID uint64) {
 	BackgroundTasks(BackgroundProps{
-		Open: host.BackgroundOpen(conv.ID),
+		Open: host.BackgroundOpen(convID),
 		Text: host.Text(),
-		Jobs: func() []job.Record {
+		Jobs: func() []viewmodel.BackgroundJob {
 			host.Revision().Get()
-			return host.BackgroundJobs(conv)
+			return host.BackgroundJobs(convID)
 		},
 		OnStop: host.StopBackground,
 	})
@@ -244,8 +244,8 @@ func jumpToLatest(host ChatHost, list *ui.ListElement[viewmodel.Row, any]) {
 }
 
 // statusLane draws the reply's status below the timeline.
-func statusLane(host ChatHost, conv *agent.Conversation) {
-	turn := host.TurnView(conv)
+func statusLane(host ChatHost, convID uint64) {
+	turn := host.TurnView(convID)
 	label := turn.Status(host.Text())
 	lane := ui.Column().
 		Style(
@@ -321,10 +321,10 @@ func rowKey(row viewmodel.Row) any {
 		mix(2)
 	}
 	markdownRow := row.Kind == viewmodel.RowText ||
-		row.Kind == viewmodel.RowMessage && row.Message != nil && row.Message.Role == agent.RoleAssistant
+		row.Kind == viewmodel.RowMessage && row.Message != nil && row.Message.Role == viewmodel.RoleAssistant
 	if row.Message != nil {
 		mix(row.Message.ID)
-		mix(uint64(row.Message.Role))
+		mixString(row.Message.Role)
 		if !markdownRow || row.Snapshot {
 			mixString(row.Message.Text)
 		}
@@ -357,61 +357,61 @@ func rowKey(row viewmodel.Row) any {
 }
 
 // drawChatRow draws one projected row.
-func drawChatRow(host ChatHost, conv *agent.Conversation, row viewmodel.Row, list *ui.ListElement[viewmodel.Row, any]) {
+func drawChatRow(host ChatHost, convID uint64, row viewmodel.Row, list *ui.ListElement[viewmodel.Row, any]) {
 	switch row.Kind {
 	case viewmodel.RowCompaction:
-		compactionRow(host, conv)
+		compactionRow(host, convID)
 	case viewmodel.RowMessage:
-		message(host, conv, row.Message, row.Copy, row.Footer, list)
+		message(host, convID, row.Message, row.Copy, row.Footer, list)
 	case viewmodel.RowError:
 		messageError(host, row.Message)
 	case viewmodel.RowText:
-		messagePart(host, conv, row.Parts[0], row.Copy, row.Footer)
+		messagePart(host, convID, row.Parts[0], row.Copy, row.Footer)
 	case viewmodel.RowActivity:
-		messageActivity(host, conv, row.Parts, row.Activity)
+		messageActivity(host, convID, row.Parts, row.Activity)
 	}
 }
 
 // composer maps the conversation to the composer component.
-func composer(host ChatHost, conv *agent.Conversation, draft *ui.Signal[string]) {
+func composer(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 	text := host.Text()
 	rev := host.Revision()
 	props := components.ComposerProps{
 		Text:               draft,
 		Placeholder:        text.ComposerPlaceholder(),
 		QueuePlaceholder:   text.QueuePlaceholder(),
-		ModelLabel:         func() string { rev.Get(); return host.ModelLabel(conv) },
-		ModelLive:          func() bool { rev.Get(); return host.HasModel(conv) },
+		ModelLabel:         func() string { rev.Get(); return host.ModelLabel(convID) },
+		ModelLive:          func() bool { rev.Get(); return host.HasModel(convID) },
 		ModelAccessLabel:   text.ChooseModel(),
-		Busy:               func() bool { rev.Get(); return conv.Busy() },
+		Busy:               func() bool { rev.Get(); return host.Busy(convID) },
 		SendLabel:          text.Send(),
 		QueueLabel:         text.QueueLabel(),
 		StopLabel:          text.Stop(),
-		OnSend:             func(t string) bool { return host.Send(conv, t) },
-		OnQueue:            func(t string) bool { return host.Queue(conv, t) },
-		OnStop:             func() { host.Stop(conv) },
-		OnModel:            func() { host.OpenModelPicker(conv) },
-		OnChange:           func(t string) { host.SetDraft(conv, t); host.SaveDraft(conv) },
-		MentionItems:       func() []string { rev.Get(); return host.MentionItems(conv) },
-		MentionIndex:       func() int { return host.MentionIndex(conv) },
-		OnMentionKey:       func(key ui.Key) bool { return host.MentionKey(conv, key) },
-		OnMentionPick:      func(index int) { host.MentionPick(conv, index) },
-		CommandItems:       func() []components.CommandSuggestion { rev.Get(); return host.CommandItems(conv) },
-		CommandIndex:       func() int { return host.CommandIndex(conv) },
-		OnCommandKey:       func(key ui.Key) bool { return host.CommandKey(conv, key) },
-		OnCommandPick:      func(index int) { host.CommandPick(conv, index) },
-		OnHistory:          func(up bool) (string, bool) { return host.HistoryMove(conv, up) },
-		Attachments:        func() []string { rev.Get(); return host.AttachmentNames(conv) },
+		OnSend:             func(t string) bool { return host.Send(convID, t) },
+		OnQueue:            func(t string) bool { return host.Queue(convID, t) },
+		OnStop:             func() { host.Stop(convID) },
+		OnModel:            func() { host.OpenModelPicker(convID) },
+		OnChange:           func(t string) { host.SetDraft(convID, t); host.SaveDraft(convID) },
+		MentionItems:       func() []string { rev.Get(); return host.MentionItems(convID) },
+		MentionIndex:       func() int { return host.MentionIndex(convID) },
+		OnMentionKey:       func(key ui.Key) bool { return host.MentionKey(convID, key) },
+		OnMentionPick:      func(index int) { host.MentionPick(convID, index) },
+		CommandItems:       func() []components.CommandSuggestion { rev.Get(); return host.CommandItems(convID) },
+		CommandIndex:       func() int { return host.CommandIndex(convID) },
+		OnCommandKey:       func(key ui.Key) bool { return host.CommandKey(convID, key) },
+		OnCommandPick:      func(index int) { host.CommandPick(convID, index) },
+		OnHistory:          func(up bool) (string, bool) { return host.HistoryMove(convID, up) },
+		Attachments:        func() []string { rev.Get(); return host.AttachmentNames(convID) },
 		AttachLabel:        text.Attach(),
-		OnAttach:           func() { host.Attach(conv) },
-		OnRemoveAttachment: func(index int) { host.RemoveAttachment(conv, index) },
-		OnDropFiles:        func(files []string) { host.AttachPaths(conv, files) },
-		OnPaste:            func() bool { return host.PasteAttachment(conv) },
+		OnAttach:           func() { host.Attach(convID) },
+		OnRemoveAttachment: func(index int) { host.RemoveAttachment(convID, index) },
+		OnDropFiles:        func(files []string) { host.AttachPaths(convID, files) },
+		OnPaste:            func() bool { return host.PasteAttachment(convID) },
 	}
-	if host.HasReasoning(conv) {
-		props.ReasoningLabel = func() string { rev.Get(); return host.ReasoningLabel(conv) }
+	if host.HasReasoning(convID) {
+		props.ReasoningLabel = func() string { rev.Get(); return host.ReasoningLabel(convID) }
 		props.ReasoningAccessLabel = text.ReasoningLevel()
-		props.ReasoningMenu = host.ReasoningMenu(conv)
+		props.ReasoningMenu = host.ReasoningMenu(convID)
 	}
 	ui.Column().Style(s.Padding(8, 0, 12, 0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(chatDockWidth), s.AlignSelf(s.Center)).Children(func() {

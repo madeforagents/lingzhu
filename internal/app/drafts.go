@@ -14,6 +14,12 @@ type draftSave struct {
 	generation uint64
 }
 
+// setDraft records text as a conversation's composer draft and updates its field.
+func (a *App) setDraft(conv *agent.Conversation, text string) {
+	conv.Draft = text
+	a.setDraftText(conv, text)
+}
+
 // saveDraftText saves a conversation's composer text after typing pauses, so a fast typist writes once.
 func (a *App) saveDraftText(conv *agent.Conversation) {
 	if a.dataDir == "" {

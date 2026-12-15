@@ -69,6 +69,11 @@ func (a *App) touch() {
 	a.view.rev.Update(func(n uint64) uint64 { return n + 1 })
 }
 
+// setDraftText puts text into a conversation's composer field.
+func (a *App) setDraftText(conv *agent.Conversation, text string) {
+	a.view.draftFor(conv).Set(text)
+}
+
 // rowsCache is a conversation's last row projection and the shape it was made for.
 type rowsCache struct {
 	signature uint64

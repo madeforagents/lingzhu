@@ -5,24 +5,22 @@ import (
 	"strconv"
 	"strings"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
-	toolpkg "lingzhu/internal/workspace/tool"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // toolDetails hangs a call's output, diff or error under its row, along a quiet rail.
-func toolDetails(host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, summary, key string, nested bool) {
+func toolDetails(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, summary, key string, nested bool) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(nested), 0, 6, 0)).Children(func() {
 		railColumn(func() {
 			switch {
 			case part.Error != "":
 				toolError(part)
 			case part.Diff != "":
-				toolDiff(host, conv, m, part, summary)
+				toolDiff(host, convID, m, part, summary)
 			case part.Output != "":
 				toolOutput(host, part, key)
 			}
@@ -31,8 +29,8 @@ func toolDetails(host ChatHost, conv *agent.Conversation, m *agent.Message, part
 }
 
 // toolDiff shows a file's change as OpenCode's file card: its path and line counts, then the diff with the numbers its lines had and have.
-func toolDiff(host ChatHost, conv *agent.Conversation, m *agent.Message, part *agent.Part, summary string) {
-	path, additions, deletions := toolpkg.DiffStats(part.Diff)
+func toolDiff(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, summary string) {
+	path, additions, deletions := viewmodel.DiffStats(part.Diff)
 	if path == "" {
 		path = summary
 	}
@@ -57,12 +55,12 @@ func toolDiff(host ChatHost, conv *agent.Conversation, m *agent.Message, part *a
 				if deletions > 0 {
 					ui.Text("−"+strconv.Itoa(deletions)).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.NoShrink(true))
 				}
-				if part.Status == agent.PartDone {
+				if part.Status == viewmodel.PartDone {
 					components.IconButton(components.IconButtonProps{
 						Icon:    "undo-2",
 						Label:   host.Text().UndoFromHere(),
 						Size:    24,
-						OnClick: func() { host.UndoFrom(conv, m.ID) },
+						OnClick: func() { host.UndoFrom(convID, m.ID) },
 					})
 				}
 			})

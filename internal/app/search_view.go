@@ -2,6 +2,7 @@ package app
 
 import (
 	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/ui/views"
 
 	"github.com/egoist/mygo/ui"
@@ -42,13 +43,33 @@ func (a *App) closeSearch() {
 	a.view.search.index.Set(-1)
 }
 
-// chooseSearchResult opens conv and closes the search.
-func (a *App) chooseSearchResult(conv *agent.Conversation) {
-	if live := a.conversation(conv.ID); live != nil {
-		conv = live
+// chooseSearchResult opens the conversation with id and closes the search.
+func (a *App) chooseSearchResult(id uint64) {
+	conv := a.conversation(id)
+	if conv == nil {
+		return
 	}
 	a.selectChat(conv)
 	a.closeSearch()
+}
+
+// searchItems filters the conversations for the search dialog.
+func (a *App) searchItems(query string) []viewmodel.SearchItem {
+	chats := make([]*agent.Conversation, len(a.chats))
+	for i, conv := range a.chats {
+		chats[i] = conv.View()
+	}
+	found := viewmodel.SearchResults(chats, query, a.text)
+	out := make([]viewmodel.SearchItem, len(found))
+	for i, conv := range found {
+		out[i] = viewmodel.SearchItem{
+			ID:        conv.ID,
+			Title:     viewmodel.ChatTitle(conv, a.text),
+			Closed:    conv.Closed,
+			UpdatedAt: conv.UpdatedAt,
+		}
+	}
+	return out
 }
 
 // searchDialog draws the conversation search dialog.
@@ -58,12 +79,9 @@ func (a *App) searchDialog() {
 		Open:  a.view.search.open,
 		Query: a.view.search.query,
 		Index: a.view.search.index,
-		Chats: func() []*agent.Conversation {
-			out := make([]*agent.Conversation, len(a.chats))
-			for i, conv := range a.chats {
-				out[i] = conv.View()
-			}
-			return out
+		Results: func(query string) []viewmodel.SearchItem {
+			a.view.rev.Get()
+			return a.searchItems(query)
 		},
 		Text:     a.text,
 		OnClose:  a.closeSearch,

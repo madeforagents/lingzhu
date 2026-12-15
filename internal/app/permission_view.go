@@ -1,6 +1,8 @@
 package app
 
 import (
+	"lingzhu/internal/assistant/permission"
+	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/ui/views"
 
 	"github.com/egoist/mygo/ui"
@@ -25,7 +27,16 @@ func (a *App) permissionDialog() {
 				CanRemember: len(prompt.save) > 0,
 			}
 		},
-		Text:       a.text,
-		OnDecision: a.decidePermission,
+		Text: a.text,
+		OnDecision: func(decision viewmodel.PermissionDecision) {
+			switch decision {
+			case viewmodel.AllowOnce:
+				a.decidePermission(permission.AllowOnce)
+			case viewmodel.AllowAlways:
+				a.decidePermission(permission.AllowAlways)
+			default:
+				a.decidePermission(permission.DenyOnce)
+			}
+		},
 	})
 }

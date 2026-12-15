@@ -3,7 +3,7 @@ package views
 import (
 	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
-	"lingzhu/internal/workspace/job"
+	"lingzhu/internal/ui/viewmodel"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,7 +13,7 @@ import (
 type BackgroundProps struct {
 	Open   *ui.Signal[bool]
 	Text   locales.Messages
-	Jobs   func() []job.Record
+	Jobs   func() []viewmodel.BackgroundJob
 	OnStop func(string)
 }
 
@@ -35,8 +35,8 @@ func BackgroundTasks(props BackgroundProps) {
 					panel.Children(func() {
 						ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(228)).Children(func() {
 							ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-								ui.For(props.Jobs, func(record job.Record) string { return record.ID }, func(record job.Record) {
-									backgroundRow(props, record)
+								ui.For(props.Jobs, func(job viewmodel.BackgroundJob) string { return job.ID }, func(job viewmodel.BackgroundJob) {
+									backgroundRow(props, job)
 								})
 							})
 						})
@@ -62,16 +62,16 @@ func BackgroundTasks(props BackgroundProps) {
 }
 
 // backgroundRow draws one command with its state and a stop control.
-func backgroundRow(props BackgroundProps, record job.Record) {
+func backgroundRow(props BackgroundProps, job viewmodel.BackgroundJob) {
 	ui.Row().
 		Style(
 			s.Width(s.Fill), s.Align(s.Center), s.Padding(6, 8), s.Gap(8), s.Radius(6),
 			s.Hover(s.Background(components.OverlayHover())),
 		).
 		Children(func() {
-			ui.Text(record.Command).
+			ui.Text(job.Command).
 				Style(s.Font("monospace"), s.FontSize(13), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
-			if record.Stopping {
+			if job.Stopping {
 				ui.Text(props.Text.BackgroundStopping()).
 					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 				return
@@ -82,7 +82,7 @@ func backgroundRow(props BackgroundProps, record job.Record) {
 				Size:  20,
 				OnClick: func() {
 					if props.OnStop != nil {
-						props.OnStop(record.ID)
+						props.OnStop(job.ID)
 					}
 				},
 			})
