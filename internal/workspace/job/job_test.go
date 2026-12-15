@@ -178,6 +178,24 @@ func TestRunningAndStop(t *testing.T) {
 	}
 }
 
+// A manager that has closed refuses to adopt a new command.
+func TestAdoptAfterCloseRefuses(t *testing.T) {
+	manager := NewManager(nil, nil)
+	manager.Close()
+	spec := Spec{Command: "echo closed"}
+	run, err := NewRun(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exit, err := run.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Adopt(spec, run, exit, 0); err == nil {
+		t.Error("closed manager adopted a command")
+	}
+}
+
 // sleepCommand waits long enough for a timeout to stop it.
 func sleepCommand() string {
 	if runtime.GOOS == "windows" {

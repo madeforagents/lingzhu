@@ -165,14 +165,14 @@ func (a *App) exportChat(id uint64, format string) {
 	if conv == nil || a.Win == nil {
 		return
 	}
-	content, err := buildExport(conv, format, a.text.RoleUser(), a.text.RoleAssistant())
+	content, err := buildExport(conv.View(), format, a.text.RoleUser(), a.text.RoleAssistant())
 	if err != nil {
 		a.chatErr = a.text.ErrExport() + err.Error()
 		a.touch()
 		return
 	}
 	win := a.Win
-	name := exportName(aTitle(conv)) + "." + format
+	name := exportName(aTitle(conv.View())) + "." + format
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      win,

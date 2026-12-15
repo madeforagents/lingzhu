@@ -36,6 +36,8 @@ type builtinCommand struct {
 // builtinCommands are the slash commands the app answers itself, in the order the palette lists them.
 var builtinCommands = []builtinCommand{
 	{Name: "new", Description: func(t locales.Messages) string { return t.NewChat() }, Run: func(a *App, _ *agent.Conversation) { a.newChat() }},
+	{Name: "plan", Description: func(t locales.Messages) string { return t.PlanMode() }, Run: func(a *App, conv *agent.Conversation) { a.setMode(conv, agent.ModePlan) }},
+	{Name: "build", Description: func(t locales.Messages) string { return t.BuildMode() }, Run: func(a *App, conv *agent.Conversation) { a.setMode(conv, agent.ModeBuild) }},
 	{Name: "model", Description: func(t locales.Messages) string { return t.Model() }, Run: func(a *App, conv *agent.Conversation) { a.openModelPicker(conv) }},
 	{Name: "search", Description: func(t locales.Messages) string { return t.SearchChats() }, Run: func(a *App, _ *agent.Conversation) { a.openSearch() }},
 	{Name: "settings", Description: func(t locales.Messages) string { return t.Settings() }, Run: func(a *App, _ *agent.Conversation) { a.openSettings() }},
@@ -102,8 +104,8 @@ func (a *App) commandSuggestions(conv *agent.Conversation, query string) []comma
 		}
 		out = append(out, commandSuggestion{Name: name, Description: custom[name].Description})
 	}
-	if len(out) > 8 {
-		out = out[:8]
+	if len(out) > 10 {
+		out = out[:10]
 	}
 	return out
 }

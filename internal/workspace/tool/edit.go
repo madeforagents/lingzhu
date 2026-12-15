@@ -86,12 +86,12 @@ func (t Edit) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 		return agent.ToolResult{}, err
 	}
 	after = formatGoSource(info.abs, after)
-	if err := env.backupFile(info.abs, true, before); err != nil {
+	if err := env.backupFile(info.abs, true, stat.Mode().Perm(), before); err != nil {
 		return agent.ToolResult{}, err
 	}
 	diff := UnifiedDiff(info.display, before, after)
 	reportDiff(ctx, diff)
-	if err := os.WriteFile(info.abs, []byte(after), stat.Mode().Perm()); err != nil {
+	if err := writeFileAtomic(info.abs, []byte(after), stat.Mode().Perm()); err != nil {
 		return agent.ToolResult{}, err
 	}
 	output := fmt.Sprintf("Edited %s (%d replacement", info.display, count)

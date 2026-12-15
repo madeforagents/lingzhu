@@ -62,6 +62,8 @@ type Row struct {
 	Footer   bool
 	Message  *agent.Message
 	Parts    []PartRef
+	// Snapshot says the row holds copied parts, so its key includes text that changes while a reply streams.
+	Snapshot bool
 }
 
 // Signature hashes the message shape a row projection depends on, not text that grows in place.
@@ -81,6 +83,7 @@ func Signature(conv *agent.Conversation, separate bool) uint64 {
 		}
 		mix(0)
 	}
+	mix(conv.ViewRevision())
 	if separate {
 		mix(9)
 	}
@@ -229,6 +232,10 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 	running := conv.Busy()
 	settleLast(rows, running)
 	markCopy(rows, running)
+	snapshot := conv.IsView()
+	for i := range rows {
+		rows[i].Snapshot = snapshot
+	}
 	return rows
 }
 

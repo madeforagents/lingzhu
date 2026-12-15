@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/storage/store"
 )
 
 // undoFrom restores every file the conversation changed from the chosen message on, drops that part of the history, and puts the prompt that led there back in the composer.
@@ -26,23 +27,41 @@ func (a *App) undoFrom(convID, messageID uint64) {
 	}
 	removedFirstID := conv.Messages[idx].ID
 	var callIDs []string
+	changed := map[string]bool{}
 	for _, m := range conv.Messages[idx:] {
 		for _, part := range m.Parts {
-			if part.Type == agent.PartTool && part.ToolCallID != "" {
-				callIDs = append(callIDs, part.ToolCallID)
+			if part.Type != agent.PartTool || part.ToolCallID == "" {
+				continue
+			}
+			callIDs = append(callIDs, part.ToolCallID)
+			if part.Status == agent.PartDone && (part.Tool == "edit" || part.Tool == "write") {
+				changed[part.ToolCallID] = true
 			}
 		}
 	}
+	var backups []store.FileBackup
 	var restoreErr error
 	if a.store != nil && len(callIDs) > 0 {
-		backups, err := a.store.LoadFileBackups(conv.ID, callIDs)
+		loaded, err := a.store.LoadFileBackups(conv.ID, callIDs)
 		if err != nil {
 			a.chatErr = a.text.ErrUndo() + err.Error()
 			a.touch()
 			return
 		}
+		backups = loaded
+		have := make(map[string]bool, len(backups))
 		for _, backup := range backups {
-			if err := restoreBackup(backup.Path, backup.Existed, backup.Body); err != nil && restoreErr == nil {
+			have[backup.ToolCallID] = true
+		}
+		for callID := range changed {
+			if !have[callID] {
+				a.chatErr = a.text.ErrUndo() + a.text.ErrUndoBackupsMissing()
+				a.touch()
+				return
+			}
+		}
+		for _, backup := range backups {
+			if err := restoreBackup(backup.Path, backup.Existed, backup.Mode, backup.Body); err != nil && restoreErr == nil {
 				restoreErr = err
 			}
 		}
@@ -78,8 +97,8 @@ func (a *App) undoFrom(convID, messageID uint64) {
 	a.touch()
 }
 
-// restoreBackup puts one file back to its backed-up state, removing it when the call created it.
-func restoreBackup(path string, existed bool, body string) error {
+// restoreBackup puts one file back to its backed-up content and mode, removing it when the call created it.
+func restoreBackup(path string, existed bool, mode os.FileMode, body string) error {
 	if !existed {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
@@ -89,5 +108,12 @@ func restoreBackup(path string, existed bool, body string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(body), 0o644)
+	perm := mode.Perm()
+	if perm == 0 {
+		perm = 0o644
+	}
+	if err := os.WriteFile(path, []byte(body), perm); err != nil {
+		return err
+	}
+	return os.Chmod(path, perm)
 }

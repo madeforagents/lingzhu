@@ -21,6 +21,10 @@ type ChatHost interface {
 	Title(*agent.Conversation) string
 	Rows(*agent.Conversation) []viewmodel.Row
 	TurnView(*agent.Conversation) viewmodel.TurnView
+	CostLabel(*agent.Conversation) string
+	ContextTokens(*agent.Conversation) int
+	Summary(*agent.Conversation) string
+	Empty(*agent.Conversation) bool
 	Draft(uint64) *ui.Signal[string]
 	SetDraft(*agent.Conversation, string)
 	Markdown() *markdown.Options
@@ -84,7 +88,7 @@ func Chat(host ChatHost, conv *agent.Conversation) {
 		ui.Show(
 			func() bool {
 				rev.Get()
-				return conv.Temporary && len(conv.Messages) == 0
+				return host.Empty(conv)
 			},
 			func() { draftPane(host, conv, draft) },
 			func() { conversationPane(host, conv, draft) },
@@ -117,7 +121,7 @@ func chatHeader(host ChatHost, conv *agent.Conversation) {
 			}).Style(s.FontSize(13), s.FontWeight(530), s.MaxLines(1), s.Grow(1), s.Shrink(1))
 			ui.Dynamic(func() {
 				rev.Get()
-				if label := viewmodel.TotalCostLabel(conv); label != "" {
+				if label := host.CostLabel(conv); label != "" {
 					ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
 				}
 				openApp := host.OpenApp(conv)
@@ -321,7 +325,7 @@ func rowKey(row viewmodel.Row) any {
 	if row.Message != nil {
 		mix(row.Message.ID)
 		mix(uint64(row.Message.Role))
-		if !markdownRow {
+		if !markdownRow || row.Snapshot {
 			mixString(row.Message.Text)
 		}
 		mixString(row.Message.Err)
@@ -335,7 +339,7 @@ func rowKey(row viewmodel.Row) any {
 		mixString(part.Type)
 		mixString(part.Status)
 		mixString(part.Tool)
-		if !markdownRow {
+		if !markdownRow || row.Snapshot {
 			mixString(part.Text)
 		}
 		mixString(part.Input)

@@ -74,10 +74,36 @@ func (a *App) saveChats() {
 	if current := a.current(); current != nil && !current.Closed {
 		selected = current.ID
 	}
-	state := store.Chats{Selected: selected, Conversations: a.chats}
+	conversations := make([]*agent.Conversation, len(a.chats))
+	for i, conv := range a.chats {
+		if conv.Busy() {
+			conversations[i] = conv.View()
+		} else {
+			conversations[i] = conv
+		}
+	}
+	state := store.Chats{Selected: selected, Conversations: conversations}
 	if err := a.store.SaveChatsMeta(state); err != nil {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
+	}
+	a.chatErr = ""
+}
+
+// saveQueues writes the queued prompts without reading recent messages or compaction state.
+func (a *App) saveQueues() {
+	if a.dataDir == "" {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	for _, conv := range a.chats {
+		if err := a.store.SaveQueued(conv.ID, conv.Queued); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+			return
+		}
 	}
 	a.chatErr = ""
 }
@@ -98,7 +124,7 @@ func (a *App) saveMessageNow(convID uint64, position int, message *agent.Message
 
 // saveMessageAt writes one message of conv synchronously.
 func (a *App) saveMessageAt(conv *agent.Conversation, position int) {
-	if conv == nil || position < 0 || position >= len(conv.Messages) {
+	if conv == nil || conv.Busy() || position < 0 || position >= len(conv.Messages) {
 		return
 	}
 	a.saveMessageNow(conv.ID, position, conv.Messages[position])

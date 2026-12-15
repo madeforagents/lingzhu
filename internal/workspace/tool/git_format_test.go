@@ -55,6 +55,7 @@ func TestPlanModeFiltersTools(t *testing.T) {
 	env := testEnv(t)
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	runtime.SetPlanMode(true)
+	runtime.SetQuestionHandler(func(context.Context, []QuestionPrompt) ([][]string, error) { return nil, nil })
 	names := map[string]bool{}
 	for _, def := range runtime.Tools() {
 		names[def.Name] = true

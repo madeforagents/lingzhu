@@ -124,6 +124,76 @@ func (s *Store) textParts(value string, blobs map[string]string) []agent.Part {
 	return stored
 }
 
+// CleanupUnusedBlobs removes old image blobs no stored message references.
+func (s *Store) CleanupUnusedBlobs(cutoff time.Time) error {
+	rows, err := s.db.Query("SELECT parts_json FROM messages WHERE parts_json LIKE '%blob:%'")
+	if err != nil {
+		return err
+	}
+	referenced := map[string]bool{}
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			rows.Close()
+			return err
+		}
+		var parts []agent.Part
+		if json.Unmarshal([]byte(value), &parts) != nil {
+			continue
+		}
+		for _, part := range parts {
+			if id, ok := strings.CutPrefix(part.Image, blobRefPrefix); ok {
+				referenced[id] = true
+			}
+			for _, image := range part.Images {
+				if id, ok := strings.CutPrefix(image, blobRefPrefix); ok {
+					referenced[id] = true
+				}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	old, err := s.db.Query("SELECT id FROM blobs WHERE created_at < ?", cutoff.UnixMilli())
+	if err != nil {
+		return err
+	}
+	var candidates []string
+	for old.Next() {
+		var id string
+		if err := old.Scan(&id); err != nil {
+			old.Close()
+			return err
+		}
+		if !referenced[id] {
+			candidates = append(candidates, id)
+		}
+	}
+	if err := old.Err(); err != nil {
+		old.Close()
+		return err
+	}
+	old.Close()
+	if len(candidates) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, id := range candidates {
+		if _, err := tx.Exec("DELETE FROM blobs WHERE id = ?", id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // resolveBlob turns one blob reference back into a data URI, caching the decoded value.
 func (s *Store) resolveBlob(value string, blobs map[string]string) string {
 	id, ok := strings.CutPrefix(value, blobRefPrefix)

@@ -16,17 +16,18 @@ type SavedRuleEntry struct {
 
 // PreferencesProps is the preferences dialog's state and actions.
 type PreferencesProps struct {
-	Open            *ui.Signal[bool]
-	Text            locales.Messages
-	Language        *ui.Signal[string]
-	Timeline        *ui.Signal[string]
-	Notifications   *ui.Signal[bool]
-	Grouped         string
-	Separate        string
-	OnLanguage      func(string)
-	OnTimeline      func(string)
-	OnNotifications func(bool)
-	OnClose         func()
+	Open                 *ui.Signal[bool]
+	Text                 locales.Messages
+	Language             *ui.Signal[string]
+	Timeline             *ui.Signal[string]
+	Notifications        *ui.Signal[bool]
+	NotificationsBlocked *ui.Signal[bool]
+	Grouped              string
+	Separate             string
+	OnLanguage           func(string)
+	OnTimeline           func(string)
+	OnNotifications      func(bool)
+	OnClose              func()
 	// Rev wakes the rules list; Rules lists remembered approvals and OnDeleteRule forgets one.
 	Rev          *ui.Signal[uint64]
 	Rules        func() []SavedRuleEntry
@@ -120,6 +121,15 @@ func PreferencesDialog(props PreferencesProps) {
 			})
 			ui.Text(props.Text.PreferencesNotificationsHint()).
 				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
+			ui.Show(
+				func() bool {
+					return props.NotificationsBlocked != nil && props.NotificationsBlocked.Get() && props.Notifications.Get()
+				},
+				func() {
+					ui.Text(props.Text.NotificationsBlockedHint()).
+						Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.LineHeight(1.5))
+				},
+			)
 		}
 		if props.Rules != nil {
 			savedRules(props)

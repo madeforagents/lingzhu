@@ -136,8 +136,12 @@ func Start(ctx context.Context, cfg Config, notify func(string)) (*Client, error
 
 // startHTTP connects to a streamable HTTP MCP server.
 func startHTTP(ctx context.Context, cfg Config, notify func(string)) (*Client, error) {
+	httpClient := &http.Client{}
+	if transport, ok := http.DefaultTransport.(*http.Transport); ok {
+		httpClient.Transport = transport.Clone()
+	}
 	c := &Client{
-		cfg: cfg, httpClient: &http.Client{}, pend: map[int64]chan rpcResult{},
+		cfg: cfg, httpClient: httpClient, pend: map[int64]chan rpcResult{},
 		notify: notify, done: make(chan struct{}),
 	}
 	if err := c.initialize(ctx); err != nil {
@@ -182,8 +186,11 @@ func (c *Client) Failed() (string, bool) {
 	return c.failed, c.failed != ""
 }
 
-// Close ends the server process.
+// Close ends the server process and releases a remote connection's idle HTTP sockets.
 func (c *Client) Close() {
+	if c.httpClient != nil {
+		c.httpClient.CloseIdleConnections()
+	}
 	if c.cmd == nil || c.cmd.Process == nil {
 		return
 	}

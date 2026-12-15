@@ -310,6 +310,16 @@ const saveMessageSQL = `INSERT INTO messages
 		parts_json = excluded.parts_json,
 		meta_json = excluded.meta_json`
 
+// SaveQueued writes one conversation's queued prompts without touching its messages.
+func (s *Store) SaveQueued(conversationID uint64, queued []string) error {
+	data, err := json.Marshal(queued)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec("UPDATE conversations SET queued_json = ? WHERE id = ?", string(data), conversationID)
+	return err
+}
+
 // SaveMessage writes one message at a streaming boundary, leaving the rest of the conversation untouched, so a crash keeps the parts that finished.
 func (s *Store) SaveMessage(conversationID uint64, position int, m *agent.Message) error {
 	tx, err := s.db.Begin()

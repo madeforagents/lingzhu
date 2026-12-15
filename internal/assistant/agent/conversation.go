@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -73,8 +74,82 @@ type Conversation struct {
 	// skillsSeeded marks that the conversation's baseline skills list has been chosen.
 	skillsSeeded bool
 
-	running bool
+	running atomic.Bool
 	cancel  context.CancelFunc
+	// view is the latest immutable copy the interface reads while a reply streams; viewRev changes with it.
+	view    atomic.Pointer[Conversation]
+	viewRev uint64
+	isView  bool
+}
+
+// PublishView copies the conversation for the interface. Only the goroutine that owns the live messages may call it.
+func (conv *Conversation) PublishView() {
+	snapshot := &Conversation{
+		ID:                 conv.ID,
+		Title:              conv.Title,
+		Draft:              conv.Draft,
+		UpdatedAt:          conv.UpdatedAt,
+		Mode:               conv.Mode,
+		TitleCustom:        conv.TitleCustom,
+		ModelProvider:      conv.ModelProvider,
+		ModelID:            conv.ModelID,
+		ReasoningEffort:    conv.ReasoningEffort,
+		SessionID:          conv.SessionID,
+		Workspace:          conv.Workspace,
+		Closed:             conv.Closed,
+		Temporary:          conv.Temporary,
+		Queued:             append([]string(nil), conv.Queued...),
+		Summary:            conv.Summary,
+		SummaryCutoff:      conv.SummaryCutoff,
+		InstructionDigests: cloneDigests(conv.InstructionDigests),
+		InstructionsBase:   conv.InstructionsBase,
+		InstructionsText:   conv.InstructionsText,
+		SkillsBase:         conv.SkillsBase,
+		SkillsText:         conv.SkillsText,
+		Compacting:         conv.Compacting,
+		ContextTokens:      conv.ContextTokens,
+		isView:             true,
+	}
+	snapshot.running.Store(conv.running.Load())
+	conv.viewRev++
+	snapshot.viewRev = conv.viewRev
+	snapshot.Messages = make([]*Message, len(conv.Messages))
+	for i, m := range conv.Messages {
+		if !m.Done || i == len(conv.Messages)-1 {
+			snapshot.Messages[i] = m.Snapshot()
+		} else {
+			snapshot.Messages[i] = m
+		}
+	}
+	conv.view.Store(snapshot)
+}
+
+// View returns the immutable view while a reply runs, and the live conversation once it is idle.
+func (conv *Conversation) View() *Conversation {
+	if !conv.running.Load() {
+		return conv
+	}
+	if view := conv.view.Load(); view != nil {
+		return view
+	}
+	return conv
+}
+
+// IsView reports whether this conversation is an immutable interface snapshot.
+func (conv *Conversation) IsView() bool { return conv.isView }
+
+// ViewRevision names the latest published view, or zero while the conversation is idle.
+func (conv *Conversation) ViewRevision() uint64 {
+	if conv.isView {
+		return conv.viewRev
+	}
+	if !conv.running.Load() {
+		return 0
+	}
+	if view := conv.view.Load(); view != nil {
+		return view.viewRev
+	}
+	return 0
 }
 
 // NewConversation makes an empty conversation with id.
@@ -141,7 +216,7 @@ func (conv *Conversation) Streaming() bool {
 
 // Busy reports whether the conversation is running a reply, streaming or compacting its history, so it takes no new prompt yet.
 func (conv *Conversation) Busy() bool {
-	return conv.running || conv.Streaming() || conv.Compacting
+	return conv.running.Load() || conv.Streaming() || conv.Compacting
 }
 
 // Send appends text as the user's message and streams the reply from the model. It reports whether it sent anything; without a model it refuses.
@@ -172,7 +247,8 @@ func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	conv.cancel = cancel
-	conv.running = true
+	conv.running.Store(true)
+	conv.PublishView()
 	if opts.Post == nil {
 		defer cancel()
 		conv.run(ctx, opts)
@@ -243,7 +319,8 @@ func (conv *Conversation) Wake(text string, opts SendOptions) bool {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	conv.cancel = cancel
-	conv.running = true
+	conv.running.Store(true)
+	conv.PublishView()
 	if opts.Post == nil {
 		defer cancel()
 		conv.run(ctx, opts)
@@ -256,8 +333,15 @@ func (conv *Conversation) Wake(text string, opts SendOptions) bool {
 	return true
 }
 
-// Stop ends the reply that is streaming.
+// Stop ends the reply that is streaming; a running reply is left for its loop to finish, so only the loop writes it.
 func (conv *Conversation) Stop() {
+	if conv.running.Load() {
+		if conv.cancel != nil {
+			conv.cancel()
+			conv.cancel = nil
+		}
+		return
+	}
 	active := conv.Streaming()
 	n := len(conv.Messages)
 	if n > 0 && conv.Messages[n-1].Role == RoleAssistant {

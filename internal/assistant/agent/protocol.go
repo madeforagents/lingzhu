@@ -132,6 +132,8 @@ const (
 	ErrorDismissed = "dismissed"
 	// ErrorNoTools says the model called a tool without any being offered.
 	ErrorNoTools = "no_tools"
+	// ErrorIncomplete says a reply was cut off before its tool call finished.
+	ErrorIncomplete = "incomplete"
 )
 
 // ErrDismissed says the user closed a prompt a tool opened, which is not a failure of the call.
@@ -145,6 +147,9 @@ var ErrMediaLimit = errors.New("media limit exceeded")
 
 // ErrContentFilter marks a reply stopped by the model's content filter.
 var ErrContentFilter = errors.New("the model reply was blocked by its content filter")
+
+// ErrOutputLimit marks a reply the model stopped because it reached its output limit.
+var ErrOutputLimit = errors.New("the model reply reached its output limit")
 
 // ErrToolLimit is kept for replies saved before the tool-step limit was removed.
 const ErrToolLimit = "tool call limit reached"

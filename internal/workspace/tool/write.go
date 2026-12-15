@@ -64,7 +64,7 @@ func (t Write) Run(ctx context.Context, input json.RawMessage, env Env) (agent.T
 		}
 	}
 	content := formatGoSource(info.abs, in.Content)
-	if err := env.backupFile(info.abs, existed, before); err != nil {
+	if err := env.backupFile(info.abs, existed, mode, before); err != nil {
 		return agent.ToolResult{}, err
 	}
 	diff := UnifiedDiff(info.display, before, content)
@@ -72,7 +72,7 @@ func (t Write) Run(ctx context.Context, input json.RawMessage, env Env) (agent.T
 	if err := os.MkdirAll(filepath.Dir(info.abs), 0o755); err != nil {
 		return agent.ToolResult{}, err
 	}
-	if err := os.WriteFile(info.abs, []byte(content), mode); err != nil {
+	if err := writeFileAtomic(info.abs, []byte(content), mode); err != nil {
 		return agent.ToolResult{}, err
 	}
 	verb := "Created"

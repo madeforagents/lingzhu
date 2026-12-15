@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -167,7 +168,19 @@ func (a *App) showDesktopNotification(note desktopNotification) {
 		Body:  note.Body,
 		Group: note.Group,
 	})
-	go func() { _ = n.Show() }()
+	go func() {
+		err := n.Show()
+		switch {
+		case err == nil:
+			a.update(func() {
+				if a.notificationsBlocked {
+					a.notificationsBlocked = false
+				}
+			})
+		case errors.Is(err, mygo.ErrNotificationsDenied):
+			a.update(func() { a.notificationsBlocked = true })
+		}
+	}()
 }
 
 // NotificationClicked opens the conversation a notification names, also one of an earlier run.

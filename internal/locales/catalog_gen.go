@@ -370,6 +370,18 @@ func (msgs Messages) ErrUndo() string {
 	return Catalog.Format(msgs.locale, "errUndo", nil)
 }
 
+// ErrUndoBackupsMissing says "较早的文件备份已清理，无法撤销这一段。"
+// in the language the app shows.
+func ErrUndoBackupsMissing() string {
+	return i18n.Say(func(l string) string { return In(l).ErrUndoBackupsMissing() })
+}
+
+// ErrUndoBackupsMissing says "较早的文件备份已清理，无法撤销这一段。"
+// in the language of msgs.
+func (msgs Messages) ErrUndoBackupsMissing() string {
+	return Catalog.Format(msgs.locale, "errUndoBackupsMissing", nil)
+}
+
 // DeleteChatMessage says "“{title}”及其全部历史将被永久删除。"
 // in the language the app shows.
 //
@@ -540,6 +552,18 @@ func PreferencesNotificationsHint() string {
 // in the language of msgs.
 func (msgs Messages) PreferencesNotificationsHint() string {
 	return Catalog.Format(msgs.locale, "preferencesNotificationsHint", nil)
+}
+
+// NotificationsBlockedHint says "系统正在阻止通知。请在系统设置中允许通知以接收回复提醒。"
+// in the language the app shows.
+func NotificationsBlockedHint() string {
+	return i18n.Say(func(l string) string { return In(l).NotificationsBlockedHint() })
+}
+
+// NotificationsBlockedHint says "系统正在阻止通知。请在系统设置中允许通知以接收回复提醒。"
+// in the language of msgs.
+func (msgs Messages) NotificationsBlockedHint() string {
+	return Catalog.Format(msgs.locale, "notificationsBlockedHint", nil)
 }
 
 // NotificationReplyDone says "回复已完成"
@@ -3274,6 +3298,18 @@ func ModelContentFilter() string {
 // in the language of msgs.
 func (msgs Messages) ModelContentFilter() string {
 	return Catalog.Format(msgs.locale, "modelContentFilter", nil)
+}
+
+// ModelOutputLimit says "回复在完成前达到了模型的输出上限。"
+// in the language the app shows.
+func ModelOutputLimit() string {
+	return i18n.Say(func(l string) string { return In(l).ModelOutputLimit() })
+}
+
+// ModelOutputLimit says "回复在完成前达到了模型的输出上限。"
+// in the language of msgs.
+func (msgs Messages) ModelOutputLimit() string {
+	return Catalog.Format(msgs.locale, "modelOutputLimit", nil)
 }
 
 // ModelIdle says "模型停止响应，已中断。"

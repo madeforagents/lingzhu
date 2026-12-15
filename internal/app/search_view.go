@@ -44,6 +44,9 @@ func (a *App) closeSearch() {
 
 // chooseSearchResult opens conv and closes the search.
 func (a *App) chooseSearchResult(conv *agent.Conversation) {
+	if live := a.conversation(conv.ID); live != nil {
+		conv = live
+	}
 	a.selectChat(conv)
 	a.closeSearch()
 }
@@ -51,11 +54,17 @@ func (a *App) chooseSearchResult(conv *agent.Conversation) {
 // searchDialog draws the conversation search dialog.
 func (a *App) searchDialog() {
 	views.SearchDialog(views.SearchProps{
-		Rev:      a.view.rev,
-		Open:     a.view.search.open,
-		Query:    a.view.search.query,
-		Index:    a.view.search.index,
-		Chats:    func() []*agent.Conversation { return a.chats },
+		Rev:   a.view.rev,
+		Open:  a.view.search.open,
+		Query: a.view.search.query,
+		Index: a.view.search.index,
+		Chats: func() []*agent.Conversation {
+			out := make([]*agent.Conversation, len(a.chats))
+			for i, conv := range a.chats {
+				out[i] = conv.View()
+			}
+			return out
+		},
 		Text:     a.text,
 		OnClose:  a.closeSearch,
 		OnChoose: a.chooseSearchResult,

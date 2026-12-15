@@ -32,6 +32,8 @@ type Client struct {
 	Headers map[string]string
 	// ReasoningEffort asks a reasoning model to think this hard, naming a level the model accepts. Empty leaves the model's default.
 	ReasoningEffort string
+	// MaxOutput bounds the reply's length, as the model's catalog or preset reports it. Zero leaves the provider's default.
+	MaxOutput int
 	// Preset is the provider the client talks to, which decides how its reasoning setting is spelled.
 	Preset provider.PresetID
 	// HTTP is the client requests go through; nil uses http.DefaultClient.
@@ -42,7 +44,26 @@ type Client struct {
 	compatMu        sync.Mutex
 	noStreamOptions bool
 	noReasoning     bool
+	// maxOutputStyle is the output-limit field this endpoint takes: max_tokens, max_completion_tokens, or none.
+	maxOutputStyle int
 }
+
+// The fields a provider may use for a reply's output limit, and none when it rejects both.
+const (
+	maxOutputTokens = iota
+	maxOutputCompletionTokens
+	maxOutputNone
+)
+
+// compatState is what an endpoint has accepted so far, shared by the clients each turn makes.
+type compatState struct {
+	noStreamOptions bool
+	noReasoning     bool
+	maxOutputStyle  int
+}
+
+// endpointCompat remembers each endpoint's fallbacks across turns.
+var endpointCompat sync.Map
 
 // defaultIdleTimeout is how long a stream may stay silent before it is treated as stalled.
 const defaultIdleTimeout = 3 * time.Minute
@@ -138,20 +159,55 @@ func (e *Error) Error() string {
 
 // New makes a client for the provider at cfg.
 func New(cfg provider.Config, model, key string) *Client {
-	return &Client{
+	c := &Client{
 		BaseURL: cfg.BaseURL, ChatPath: cfg.ChatPath, Model: model, APIKey: key,
 		ProviderID: cfg.ID, Preset: cfg.Preset,
 	}
+	c.loadCompat()
+	return c
+}
+
+// loadCompat applies what earlier clients learned about this endpoint.
+func (c *Client) loadCompat() {
+	value, ok := endpointCompat.Load(c.compatKey())
+	if !ok {
+		return
+	}
+	state := value.(compatState)
+	c.compatMu.Lock()
+	c.noStreamOptions = state.noStreamOptions
+	c.noReasoning = state.noReasoning
+	c.maxOutputStyle = state.maxOutputStyle
+	c.compatMu.Unlock()
+}
+
+// saveCompat remembers what this client learned about its endpoint.
+func (c *Client) saveCompat() {
+	c.compatMu.Lock()
+	state := compatState{
+		noStreamOptions: c.noStreamOptions,
+		noReasoning:     c.noReasoning,
+		maxOutputStyle:  c.maxOutputStyle,
+	}
+	c.compatMu.Unlock()
+	endpointCompat.Store(c.compatKey(), state)
+}
+
+// compatKey names one endpoint and model for the fallback cache.
+func (c *Client) compatKey() string {
+	return c.ProviderID + "\x00" + c.endpoint() + "\x00" + c.Model
 }
 
 type chatRequest struct {
-	Model           string             `json:"model"`
-	Messages        []chatMessage      `json:"messages"`
-	Stream          bool               `json:"stream"`
-	StreamOptions   *chatStreamOptions `json:"stream_options,omitempty"`
-	Tools           []chatTool         `json:"tools,omitempty"`
-	ReasoningEffort string             `json:"reasoning_effort,omitempty"`
-	Thinking        *chatThinking      `json:"thinking,omitempty"`
+	Model               string             `json:"model"`
+	Messages            []chatMessage      `json:"messages"`
+	Stream              bool               `json:"stream"`
+	StreamOptions       *chatStreamOptions `json:"stream_options,omitempty"`
+	Tools               []chatTool         `json:"tools,omitempty"`
+	ReasoningEffort     string             `json:"reasoning_effort,omitempty"`
+	Thinking            *chatThinking      `json:"thinking,omitempty"`
+	MaxTokens           int                `json:"max_tokens,omitempty"`
+	MaxCompletionTokens int                `json:"max_completion_tokens,omitempty"`
 }
 
 type chatStreamOptions struct {
@@ -291,6 +347,7 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 	c.compatMu.Lock()
 	includeUsage := !c.noStreamOptions
 	includeReasoning := (base.ReasoningEffort != "" || base.Thinking != nil) && !c.noReasoning
+	maxOutputStyle := c.maxOutputStyle
 	c.compatMu.Unlock()
 	for {
 		body := base
@@ -300,6 +357,15 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 		if !includeReasoning {
 			body.ReasoningEffort = ""
 			body.Thinking = nil
+		}
+		if c.MaxOutput > 0 {
+			switch maxOutputStyle {
+			case maxOutputCompletionTokens:
+				body.MaxCompletionTokens = c.MaxOutput
+			case maxOutputNone:
+			default:
+				body.MaxTokens = c.MaxOutput
+			}
 		}
 		data, err := json.Marshal(body)
 		if err != nil {
@@ -340,6 +406,7 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 				c.compatMu.Lock()
 				c.noStreamOptions = true
 				c.compatMu.Unlock()
+				c.saveCompat()
 				continue
 			}
 			if includeReasoning && unsupportedField(resp.StatusCode, text, "reasoning_effort", "reasoning", "thinking") {
@@ -347,6 +414,19 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 				c.compatMu.Lock()
 				c.noReasoning = true
 				c.compatMu.Unlock()
+				c.saveCompat()
+				continue
+			}
+			if c.MaxOutput > 0 && maxOutputStyle != maxOutputNone && unsupportedField(resp.StatusCode, text, "max_tokens", "max_completion_tokens") {
+				if maxOutputStyle == maxOutputTokens {
+					maxOutputStyle = maxOutputCompletionTokens
+				} else {
+					maxOutputStyle = maxOutputNone
+				}
+				c.compatMu.Lock()
+				c.maxOutputStyle = maxOutputStyle
+				c.compatMu.Unlock()
+				c.saveCompat()
 				continue
 			}
 			return nil, &Error{
@@ -389,6 +469,10 @@ func (c *Client) streamResponse(ctx context.Context, resp *http.Response) <-chan
 			send(ctx, ch, agent.Chunk{Response: &agent.ResponseMeta{Native: native}})
 		}()
 		reader := bufio.NewReaderSize(body, 64*1024)
+		if jsonResponse(resp, reader) {
+			sendJSONResponse(ctx, ch, reader)
+			return
+		}
 		sawDone, sawFinish := false, false
 		for {
 			raw, readErr := reader.ReadString('\n')
@@ -532,6 +616,150 @@ func (c *Client) streamResponse(ctx context.Context, resp *http.Response) <-chan
 		}
 	}()
 	return ch
+}
+
+// jsonResponse reports whether a successful body is one non-streaming JSON response.
+func jsonResponse(resp *http.Response, reader *bufio.Reader) bool {
+	mediaType := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.Contains(mediaType, "application/json") && !strings.Contains(mediaType, "event-stream") {
+		return true
+	}
+	head, err := reader.Peek(1)
+	return err == nil && len(head) == 1 && (head[0] == '{' || head[0] == '[')
+}
+
+// sendJSONResponse turns one non-streaming completion into the chunks the loop reads.
+func sendJSONResponse(ctx context.Context, ch chan<- agent.Chunk, reader *bufio.Reader) {
+	raw, err := io.ReadAll(io.LimitReader(reader, 16<<20))
+	if err != nil {
+		if ctx.Err() == nil {
+			send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrRead, Err: err}})
+		}
+		return
+	}
+	var event struct {
+		ID      string          `json:"id"`
+		Model   string          `json:"model"`
+		Usage   *usagePayload   `json:"usage"`
+		Error   json.RawMessage `json:"error"`
+		Choices []struct {
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
+				Content          json.RawMessage `json:"content"`
+				ReasoningContent json.RawMessage `json:"reasoning_content"`
+				Reasoning        json.RawMessage `json:"reasoning"`
+				ReasoningText    json.RawMessage `json:"reasoning_text"`
+				ReasoningDetails json.RawMessage `json:"reasoning_details"`
+				ReasoningOpaque  string          `json:"reasoning_opaque"`
+				ToolCalls        []jsonToolCall  `json:"tool_calls"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(raw, &event); err != nil {
+		if ctx.Err() == nil {
+			send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrParse, Err: err}})
+		}
+		return
+	}
+	if len(event.Error) > 0 && string(event.Error) != "null" {
+		send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrServer, Message: errorText(event.Error)}})
+		return
+	}
+	response := &agent.ResponseMeta{ID: event.ID, Model: event.Model}
+	if event.Usage != nil {
+		response.Tokens = tokenUsage(event.Usage)
+	}
+	for _, choice := range event.Choices {
+		if choice.FinishReason != "" {
+			response.Finish = finishReason(choice.FinishReason)
+			response.RawFinish = choice.FinishReason
+		}
+	}
+	if response.ID != "" || response.Model != "" || response.Finish != "" || response.Tokens != nil {
+		send(ctx, ch, agent.Chunk{Response: response})
+	}
+	var nativeField string
+	var nativeDetails []json.RawMessage
+	var nativeOpaque string
+	for _, choice := range event.Choices {
+		message := choice.Message
+		reasoning, field := reasoningDelta(message.ReasoningContent, message.Reasoning, message.ReasoningText, message.ReasoningDetails)
+		if field != "" && nativeField == "" {
+			nativeField = field
+		}
+		if len(message.ReasoningDetails) > 0 {
+			nativeDetails = mergeReasoningDetails(nativeDetails, message.ReasoningDetails)
+		}
+		if message.ReasoningOpaque != "" {
+			nativeOpaque = message.ReasoningOpaque
+		}
+		if reasoning != "" {
+			send(ctx, ch, agent.Chunk{Reasoning: reasoning})
+		}
+		if text := contentText(message.Content); text != "" {
+			send(ctx, ch, agent.Chunk{Text: text})
+		}
+		for i, call := range message.ToolCalls {
+			send(ctx, ch, agent.Chunk{ToolCall: &agent.ToolCallDelta{
+				Index: i, ID: call.ID, Name: call.Function.Name, Arguments: call.Function.Arguments,
+			}})
+		}
+	}
+	if nativeField == "" && len(nativeDetails) == 0 && nativeOpaque == "" {
+		return
+	}
+	native := &agent.ReasoningNative{Field: nativeField, Opaque: nativeOpaque}
+	if len(nativeDetails) > 0 {
+		if encoded, err := json.Marshal(nativeDetails); err == nil {
+			native.Details = encoded
+		}
+	}
+	send(ctx, ch, agent.Chunk{Response: &agent.ResponseMeta{Native: native}})
+}
+
+type jsonToolCall struct {
+	ID       string `json:"id"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+// contentText reads a non-streaming message's content as text parts.
+func contentText(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var parts []chatContentPart
+	if json.Unmarshal(raw, &parts) != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, part := range parts {
+		if part.Type == "text" {
+			b.WriteString(part.Text)
+		}
+	}
+	return b.String()
+}
+
+// errorText reads an error event's message, as an object or a string.
+func errorText(raw json.RawMessage) string {
+	var object struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(raw, &object) == nil && object.Message != "" {
+		return object.Message
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	return strings.TrimSpace(string(raw))
 }
 
 // unsupportedField reports whether a failed status complains about one of the given request fields.

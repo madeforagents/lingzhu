@@ -43,7 +43,7 @@ type Request struct {
 	Save      []string
 }
 
-// Defaults are the rules the app starts with, as opencode's: every action is allowed, except writing outside the workspace and reading env files, which ask.
+// Defaults are the rules the app starts with, as opencode's: every action is allowed, except access outside the workspace and reads of env files, which ask.
 func Defaults() []Rule {
 	return []Rule{
 		{Action: "read", Resource: "*", Effect: Allow},

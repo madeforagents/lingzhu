@@ -36,7 +36,7 @@ func (Glob) Definition() agent.ToolDef {
 		`{"type":"object","properties":{"pattern":{"type":"string","description":"Glob pattern to match files against"},"path":{"type":"string","description":"Directory to search. Defaults to the current working directory."},"hidden":{"type":"boolean","description":"Include hidden files and directories (default: false)"},"limit":{"type":"integer","description":"Maximum number of matching files to return (default: 100)"}},"required":["pattern"]}`)
 }
 
-// Requests reports none: finding files is a read, allowed anywhere.
+// Requests asks for an external search path before finding files there.
 func (t Glob) Requests(input json.RawMessage, env Env) ([]permission.Request, error) {
 	var in globInput
 	if err := decode(input, &in); err != nil {
@@ -45,14 +45,16 @@ func (t Glob) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if strings.TrimSpace(in.Pattern) == "" {
 		return nil, fmt.Errorf("pattern must not be empty")
 	}
-	if _, err := env.resolve(in.Path); err != nil {
+	info, err := env.resolve(in.Path)
+	if err != nil {
 		return nil, err
 	}
-	return []permission.Request{{
+	requests := externalRequest(info)
+	return append(requests, permission.Request{
 		Action:    "glob",
 		Resources: []string{in.Pattern},
 		Save:      []string{in.Pattern},
-	}}, nil
+	}), nil
 }
 
 func (t Glob) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {

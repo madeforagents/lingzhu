@@ -225,6 +225,16 @@ func TestComposerReasoning(t *testing.T) {
 	}
 }
 
+// A model's output limit travels with the client for the request.
+func TestModelCarriesOutputLimit(t *testing.T) {
+	a := newTestApp(t)
+	a.providers[0].Models[0].MaxOutput = 4096
+	client, ok := a.modelFor(a.current()).(*llm.Client)
+	if !ok || client.MaxOutput != 4096 {
+		t.Errorf("model output limit %+v", a.modelFor(a.current()))
+	}
+}
+
 // Switching to a model without the chosen level returns to its default.
 func TestModelSwitchDropsReasoning(t *testing.T) {
 	a := newTestApp(t)

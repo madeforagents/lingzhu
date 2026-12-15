@@ -64,7 +64,7 @@ func (a *App) backgroundDone(record job.Record) {
 
 // finishBackgroundCall puts how a background command ended under the call that started it.
 func (a *App) finishBackgroundCall(conv *agent.Conversation, record job.Record) bool {
-	if record.CallID == "" {
+	if record.CallID == "" || conv.Busy() {
 		return false
 	}
 	for pos, m := range conv.Messages {

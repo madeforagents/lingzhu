@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"lingzhu/internal/assistant/agent"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,6 +45,12 @@ func TestExpandCommand(t *testing.T) {
 func TestBuiltinSlashCommand(t *testing.T) {
 	a := newTestApp(t)
 	conv := a.current()
+	if !a.send(conv, "/plan") || conv.Mode != agent.ModePlan {
+		t.Errorf("mode %q after /plan", conv.Mode)
+	}
+	if !a.send(conv, "/build") || conv.Mode != agent.ModeBuild {
+		t.Errorf("mode %q after /build", conv.Mode)
+	}
 	if !a.send(conv, "/new") {
 		t.Fatal("send refused /new")
 	}

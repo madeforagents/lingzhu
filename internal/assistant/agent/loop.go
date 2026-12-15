@@ -15,10 +15,17 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	if opts.OnFinish != nil {
 		defer opts.OnFinish()
 	}
-	defer func() { conv.running = false }()
+	defer func() {
+		conv.running.Store(false)
+		conv.PublishView()
+	}()
 	post := opts.Post
 	if post == nil {
 		post = func(func()) {}
+	}
+	postView := func() {
+		conv.PublishView()
+		post(func() {})
 	}
 	model := opts.Model
 	var defs []ToolDef
@@ -33,7 +40,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			position := len(conv.Messages)
 			notice := conv.add(RoleNotice, text, true)
 			emitMessage(opts, position, notice)
-			post(func() {})
+			postView()
 		}
 	}
 	var instructions InstructionSnapshot
@@ -109,14 +116,14 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			emitStep(opts, modelStep)
 			noteRetry(reply, retryAttempt, err, opts)
 			emitMessage(opts, position, reply)
-			post(func() {})
+			postView()
 			if !waitRetry(ctx, retryDelay(opts, retryAttempt, hint)) {
 				reply.Meta.Retry = nil
 				reply.StopTools()
 				finishCanceled(reply, ctx.Err())
 				reply.PartsDone()
 				emitMessage(opts, position, reply)
-				post(func() {})
+				postView()
 				return false, true
 			}
 			return true, false
@@ -130,17 +137,17 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			emitStep(opts, modelStep)
 			noteRetry(reply, mediaRetries, err, opts)
 			emitMessage(opts, position, reply)
-			post(func() {})
+			postView()
 			return true
 		}
 		for {
 			messages := conv.historyFor(prompt, opts.MediaBudget)
 			conv.ContextTokens = conv.requestTokens(messages, defs, opts)
-			post(func() {})
+			postView()
 			if conv.compactIfNeeded(ctx, opts, prompt, defs, 0, post) {
 				messages = conv.historyFor(prompt, opts.MediaBudget)
 				conv.ContextTokens = conv.requestTokens(messages, defs, opts)
-				post(func() {})
+				postView()
 			}
 			budget := conv.contextBudget(opts)
 			if overflow > 0 {
@@ -150,7 +157,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				messages = fitMessages(messages, defs, budget)
 			}
 			conv.ContextTokens = conv.requestTokens(messages, defs, opts)
-			post(func() {})
+			postView()
 			if reply == nil {
 				reply, position = addReply(conv, opts)
 			} else {
@@ -175,7 +182,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					emitStep(opts, modelStep)
 					noteRetry(reply, overflow+1, err, opts)
 					emitMessage(opts, position, reply)
-					post(func() {})
+					postView()
 					if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), post) {
 						overflow++
 						continue
@@ -194,7 +201,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					reply.PartsDone()
 					emitStep(opts, modelStep)
 					emitMessage(opts, position, reply)
-					post(func() {})
+					postView()
 				} else {
 					modelStep.Cancel(ctx.Err())
 					emitStep(opts, modelStep)
@@ -202,14 +209,14 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					finishCanceled(reply, ctx.Err())
 					reply.PartsDone()
 					emitMessage(opts, position, reply)
-					post(func() {})
+					postView()
 				}
 				return
 			}
 			if reply.Meta != nil && reply.Meta.Retry != nil {
 				reply.Meta.Retry = nil
 				emitMessage(opts, position, reply)
-				post(func() {})
+				postView()
 			}
 			retryStream = false
 			for chunk := range ch {
@@ -223,7 +230,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 						emitStep(opts, modelStep)
 						noteRetry(reply, overflow+1, chunk.Err, opts)
 						emitMessage(opts, position, reply)
-						post(func() {})
+						postView()
 						if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), post) {
 							overflow++
 							retryStream = true
@@ -244,7 +251,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 						reply.PartsDone()
 						emitStep(opts, modelStep)
 						emitMessage(opts, position, reply)
-						post(func() {})
+						postView()
 					} else {
 						modelStep.Cancel(ctx.Err())
 						emitStep(opts, modelStep)
@@ -267,7 +274,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 						emitMessage(opts, position, reply)
 					}
 					reply.Parts[reasoningPart].Text += chunk.Reasoning
-					post(func() {})
+					postView()
 				}
 				if chunk.Text != "" {
 					noteFirstToken(reply, modelStep)
@@ -282,7 +289,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					}
 					reply.Text += chunk.Text
 					reply.Parts[textPart].Text += chunk.Text
-					post(func() {})
+					postView()
 				}
 				if chunk.ToolCall != nil {
 					noteFirstToken(reply, modelStep)
@@ -315,7 +322,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					part.ToolCallID = call.id.String()
 					part.Tool = call.name.String()
 					part.Input = call.arguments.String()
-					post(func() {})
+					postView()
 				}
 			}
 			if retryStream {
@@ -340,7 +347,19 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			reply.FailTools(reply.Err)
 			reply.PartsDone()
 			emitMessage(opts, position, reply)
-			post(func() {})
+			postView()
+			return
+		}
+		if reply.Meta != nil && reply.Meta.Finish == "length" {
+			modelStep.Fail(ErrOutputLimit)
+			emitStep(opts, modelStep)
+			message := sayError(opts, ErrOutputLimit)
+			failOutputLimitParts(reply, message)
+			reply.Err = message
+			finishWithError(reply, ErrOutputLimit)
+			reply.PartsDone()
+			emitMessage(opts, position, reply)
+			postView()
 			return
 		}
 		modelStep.Complete()
@@ -360,7 +379,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		if len(calls) == 0 {
 			reply.Finish()
 			emitMessage(opts, position, reply)
-			post(func() {})
+			postView()
 			return
 		}
 		started := time.Now().UnixMilli()
@@ -374,7 +393,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			part.StartedAt = started
 		}
 		emitMessage(opts, position, reply)
-		post(func() {})
+		postView()
 		if opts.Tools == nil {
 			now := time.Now().UnixMilli()
 			for _, call := range calls {
@@ -384,7 +403,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				part.ErrorKind = ErrorNoTools
 				part.CompletedAt = now
 				emitMessage(opts, position, reply)
-				post(func() {})
+				postView()
 			}
 		} else {
 			updates := make(chan toolUpdate, 64)
@@ -419,7 +438,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					}
 					if now := time.Now(); lastPost.IsZero() || now.Sub(lastPost) >= toolProgressInterval {
 						lastPost = now
-						post(func() {})
+						postView()
 					}
 				case outcome = <-results:
 					settled++
@@ -428,7 +447,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 						cancelRunningParts(reply, ctx.Err())
 						finishCanceled(reply, ctx.Err())
 						emitMessage(opts, position, reply)
-						post(func() {})
+						postView()
 						return
 					}
 					part := &reply.Parts[calls[outcome.index].part]
@@ -454,13 +473,13 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					}
 					part.CompletedAt = time.Now().UnixMilli()
 					emitMessage(opts, position, reply)
-					post(func() {})
+					postView()
 				case <-ctx.Done():
 					cancelTools()
 					cancelRunningParts(reply, ctx.Err())
 					finishCanceled(reply, ctx.Err())
 					emitMessage(opts, position, reply)
-					post(func() {})
+					postView()
 					return
 				}
 			}
@@ -469,7 +488,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		reply.SyncParts()
 		reply.Finish()
 		emitMessage(opts, position, reply)
-		post(func() {})
+		postView()
 	}
 }
 
@@ -677,6 +696,24 @@ type toolOutcome struct {
 	index  int
 	result ToolResult
 	err    error
+}
+
+// failOutputLimitParts marks streamed tool calls a truncated reply never finished, so none of them runs.
+func failOutputLimitParts(m *Message, message string) {
+	now := time.Now().UnixMilli()
+	for i := range m.Parts {
+		part := &m.Parts[i]
+		if part.Type != PartTool || (part.Status != PartStreaming && part.Status != PartRunning) {
+			continue
+		}
+		part.Status = PartError
+		part.Error = message
+		part.ErrorKind = ErrorIncomplete
+		part.Dispatched = false
+		if part.CompletedAt == 0 {
+			part.CompletedAt = now
+		}
+	}
 }
 
 // cancelRunningParts marks the calls still running when a stop settles, so a reply stopped mid-step leaves no part that looks busy.

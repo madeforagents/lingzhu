@@ -39,6 +39,86 @@ func TestQueueHoldsAndSends(t *testing.T) {
 	}
 }
 
+// A background notice runs before a queued prompt.
+func TestQueueNoticeBeforePrompts(t *testing.T) {
+	var sent, woken []string
+	conv := &agent.Conversation{ID: 1}
+	q := NewQueue(
+		func(_ *agent.Conversation, text string) bool {
+			sent = append(sent, text)
+			return true
+		},
+		func(_ *agent.Conversation, text string, _ *agent.NoticeCard) bool {
+			woken = append(woken, text)
+			return true
+		},
+		func() {},
+		func(uint64) *agent.Conversation { return conv },
+		func() bool { return false },
+	)
+	conv.Messages = []*agent.Message{{Role: agent.RoleAssistant, Done: false}}
+	q.AddNotice(conv.ID, Notice{Text: "notice"})
+	if !q.Enqueue(conv, "next") {
+		t.Fatal("queue refused a prompt")
+	}
+	conv.Messages[0].Done = true
+	q.AfterTurn(conv)
+	if len(woken) != 1 || woken[0] != "notice" || len(sent) != 0 {
+		t.Fatalf("woken %v sent %v", woken, sent)
+	}
+	q.AfterTurn(conv)
+	if len(sent) != 1 || sent[0] != "next" {
+		t.Fatalf("sent %v", sent)
+	}
+}
+
+// A steer stops the reply, goes before the rest of the queue, and the queue continues after it.
+func TestQueueSteerAfterTurn(t *testing.T) {
+	var sent []string
+	conv := &agent.Conversation{ID: 1}
+	q := NewQueue(
+		func(_ *agent.Conversation, text string) bool {
+			sent = append(sent, text)
+			return true
+		},
+		func(*agent.Conversation, string, *agent.NoticeCard) bool { return true },
+		func() {},
+		func(uint64) *agent.Conversation { return conv },
+		func() bool { return false },
+	)
+	conv.Messages = []*agent.Message{{Role: agent.RoleAssistant, Done: false}}
+	conv.Queued = []string{"first", "second"}
+	if !q.Steer(conv, 1) {
+		t.Fatal("steer refused")
+	}
+	if len(conv.Queued) != 1 || conv.Queued[0] != "first" {
+		t.Fatalf("after steer: queue %v", conv.Queued)
+	}
+	q.AfterTurn(conv)
+	q.AfterTurn(conv)
+	if len(sent) != 2 || sent[0] != "second" || sent[1] != "first" {
+		t.Fatalf("sent %v", sent)
+	}
+}
+
+// A queued prompt that fails to send goes back to the queue with its draft and pauses it.
+func TestQueueSendQueuedRestoresOnFailure(t *testing.T) {
+	conv := &agent.Conversation{ID: 1, Queued: []string{"next"}, Draft: "draft"}
+	q := NewQueue(
+		func(*agent.Conversation, string) bool { return false },
+		func(*agent.Conversation, string, *agent.NoticeCard) bool { return true },
+		func() {},
+		func(uint64) *agent.Conversation { return conv },
+		func() bool { return false },
+	)
+	if q.SendQueued(conv) {
+		t.Fatal("send succeeded")
+	}
+	if len(conv.Queued) != 1 || conv.Queued[0] != "next" || conv.Draft != "draft" || !q.Paused(conv) {
+		t.Errorf("queue %v draft %q paused %v", conv.Queued, conv.Draft, q.Paused(conv))
+	}
+}
+
 // A steer is held until the interrupted reply ends, then goes first.
 func TestQueuePauseKeepsSteer(t *testing.T) {
 	var sent []string

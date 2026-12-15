@@ -92,9 +92,6 @@ func (a *App) runSubagent(parentCtx context.Context, parent *agent.Conversation,
 	runtime.SetSkillLoader(func(id string) (string, bool) {
 		return skillText(a.skillsCatalog(child.Workspace), id)
 	})
-	runtime.SetQuestionHandler(func(context.Context, []tool.QuestionPrompt) ([][]string, error) {
-		return nil, fmt.Errorf("subagents cannot ask questions")
-	})
 	contextWindow, maxOutput := a.modelLimits(child)
 	done := make(chan struct{})
 	var trail []string
@@ -203,7 +200,7 @@ func (a *App) subagentDone(rec *backgroundSubagent, report string, err error) {
 
 // finishSubagentCall puts how a background subagent ended under the call that started it.
 func (a *App) finishSubagentCall(conv *agent.Conversation, rec *backgroundSubagent, report string, err error) bool {
-	if rec.callID == "" {
+	if rec.callID == "" || conv.Busy() {
 		return false
 	}
 	for pos, m := range conv.Messages {

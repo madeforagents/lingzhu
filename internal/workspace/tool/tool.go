@@ -32,8 +32,8 @@ type Env struct {
 	Ask func(context.Context, []QuestionPrompt) ([][]string, error)
 	// Nested returns the instruction text for the directory holding a read path, the first time this run reads under that directory.
 	Nested func(path string) string
-	// Backup remembers a file's content before this call changes it, so the change can be undone.
-	Backup func(path string, existed bool, body string) error
+	// Backup remembers a file's content and mode before this call changes it, so the change can be undone.
+	Backup func(path string, existed bool, mode os.FileMode, body string) error
 	// Search finds web pages for the websearch tool.
 	Search SearchProvider
 	// Skill loads one skill's instructions by id.
@@ -43,11 +43,11 @@ type Env struct {
 }
 
 // backupFile records a file's pre-change state when the app keeps backups; a failure stops the change, since it could not be undone.
-func (env Env) backupFile(path string, existed bool, body string) error {
+func (env Env) backupFile(path string, existed bool, mode os.FileMode, body string) error {
 	if env.Backup == nil {
 		return nil
 	}
-	return env.Backup(path, existed, body)
+	return env.Backup(path, existed, mode, body)
 }
 
 // Tool is one function a model may call.
@@ -67,7 +67,7 @@ type Runtime struct {
 	authorize  func(context.Context, permission.Request) error
 	plan       bool
 	nested     func(path string) string
-	backup     func(conversationID uint64, toolCallID, path string, existed bool, body string) error
+	backup     func(conversationID uint64, toolCallID, path string, existed bool, mode os.FileMode, body string) error
 	search     SearchProvider
 	skill      func(id string) (string, bool)
 	subagent   func(ctx context.Context, req SubagentRequest) (string, error)
@@ -134,8 +134,8 @@ func (r *Runtime) SetSearchProvider(provider SearchProvider) {
 	r.search = provider
 }
 
-// SetBackupHandler lets changing tools remember a file's prior content under the call that is about to change it.
-func (r *Runtime) SetBackupHandler(fn func(conversationID uint64, toolCallID, path string, existed bool, body string) error) {
+// SetBackupHandler lets changing tools remember a file's prior content and mode under the call that is about to change it.
+func (r *Runtime) SetBackupHandler(fn func(conversationID uint64, toolCallID, path string, existed bool, mode os.FileMode, body string) error) {
 	r.backup = fn
 }
 
@@ -167,6 +167,9 @@ func (r *Runtime) Tools() []agent.ToolDef {
 			continue
 		}
 		if item.Name() == "subagent" && r.subagent == nil {
+			continue
+		}
+		if item.Name() == "question" && r.env.Ask == nil {
 			continue
 		}
 		out = append(out, item.Definition())
@@ -208,8 +211,8 @@ func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolR
 		backup := r.backup
 		conversationID := r.env.ConversationID
 		callID := call.ID
-		env.Backup = func(path string, existed bool, body string) error {
-			return backup(conversationID, callID, path, existed, body)
+		env.Backup = func(path string, existed bool, mode os.FileMode, body string) error {
+			return backup(conversationID, callID, path, existed, mode, body)
 		}
 	}
 	if r.nested != nil {

@@ -46,6 +46,9 @@ func ModelError(err error, text locales.Messages) string {
 	if errors.Is(err, agent.ErrContentFilter) {
 		return text.ModelContentFilter()
 	}
+	if errors.Is(err, agent.ErrOutputLimit) {
+		return text.ModelOutputLimit()
+	}
 	var model *llm.Error
 	if !errors.As(err, &model) {
 		return err.Error()

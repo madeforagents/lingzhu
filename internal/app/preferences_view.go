@@ -16,10 +16,12 @@ func (a *App) preferencesDialog() {
 	language := ui.NewSignal(a.language)
 	timeline := ui.NewSignal(a.timelineStyle)
 	notifications := ui.NewSignal(a.notifications)
+	blocked := ui.NewSignal(a.notificationsBlocked)
 	ui.Watch(a.view.rev.Get, func(_, _ uint64) {
 		language.Set(a.language)
 		timeline.Set(a.timelineStyle)
 		notifications.Set(a.notifications)
+		blocked.Set(a.notificationsBlocked)
 	})
 	searchName := a.searchProviderName
 	if searchName == "" {
@@ -34,16 +36,17 @@ func (a *App) preferencesDialog() {
 		}
 	})
 	views.PreferencesDialog(views.PreferencesProps{
-		Open:            a.view.preferencesOpen,
-		Text:            a.text,
-		Language:        language,
-		Timeline:        timeline,
-		Notifications:   notifications,
-		Grouped:         timelineGrouped,
-		Separate:        timelineSeparate,
-		OnLanguage:      a.setLanguage,
-		OnTimeline:      a.setTimelineStyle,
-		OnNotifications: a.setNotifications,
+		Open:                 a.view.preferencesOpen,
+		Text:                 a.text,
+		Language:             language,
+		Timeline:             timeline,
+		Notifications:        notifications,
+		NotificationsBlocked: blocked,
+		Grouped:              timelineGrouped,
+		Separate:             timelineSeparate,
+		OnLanguage:           a.setLanguage,
+		OnTimeline:           a.setTimelineStyle,
+		OnNotifications:      a.setNotifications,
 		OnClose: func() {
 			a.saveSearchKey(search.Peek(), searchKey.Peek())
 			a.view.preferencesOpen.Set(false)

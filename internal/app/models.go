@@ -48,6 +48,8 @@ func (a *App) modelFor(conv *agent.Conversation) agent.Model {
 		client.Headers = cfg.Headers(conv.SessionID)
 		client.ReasoningEffort = a.reasoningEffort(conv)
 	}
+	_, maxOutput := a.modelLimits(conv)
+	client.MaxOutput = maxOutput
 	return client
 }
 
@@ -116,7 +118,10 @@ func (a *App) costOf(ref provider.Ref, tokens *agent.TokenUsage) float64 {
 	cost := float64(tokens.Output) * price.Output
 	cost += float64(tokens.CacheRead) * price.CacheRead
 	cost += float64(tokens.CacheWrite) * price.CacheWrite
-	plain := max(tokens.Input-tokens.CacheRead-tokens.CacheWrite, 0)
+	plain := tokens.Input
+	if tokens.CacheRead+tokens.CacheWrite <= tokens.Input {
+		plain = max(tokens.Input-tokens.CacheRead-tokens.CacheWrite, 0)
+	}
 	cost += float64(plain) * price.Input
 	return cost / 1_000_000
 }

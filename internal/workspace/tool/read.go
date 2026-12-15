@@ -39,7 +39,7 @@ func (Read) Definition() agent.ToolDef {
 		`{"type":"object","properties":{"path":{"type":"string","description":"File or directory to read"},"offset":{"type":"integer","description":"The line or directory entry to start reading from (1-based)"},"limit":{"type":"integer","description":"The maximum number of lines or directory entries to read (defaults to and capped at 2000)"}},"required":["path"]}`)
 }
 
-// Requests reports none: reading is allowed anywhere.
+// Requests asks for an external path before reading it, then for the read itself.
 func (t Read) Requests(input json.RawMessage, env Env) ([]permission.Request, error) {
 	var in readInput
 	if err := decode(input, &in); err != nil {
@@ -49,11 +49,12 @@ func (t Read) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if err != nil {
 		return nil, err
 	}
-	return []permission.Request{{
+	requests := externalRequest(info)
+	return append(requests, permission.Request{
 		Action:    "read",
 		Resources: []string{permission.CleanResource(info.display)},
 		Save:      []string{permission.CleanResource(info.abs)},
-	}}, nil
+	}), nil
 }
 
 func (t Read) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {

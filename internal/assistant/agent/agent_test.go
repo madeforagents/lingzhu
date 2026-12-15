@@ -69,13 +69,61 @@ func TestStop(t *testing.T) {
 	}
 }
 
+// The interface reads a published copy of a running reply, not the message its loop still writes.
+func TestPublishViewSnapshotsStreamingReply(t *testing.T) {
+	conv := NewConversation(1)
+	conv.add(RoleUser, "问题", true)
+	reply := conv.add(RoleAssistant, "", false)
+	reply.Parts = []Part{{Type: PartText, Text: "partial", Status: PartStreaming}}
+	conv.running.Store(true)
+	conv.PublishView()
+	view := conv.View()
+	if view == conv {
+		t.Fatal("running conversation returned its live messages")
+	}
+	if view.ViewRevision() == 0 {
+		t.Error("published view has no revision")
+	}
+	reply.Parts[0].Text = "changed"
+	if view.Messages[1].Parts[0].Text != "partial" {
+		t.Errorf("published part changed with the live message: %+v", view.Messages[1].Parts[0])
+	}
+	conv.PublishView()
+	if next := conv.View(); next.Messages[1].Parts[0].Text != "changed" || next.ViewRevision() <= view.ViewRevision() {
+		t.Errorf("next view %+v revision %d", next.Messages[1].Parts[0], next.ViewRevision())
+	}
+	conv.running.Store(false)
+	if conv.View() != conv {
+		t.Error("idle conversation did not return its live state")
+	}
+}
+
+// Stopping a running reply only cancels its context; the loop settles the message.
+func TestStopRunningOnlyCancels(t *testing.T) {
+	conv := NewConversation(1)
+	conv.add(RoleUser, "问题", true)
+	reply := conv.add(RoleAssistant, "部分回答", false)
+	reply.Parts = []Part{{Type: PartTool, Status: PartStreaming, Tool: "read"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	conv.cancel = cancel
+	conv.running.Store(true)
+	conv.Stop()
+	select {
+	case <-ctx.Done():
+	default:
+		t.Fatal("stop did not cancel the run")
+	}
+	if reply.Done || reply.Parts[0].Status != PartStreaming {
+		t.Errorf("stop wrote a running reply: %+v", reply)
+	}
+}
+
 // Stopping an idle conversation does not rewrite a completed reply as interrupted.
 func TestStopIdleKeepsSuccess(t *testing.T) {
 	conv := NewConversation(1)
 	conv.add(RoleUser, "问题", true)
 	reply := conv.add(RoleAssistant, "回答", true)
 	reply.Meta = &MessageMeta{}
-	conv.running = true
 	conv.Stop()
 	if reply.Meta.Error != nil {
 		t.Errorf("idle stop outcome %+v", reply.Meta.Error)

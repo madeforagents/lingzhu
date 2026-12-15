@@ -41,7 +41,7 @@ func (Grep) Definition() agent.ToolDef {
 		`{"type":"object","properties":{"pattern":{"type":"string","description":"Regular expression or literal text to match in file contents"},"path":{"type":"string","description":"File or directory to search. Defaults to the current working directory."},"include":{"type":"string","description":"Glob pattern to filter files (for example, \"*.js\" or \"*.{ts,tsx}\")"},"literal":{"type":"boolean","description":"Treat pattern as exact text instead of a regular expression (default: false)"},"caseSensitive":{"type":"boolean","description":"Use case-sensitive matching (default: true)"},"limit":{"type":"integer","description":"Maximum number of matching lines to return (default: 100)"}},"required":["pattern"]}`)
 }
 
-// Requests reports none: searching contents is a read, allowed anywhere.
+// Requests asks for an external search path before searching its contents.
 func (t Grep) Requests(input json.RawMessage, env Env) ([]permission.Request, error) {
 	var in grepInput
 	if err := decode(input, &in); err != nil {
@@ -50,14 +50,16 @@ func (t Grep) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if in.Pattern == "" {
 		return nil, fmt.Errorf("pattern must not be empty")
 	}
-	if _, err := env.resolve(in.Path); err != nil {
+	info, err := env.resolve(in.Path)
+	if err != nil {
 		return nil, err
 	}
-	return []permission.Request{{
+	requests := externalRequest(info)
+	return append(requests, permission.Request{
 		Action:    "grep",
 		Resources: []string{in.Pattern},
 		Save:      []string{in.Pattern},
-	}}, nil
+	}), nil
 }
 
 // grepMatch is one matching line.

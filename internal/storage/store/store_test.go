@@ -979,6 +979,31 @@ func TestSaveChatsMeta(t *testing.T) {
 	}
 }
 
+// Queued prompts can be saved without replacing the conversation's messages.
+func TestSaveQueued(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	conv := agent.NewConversation(1)
+	conv.Messages = []*agent.Message{{ID: 1, Role: agent.RoleUser, Text: "kept", Done: true}}
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveQueued(1, []string{"next"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded := got.Conversations[0]
+	if len(loaded.Queued) != 1 || loaded.Queued[0] != "next" || len(loaded.Messages) != 1 || loaded.Messages[0].Text != "kept" {
+		t.Errorf("conversation %+v", loaded)
+	}
+}
+
 // Inline images persist as deduplicated blobs and load back as data URIs.
 func TestImagesStoredAsBlobs(t *testing.T) {
 	s, err := Open(t.TempDir())
@@ -1025,6 +1050,48 @@ func TestImagesStoredAsBlobs(t *testing.T) {
 	}
 	if len(loaded[1].Parts[0].Images) != 2 || loaded[1].Parts[0].Images[1] != extra {
 		t.Errorf("loaded extra images %+v", loaded[1].Parts[0].Images)
+	}
+}
+
+// Blob cleanup drops old images no message references and keeps the ones still in history.
+func TestCleanupUnusedBlobs(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	kept := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("kept-image"))
+	dropped := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString([]byte("dropped-image"))
+	first := agent.NewConversation(1)
+	first.Messages = []*agent.Message{{ID: 1, Role: agent.RoleUser, Done: true, Parts: []agent.Part{
+		{Type: agent.PartImage, Text: "image/png", Image: kept},
+	}}}
+	second := agent.NewConversation(2)
+	second.Messages = []*agent.Message{{ID: 1, Role: agent.RoleUser, Done: true, Parts: []agent.Part{
+		{Type: agent.PartImage, Text: "image/jpeg", Image: dropped},
+	}}}
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{first, second}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{first}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CleanupUnusedBlobs(time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM blobs").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Errorf("blob rows %d, want 1", count)
+	}
+	got, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if image := got.Conversations[0].Messages[0].Parts[0].Image; image != kept {
+		t.Errorf("kept image %q", image)
 	}
 }
 

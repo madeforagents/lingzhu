@@ -8,6 +8,7 @@ import (
 func (a *App) queue(conv *agent.Conversation, text string) bool {
 	ok := a.queues.Enqueue(conv, text)
 	if ok {
+		a.saveDraftText(conv)
 		a.touch()
 	}
 	return ok
@@ -17,6 +18,7 @@ func (a *App) queue(conv *agent.Conversation, text string) bool {
 func (a *App) sendQueued(conv *agent.Conversation) bool {
 	ok := a.queues.SendQueued(conv)
 	if ok {
+		a.saveDraftText(conv)
 		a.touch()
 	}
 	return ok
@@ -26,6 +28,7 @@ func (a *App) sendQueued(conv *agent.Conversation) bool {
 func (a *App) steerQueued(conv *agent.Conversation, index int) bool {
 	ok := a.queues.Steer(conv, index)
 	if ok {
+		a.saveDraftText(conv)
 		a.touch()
 	}
 	return ok

@@ -87,6 +87,69 @@ func TestStream(t *testing.T) {
 	}
 }
 
+// A server that answers with one JSON completion still streams its text, reasoning and calls.
+func TestStreamJSONResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{
+			"id": "resp_1", "model": "m",
+			"usage": {"prompt_tokens": 10, "completion_tokens": 3},
+			"choices": [{"finish_reason": "tool_calls", "message": {
+				"content": [{"type": "text", "text": "hi"}],
+				"reasoning_content": "think",
+				"tool_calls": [{"id": "call_1", "function": {"name": "read", "arguments": "{\"path\":\"a.go\"}"}}]
+			}}]
+		}`)
+	}))
+	defer srv.Close()
+
+	ch, err := New(provider.Config{BaseURL: srv.URL}, "m", "").Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	var reasoning strings.Builder
+	var calls []agent.ToolCallDelta
+	var meta *agent.ResponseMeta
+	for chunk := range ch {
+		if chunk.Err != nil {
+			t.Fatal(chunk.Err)
+		}
+		text.WriteString(chunk.Text)
+		reasoning.WriteString(chunk.Reasoning)
+		if chunk.ToolCall != nil {
+			calls = append(calls, *chunk.ToolCall)
+		}
+		if chunk.Response != nil {
+			if meta == nil {
+				meta = &agent.ResponseMeta{}
+			}
+			if chunk.Response.ID != "" {
+				meta.ID = chunk.Response.ID
+			}
+			if chunk.Response.Model != "" {
+				meta.Model = chunk.Response.Model
+			}
+			if chunk.Response.Finish != "" {
+				meta.Finish = chunk.Response.Finish
+			}
+			if chunk.Response.Tokens != nil {
+				meta.Tokens = chunk.Response.Tokens
+			}
+		}
+	}
+	if text.String() != "hi" || reasoning.String() != "think" {
+		t.Errorf("text %q reasoning %q", text.String(), reasoning.String())
+	}
+	if len(calls) != 1 || calls[0].ID != "call_1" || calls[0].Name != "read" || calls[0].Arguments != `{"path":"a.go"}` {
+		t.Errorf("calls %+v", calls)
+	}
+	if meta == nil || meta.ID != "resp_1" || meta.Model != "m" || meta.Finish != "tool-calls" ||
+		meta.Tokens == nil || meta.Tokens.Input != 10 || meta.Tokens.Output != 3 {
+		t.Errorf("meta %+v", meta)
+	}
+}
+
 // A chosen reasoning effort is sent with the request.
 func TestStreamReasoningEffort(t *testing.T) {
 	got := make(chan chatRequest, 1)
@@ -680,6 +743,88 @@ func TestStreamRequestsUsage(t *testing.T) {
 	}
 }
 
+// A chosen output limit travels as max_tokens.
+func TestStreamMaxOutput(t *testing.T) {
+	bodies := make(chan chatRequest, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		bodies <- body
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	c.MaxOutput = 512
+	ch, err := c.Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	body := <-bodies
+	if body.MaxTokens != 512 || body.MaxCompletionTokens != 0 {
+		t.Errorf("output limit %+v", body)
+	}
+}
+
+// A server that rejects max_tokens gets max_completion_tokens, and the choice is remembered.
+func TestStreamFallbackMaxOutputField(t *testing.T) {
+	bodies := make(chan chatRequest, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		bodies <- body
+		if body.MaxTokens != 0 {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"error":{"message":"Unsupported parameter: max_tokens. Use max_completion_tokens."}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	c.MaxOutput = 512
+	for range 2 {
+		ch, err := c.Stream(context.Background(), nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range ch {
+		}
+	}
+	c2 := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	c2.MaxOutput = 512
+	ch, err := c2.Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	first, second, third, fourth := <-bodies, <-bodies, <-bodies, <-bodies
+	if first.MaxTokens != 512 || first.MaxCompletionTokens != 0 {
+		t.Errorf("first request %+v", first)
+	}
+	if second.MaxTokens != 0 || second.MaxCompletionTokens != 512 {
+		t.Errorf("second request %+v", second)
+	}
+	if third.MaxTokens != 0 || third.MaxCompletionTokens != 512 {
+		t.Errorf("third request %+v", third)
+	}
+	if fourth.MaxTokens != 0 || fourth.MaxCompletionTokens != 512 {
+		t.Errorf("fallback was not remembered across clients: %+v", fourth)
+	}
+}
+
 // A server that rejects stream_options is retried once without it.
 func TestStreamFallbackWithoutStreamOptions(t *testing.T) {
 	bodies := make(chan chatRequest, 3)
@@ -720,7 +865,8 @@ func TestStreamFallbackWithoutStreamOptions(t *testing.T) {
 	if first.StreamOptions == nil || second.StreamOptions != nil {
 		t.Errorf("stream options first %+v second %+v", first.StreamOptions, second.StreamOptions)
 	}
-	ch, err = c.Stream(context.Background(), nil, nil)
+	c2 := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	ch, err = c2.Stream(context.Background(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -728,13 +874,13 @@ func TestStreamFallbackWithoutStreamOptions(t *testing.T) {
 	}
 	third := <-bodies
 	if third.StreamOptions != nil {
-		t.Errorf("fallback was not remembered: %+v", third.StreamOptions)
+		t.Errorf("fallback was not remembered across clients: %+v", third.StreamOptions)
 	}
 }
 
 // A server that rejects a reasoning parameter is retried once without it.
 func TestStreamFallbackWithoutReasoning(t *testing.T) {
-	bodies := make(chan chatRequest, 2)
+	bodies := make(chan chatRequest, 3)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body chatRequest
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -755,6 +901,14 @@ func TestStreamFallbackWithoutReasoning(t *testing.T) {
 	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
 	c.ReasoningEffort = "high"
 	ch, err := c.Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	c2 := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	c2.ReasoningEffort = "high"
+	ch, err = c2.Stream(context.Background(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

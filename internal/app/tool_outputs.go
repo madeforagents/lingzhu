@@ -21,10 +21,13 @@ func (a *App) outputText(id string) string {
 	return text
 }
 
-// cleanToolOutput removes unreferenced full outputs kept longer than a week.
+// cleanToolOutput removes unreferenced full outputs and image blobs kept longer than a week, and file backups older than a month.
 func (a *App) cleanToolOutput() {
 	if a.store == nil {
 		return
 	}
-	_ = a.store.CleanupUnusedOutputs(time.Now().Add(-7 * 24 * time.Hour))
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
+	_ = a.store.CleanupUnusedOutputs(cutoff)
+	_ = a.store.CleanupUnusedBlobs(cutoff)
+	_ = a.store.CleanupFileBackups(time.Now().Add(-30 * 24 * time.Hour))
 }

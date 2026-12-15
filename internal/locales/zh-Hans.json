@@ -28,6 +28,7 @@
   "undoFromHere": "从这里撤销",
   "undoConfirmMessage": "此后的文件改动将被恢复，这段会话将被移除。",
   "errUndo": "撤销失败：",
+  "errUndoBackupsMissing": "较早的文件备份已清理，无法撤销这一段。",
   "deleteChatMessage": "“{title}”及其全部历史将被永久删除。",
   "@deleteChatMessage": {
     "description": "确认永久删除会话时的说明。",
@@ -48,6 +49,7 @@
   "preferencesNotifications": "桌面通知",
   "preferencesNotificationsEnabled": "通知",
   "preferencesNotificationsHint": "窗口在后台时，回复完成或需要你确认时发送系统通知。",
+  "notificationsBlockedHint": "系统正在阻止通知。请在系统设置中允许通知以接收回复提醒。",
   "notificationReplyDone": "回复已完成",
   "notificationReplyFailed": "回复因错误结束。",
   "notificationApproval": "等待你的确认。",
@@ -479,5 +481,6 @@
     }
   },
   "modelContentFilter": "模型回复被其内容过滤拦截。",
+  "modelOutputLimit": "回复在完成前达到了模型的输出上限。",
   "modelIdle": "模型停止响应，已中断。"
 }

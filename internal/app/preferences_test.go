@@ -66,6 +66,18 @@ func TestPreferencesNotifications(t *testing.T) {
 	}
 }
 
+// Preferences explains when the system blocks notifications.
+func TestPreferencesNotificationBlocked(t *testing.T) {
+	a := New()
+	a.notificationsBlocked = true
+	a.openPreferences()
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.NotificationsBlockedHint()) {
+		t.Errorf("no blocked hint in %q", tt.Texts())
+	}
+}
+
 // Preferences switches the interface language at once.
 func TestPreferencesLanguage(t *testing.T) {
 	a := New()

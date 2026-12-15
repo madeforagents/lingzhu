@@ -306,6 +306,10 @@ func TestStartHTTPRemoteServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer cli.Close()
+	if cli.httpClient == nil || cli.httpClient.Transport == nil {
+		t.Error("remote client has no transport to close")
+	}
 	if cli.Instructions() != "Follow remote rules." {
 		t.Errorf("instructions %q", cli.Instructions())
 	}

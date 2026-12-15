@@ -103,7 +103,7 @@ func (a *App) closeChat(id uint64) {
 		}
 	}
 	a.saveChats()
-	if !target.Temporary {
+	if !target.Temporary && !target.Busy() {
 		if pos := lastMessagePosition(target); pos >= 0 && target.Messages[pos].Role == agent.RoleAssistant {
 			a.saveMessageAt(target, pos)
 		}
@@ -291,7 +291,7 @@ func (a *App) deleteChatForever(id uint64) {
 // forkChat copies a conversation up to the chosen message, shows the copy, and remembers it.
 func (a *App) forkChat(id, messageID uint64) bool {
 	src := a.conversation(id)
-	if src == nil {
+	if src == nil || src.Busy() {
 		return false
 	}
 	idx := -1
@@ -340,6 +340,11 @@ func (a *App) chatTitle(conv *agent.Conversation) string {
 func (a *App) stop(conv *agent.Conversation) {
 	a.pauseQueue(conv)
 	conv.Stop()
+	if conv.Busy() {
+		a.saveQueues()
+		a.touch()
+		return
+	}
 	a.saveChats()
 	if pos := lastMessagePosition(conv); pos >= 0 && conv.Messages[pos].Role == agent.RoleAssistant {
 		a.saveMessageAt(conv, pos)
@@ -350,6 +355,9 @@ func (a *App) stop(conv *agent.Conversation) {
 // finishTurn saves a finished reply and continues its queue; a test send reaches this from send.
 func (a *App) finishTurn(conv *agent.Conversation, async bool) {
 	a.update(func() {
+		if a.conversation(conv.ID) != conv {
+			return
+		}
 		a.saveChats()
 		if pos := lastMessagePosition(conv); pos >= 0 && conv.Messages[pos].Role == agent.RoleAssistant {
 			a.saveMessageAt(conv, pos)

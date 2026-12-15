@@ -245,6 +245,30 @@ func TestEditAndWrite(t *testing.T) {
 	}
 }
 
+// Replacing a file keeps its permission bits.
+func TestWritePreservesMode(t *testing.T) {
+	env := testEnv(t)
+	path := filepath.Join(env.Workspace, "secret.txt")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runTool(t, Write{}, env, writeInput{Path: "secret.txt", Content: "new"})
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v after write", info.Mode().Perm())
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "new" {
+		t.Errorf("content %q err %v", data, err)
+	}
+}
+
 func TestShell(t *testing.T) {
 	env := testEnv(t)
 	result := runTool(t, Shell{}, env, shellInput{Command: "echo hi"})
@@ -269,29 +293,38 @@ func TestShell(t *testing.T) {
 	}
 }
 
-// Reading is allowed anywhere; writing outside the workspace asks, and .env files are read like any other file.
+// Reading, searching and writing outside the workspace all ask for the directory first; inside files do not.
 func TestExternalPaths(t *testing.T) {
 	env := testEnv(t)
-	requests, err := Read{}.Requests(json.RawMessage(`{"path":"../outside.txt"}`), env)
-	if err != nil {
-		t.Fatal(err)
+	for _, test := range []struct {
+		name     string
+		requests func() ([]permission.Request, error)
+		action   string
+	}{
+		{"read", func() ([]permission.Request, error) {
+			return (Read{}).Requests(json.RawMessage(`{"path":"../outside.txt"}`), env)
+		}, "read"},
+		{"glob", func() ([]permission.Request, error) {
+			return (Glob{}).Requests(json.RawMessage(`{"pattern":"**/*.go","path":"../outside"}`), env)
+		}, "glob"},
+		{"grep", func() ([]permission.Request, error) {
+			return (Grep{}).Requests(json.RawMessage(`{"pattern":"x","path":"../outside"}`), env)
+		}, "grep"},
+	} {
+		requests, err := test.requests()
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		if len(requests) != 2 || requests[0].Action != "external_directory" || requests[1].Action != test.action {
+			t.Errorf("%s requests %+v", test.name, requests)
+		}
 	}
-	if len(requests) != 1 || requests[0].Action != "read" {
-		t.Fatalf("read requests %+v", requests)
-	}
-	requests, err = Write{}.Requests(json.RawMessage(`{"path":"../outside.txt","content":"x"}`), env)
+	requests, err := Write{}.Requests(json.RawMessage(`{"path":"../outside.txt","content":"x"}`), env)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(requests) != 2 || requests[0].Action != "external_directory" || requests[1].Action != "edit" {
 		t.Fatalf("write requests %+v", requests)
-	}
-	requests, err = Glob{}.Requests(json.RawMessage(`{"pattern":"**/*.go","path":"../outside"}`), env)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(requests) != 1 || requests[0].Action != "glob" {
-		t.Fatalf("glob requests %+v", requests)
 	}
 	requests, err = Read{}.Requests(json.RawMessage(`{"path":"pkg/.env"}`), env)
 	if err != nil {
@@ -306,7 +339,7 @@ func TestToolSchemas(t *testing.T) {
 	env := testEnv(t)
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	defs := runtime.Tools()
-	if len(defs) != 11 {
+	if len(defs) != 10 {
 		t.Fatalf("%d tools", len(defs))
 	}
 	names := map[string]bool{}
@@ -316,21 +349,23 @@ func TestToolSchemas(t *testing.T) {
 			t.Errorf("tool %q schema: %s", def.Name, def.Parameters)
 		}
 	}
-	if !names["question"] || !names["webfetch"] {
+	if !names["webfetch"] {
 		t.Errorf("tools %v", names)
+	}
+	if names["question"] {
+		t.Error("question offered without a handler")
 	}
 	if names["subagent"] {
 		t.Error("subagent offered without a handler")
 	}
+	runtime.SetQuestionHandler(func(context.Context, []QuestionPrompt) ([][]string, error) { return nil, nil })
 	runtime.SetSubagentHandler(func(context.Context, SubagentRequest) (string, error) { return "", nil })
-	found := false
+	found := map[string]bool{}
 	for _, def := range runtime.Tools() {
-		if def.Name == "subagent" {
-			found = true
-		}
+		found[def.Name] = true
 	}
-	if !found {
-		t.Error("subagent hidden with a handler")
+	if !found["question"] || !found["subagent"] {
+		t.Errorf("handlers did not add tools %v", found)
 	}
 }
 

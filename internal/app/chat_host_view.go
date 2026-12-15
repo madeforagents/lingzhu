@@ -27,13 +27,25 @@ func (h *chatHost) Revision() *ui.Signal[uint64] { return h.a.view.rev }
 func (h *chatHost) Text() locales.Messages { return h.a.text }
 
 // Title names a conversation in the header and the list.
-func (h *chatHost) Title(conv *agent.Conversation) string { return h.a.chatTitle(conv) }
+func (h *chatHost) Title(conv *agent.Conversation) string { return h.a.chatTitle(conv.View()) }
 
 // Rows projects a conversation into timeline rows.
 func (h *chatHost) Rows(conv *agent.Conversation) []viewmodel.Row { return h.a.rowsFor(conv) }
 
 // TurnView returns the timeline phase for a conversation.
 func (h *chatHost) TurnView(conv *agent.Conversation) viewmodel.TurnView { return h.a.turnView(conv) }
+
+// CostLabel prices a conversation from its current view.
+func (h *chatHost) CostLabel(conv *agent.Conversation) string { return h.a.costLabel(conv) }
+
+// ContextTokens reads the last request size from its current view.
+func (h *chatHost) ContextTokens(conv *agent.Conversation) int { return h.a.contextTokens(conv) }
+
+// Summary reads the compaction summary from its current view.
+func (h *chatHost) Summary(conv *agent.Conversation) string { return h.a.compactionSummary(conv) }
+
+// Empty reports whether the conversation still has its welcome draft.
+func (h *chatHost) Empty(conv *agent.Conversation) bool { return h.a.emptyConversation(conv) }
 
 // Draft returns a conversation's composer text.
 func (h *chatHost) Draft(id uint64) *ui.Signal[string] {

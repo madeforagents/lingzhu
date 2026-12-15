@@ -1,23 +1,25 @@
 package store
 
 import (
+	"os"
 	"strings"
 	"time"
 )
 
-// FileBackup is one file's content before a tool call changed it, kept so the change can be undone.
+// FileBackup is one file's content and mode before a tool call changed it, kept so the change can be undone.
 type FileBackup struct {
 	ToolCallID string
 	Path       string
 	Existed    bool
+	Mode       os.FileMode
 	Body       string
 }
 
 // SaveFileBackup remembers one file's pre-change state for a tool call.
-func (s *Store) SaveFileBackup(conversationID uint64, toolCallID, path string, existed bool, body string) error {
+func (s *Store) SaveFileBackup(conversationID uint64, toolCallID, path string, existed bool, mode os.FileMode, body string) error {
 	_, err := s.db.Exec(
-		`INSERT INTO file_backups (conversation_id, tool_call_id, path, existed, body, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		conversationID, toolCallID, path, boolInt(existed), body, time.Now().UnixNano(),
+		`INSERT INTO file_backups (conversation_id, tool_call_id, path, existed, mode, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		conversationID, toolCallID, path, boolInt(existed), int(mode.Perm()), body, time.Now().UnixNano(),
 	)
 	return err
 }
@@ -34,7 +36,7 @@ func (s *Store) LoadFileBackups(conversationID uint64, toolCallIDs []string) ([]
 		placeholders[i] = "?"
 		args = append(args, id)
 	}
-	query := `SELECT tool_call_id, path, existed, body FROM file_backups
+	query := `SELECT tool_call_id, path, existed, mode, body FROM file_backups
 		WHERE conversation_id = ? AND tool_call_id IN (` + strings.Join(placeholders, ",") + `) ORDER BY id DESC`
 	rows, err := s.db.Query(query, args...)
 	if err != nil {
@@ -44,14 +46,21 @@ func (s *Store) LoadFileBackups(conversationID uint64, toolCallIDs []string) ([]
 	var out []FileBackup
 	for rows.Next() {
 		var backup FileBackup
-		var existed int
-		if err := rows.Scan(&backup.ToolCallID, &backup.Path, &existed, &backup.Body); err != nil {
+		var existed, mode int
+		if err := rows.Scan(&backup.ToolCallID, &backup.Path, &existed, &mode, &backup.Body); err != nil {
 			return nil, err
 		}
 		backup.Existed = existed != 0
+		backup.Mode = os.FileMode(mode).Perm()
 		out = append(out, backup)
 	}
 	return out, rows.Err()
+}
+
+// CleanupFileBackups removes file backups older than cutoff, bounding how much old file content the database keeps.
+func (s *Store) CleanupFileBackups(cutoff time.Time) error {
+	_, err := s.db.Exec("DELETE FROM file_backups WHERE created_at < ?", cutoff.UnixNano())
+	return err
 }
 
 // DeleteFileBackups drops the backups for the given tool calls, as after their changes were undone.

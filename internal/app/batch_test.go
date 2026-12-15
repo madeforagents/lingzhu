@@ -315,4 +315,10 @@ func TestCostOf(t *testing.T) {
 	if got := a.costOf(ref, nil); got != 0 {
 		t.Errorf("nil tokens cost %v", got)
 	}
+	// Anthropic-style input excludes cache reads, so it is billed as plain input.
+	got = a.costOf(ref, &agent.TokenUsage{Input: 100, CacheRead: 5000})
+	want = (100*2 + 5000*0.5) / 1_000_000
+	if got != want {
+		t.Errorf("cache-exclusive input cost %v want %v", got, want)
+	}
 }

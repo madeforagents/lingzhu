@@ -31,9 +31,9 @@ func compactionRow(host ChatHost, conv *agent.Conversation) {
 			row.Children(func() {
 				ui.Text(text.CompactionDone()).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 				ui.Show(
-					func() bool { rev.Get(); return conv.ContextTokens > 0 },
+					func() bool { rev.Get(); return host.ContextTokens(conv) > 0 },
 					func() {
-						ui.Text(func() string { rev.Get(); return text.ContextTokens(conv.ContextTokens) }).
+						ui.Text(func() string { rev.Get(); return text.ContextTokens(host.ContextTokens(conv)) }).
 							Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					},
 				)
@@ -44,7 +44,7 @@ func compactionRow(host ChatHost, conv *agent.Conversation) {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(false), 0, 6, 0)).Children(func() {
 					railColumn(func() {
 						ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
-							ui.Text(func() string { rev.Get(); return conv.Summary }).
+							ui.Text(func() string { rev.Get(); return host.Summary(conv) }).
 								Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).
 								Selectable()
 						})

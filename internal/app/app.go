@@ -85,6 +85,8 @@ type App struct {
 	// notifications says whether desktop notifications may show; notify hands one to the system, as tests replace.
 	notifications bool
 	notify        func(desktopNotification)
+	// notificationsBlocked says the system refused notifications, so the preferences can explain it.
+	notificationsBlocked bool
 	// focused reports whether the window is in front, as tests replace.
 	focused func() bool
 	// attention counts the conversations whose replies finished while the window was away.
@@ -132,7 +134,7 @@ func New() *App {
 	}
 	a.notify = a.showDesktopNotification
 	a.focused = func() bool { return a.Win == nil || a.Win.IsFocused() }
-	a.queues = convqueue.NewQueue(a.send, a.wake, a.saveChats, a.conversation, func() bool { return a.closed })
+	a.queues = convqueue.NewQueue(a.send, a.wake, a.saveQueues, a.conversation, func() bool { return a.closed })
 	a.jobs = job.NewManager(nil, a.backgroundDone)
 	a.useLanguage("")
 	a.newChat()

@@ -108,6 +108,7 @@ var schema = []string{
 		tool_call_id TEXT NOT NULL,
 		path TEXT NOT NULL,
 		existed INTEGER NOT NULL DEFAULT 1,
+		mode INTEGER NOT NULL DEFAULT 0,
 		body TEXT NOT NULL DEFAULT '',
 		created_at INTEGER NOT NULL DEFAULT 0
 	)`,

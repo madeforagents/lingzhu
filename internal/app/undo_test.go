@@ -3,6 +3,8 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"lingzhu/internal/assistant/agent"
@@ -37,10 +39,10 @@ func TestUndoFromRestoresFiles(t *testing.T) {
 	conv.Summary = "earlier"
 	conv.SummaryCutoff = 2
 	a.saveChats()
-	if err := a.store.SaveFileBackup(conv.ID, "call1", changed, true, "before"); err != nil {
+	if err := a.store.SaveFileBackup(conv.ID, "call1", changed, true, 0o600, "before"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.store.SaveFileBackup(conv.ID, "call2", created, false, ""); err != nil {
+	if err := a.store.SaveFileBackup(conv.ID, "call2", created, false, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -49,6 +51,9 @@ func TestUndoFromRestoresFiles(t *testing.T) {
 	data, err := os.ReadFile(changed)
 	if err != nil || string(data) != "before" {
 		t.Errorf("changed file %q err %v", data, err)
+	}
+	if info, err := os.Stat(changed); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
+		t.Errorf("restored mode %v err %v", info, err)
 	}
 	if _, err := os.Stat(created); !os.IsNotExist(err) {
 		t.Errorf("created file still exists, err %v", err)
@@ -68,5 +73,30 @@ func TestUndoFromRestoresFiles(t *testing.T) {
 	}
 	if len(left) != 0 {
 		t.Errorf("backups left %+v", left)
+	}
+}
+
+// Undo refuses to remove a changed call whose file backup is gone, rather than leaving the file changed.
+func TestUndoWithoutBackupRefuses(t *testing.T) {
+	a := newTestApp(t)
+	a.dataDir = t.TempDir()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	conv := a.current()
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "change it", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartTool, Status: agent.PartDone, Tool: "edit", ToolCallID: "call1"},
+		}},
+	}
+	a.saveChats()
+	a.undoFrom(conv.ID, 2)
+	if len(conv.Messages) != 2 {
+		t.Errorf("messages after refused undo %+v", conv.Messages)
+	}
+	if !strings.Contains(a.chatErr, a.text.ErrUndoBackupsMissing()) {
+		t.Errorf("error %q", a.chatErr)
 	}
 }

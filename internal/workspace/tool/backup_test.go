@@ -18,13 +18,14 @@ func TestBackupCaptured(t *testing.T) {
 		callID string
 		path   string
 		exists bool
+		mode   os.FileMode
 		body   string
 	}
 	var saves []saved
 	runtime := NewRuntime(env.Workspace, env.SessionID, func(context.Context, permission.Request) error { return nil })
 	runtime.env.ConversationID = 42
-	runtime.SetBackupHandler(func(convID uint64, callID, path string, existed bool, body string) error {
-		saves = append(saves, saved{convID, callID, path, existed, body})
+	runtime.SetBackupHandler(func(convID uint64, callID, path string, existed bool, mode os.FileMode, body string) error {
+		saves = append(saves, saved{convID, callID, path, existed, mode, body})
 		return nil
 	})
 	if _, err := runtime.Execute(context.Background(), agent.ToolCall{
@@ -45,7 +46,10 @@ func TestBackupCaptured(t *testing.T) {
 	if saves[0].convID != 42 || saves[0].callID != "call_edit" || !saves[0].exists || saves[0].path != filepath.Join(env.Workspace, "pkg", "util.go") {
 		t.Errorf("edit save %+v", saves[0])
 	}
-	if saves[1].callID != "call_write" || saves[1].exists {
+	if saves[0].mode == 0 {
+		t.Errorf("edit save lost the file mode: %+v", saves[0])
+	}
+	if saves[1].callID != "call_write" || saves[1].exists || saves[1].mode == 0 {
 		t.Errorf("write save %+v", saves[1])
 	}
 	if _, err := os.Stat(filepath.Join(env.Workspace, "fresh.txt")); err != nil {

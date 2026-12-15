@@ -111,6 +111,15 @@ func (s *Store) upgrade() error {
 			}
 		}
 	}
+	var fileMode int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('file_backups') WHERE name = 'mode'`).Scan(&fileMode); err != nil {
+		return err
+	}
+	if fileMode == 0 {
+		if _, err := s.db.Exec(`ALTER TABLE file_backups ADD COLUMN mode INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

@@ -160,7 +160,7 @@ func (m *Message) SyncParts() {
 // Normalize makes a loaded conversation whole: a reply that was streaming when the app quit comes back finished, and one that never got anything goes.
 func (conv *Conversation) Normalize() {
 	conv.Compacting = false
-	conv.running = false
+	conv.running.Store(false)
 	for _, m := range conv.Messages {
 		if m.Role == RoleAssistant && !m.Done && m.Err == "" {
 			if m.Meta == nil {
