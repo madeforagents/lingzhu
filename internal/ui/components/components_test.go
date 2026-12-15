@@ -197,8 +197,8 @@ func TestComposerModeMenu(t *testing.T) {
 			ModeLabel:       func() string { return mode },
 			ModeAccessLabel: "模式",
 			ModeMenu: func(m *ui.Menu) {
-				m.Item("执行").Radio(mode == "执行").OnClick(func() { mode = "执行" })
-				m.Item("规划").Radio(mode == "规划").OnClick(func() { mode = "规划" })
+				MenuRadioItem(m, "执行", "", mode == "执行", func() { mode = "执行" })
+				MenuRadioItem(m, "规划", "", mode == "规划", func() { mode = "规划" })
 			},
 			SendLabel: "Send",
 			OnSend:    func(string) bool { return true },

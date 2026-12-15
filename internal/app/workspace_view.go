@@ -2,6 +2,7 @@ package app
 
 import (
 	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 
 	"github.com/egoist/mygo"
@@ -44,9 +45,9 @@ func (a *App) workspaceMenu(conv *agent.Conversation) func(*ui.Menu) {
 	return func(m *ui.Menu) {
 		m.MaxWidth(360)
 		for _, path := range a.recentWorkspaces {
-			m.Item(viewmodel.WorkspaceName(path)).ID(path).Subtitle(path).
-				Radio(samePath(conv.Workspace, path)).
-				OnClick(func() { a.chooseWorkspace(conv, path) })
+			components.MenuRadioItem(m, viewmodel.WorkspaceName(path), path, samePath(conv.Workspace, path), func() {
+				a.chooseWorkspace(conv, path)
+			}).ID(path)
 		}
 		if len(a.recentWorkspaces) > 0 {
 			m.Separator()

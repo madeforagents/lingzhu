@@ -192,6 +192,14 @@ func (h *chatHost) ModelLabel(id uint64) string {
 	return ""
 }
 
+// ModelProvider names the conversation's model provider, or is empty when none is chosen.
+func (h *chatHost) ModelProvider(id uint64) string {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.modelProvider(conv)
+	}
+	return ""
+}
+
 // HasModel reports whether the conversation has a usable model.
 func (h *chatHost) HasModel(id uint64) bool {
 	if conv := h.conversation(id); conv != nil {

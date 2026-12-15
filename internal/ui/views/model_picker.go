@@ -60,7 +60,7 @@ func ModelPickerDialog(props ModelPickerProps) {
 		panel.Style(
 			s.Width(func() s.Length { return s.Px(min(float32(560), c.Size().Get().Width-32)) }),
 			s.MaxHeight(func() s.Length { return s.Px(min(c.Size().Get().Height-96, 480)) }),
-			s.Padding(0), s.Radius(12), s.BorderWidth(0),
+			s.Padding(0), s.Gap(0), s.Radius(12), s.BorderWidth(0),
 			s.Background(components.LayerColor()), components.Overlay(),
 		).Role(ui.RoleDialog).Label(props.Text.ChooseModel())
 		ui.Dynamic(func() {

@@ -133,6 +133,22 @@ func (a *App) modelLabel(conv *agent.Conversation) string {
 	return viewmodel.ModelLabel(cfg, ref, a.text)
 }
 
+// modelProvider names the provider conv's model comes from, or is empty when none is chosen.
+func (a *App) modelProvider(conv *agent.Conversation) string {
+	ref := a.modelRef(conv)
+	if ref.Provider == "" || ref.Model == "" {
+		return ""
+	}
+	cfg, ok := a.providerByID(ref.Provider)
+	if !ok || cfg.ID == "" {
+		return ""
+	}
+	if cfg.Name != "" {
+		return cfg.Name
+	}
+	return cfg.ID
+}
+
 // modelName is the provider-qualified label of a model.
 func (a *App) modelName(ref provider.Ref) string {
 	cfg, _ := a.providerByID(ref.Provider)

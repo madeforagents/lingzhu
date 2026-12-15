@@ -30,12 +30,6 @@ const (
 	chatListPadBottom float32 = 6
 )
 
-// The lane below the timeline's last row keeps its height while empty, so the reply's status coming and going moves nothing.
-const (
-	ChatLane    float32 = 32
-	chatLanePad float32 = 16
-)
-
 // chatCopyGap is the space between a block of text and the copy control under it.
 const chatCopyGap float32 = 6
 

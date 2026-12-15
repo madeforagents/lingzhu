@@ -40,6 +40,7 @@ type ChatHost interface {
 	WorkspaceLabel(uint64) string
 	WorkspaceMenu(uint64) func(*ui.Menu)
 	ModelLabel(uint64) string
+	ModelProvider(uint64) string
 	HasModel(uint64) bool
 	Send(uint64, string) bool
 	Queue(uint64, string) bool
@@ -194,10 +195,10 @@ func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 				func() bool { return !list.AtEnd() },
 				func() { jumpToLatest(host, list) },
 			)
-		})
-		ui.Dynamic(func() {
-			rev.Get()
-			statusLane(host, convID)
+			ui.Dynamic(func() {
+				rev.Get()
+				statusLane(host, convID)
+			})
 		})
 		ui.Column().
 			Style(s.Width(s.Fill), s.Padding(0, chatDockGutter)).
@@ -243,30 +244,41 @@ func jumpToLatest(host ChatHost, list *ui.ListElement[viewmodel.Row, any]) {
 	})
 }
 
-// statusLane draws the reply's status below the timeline.
+// statusLane floats the reply's status above the composer, over the timeline, so the timeline never moves.
 func statusLane(host ChatHost, convID uint64) {
 	turn := host.TurnView(convID)
 	label := turn.Status(host.Text())
-	lane := ui.Column().
-		Style(
-			s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center),
-			s.Height(ChatLane), s.Padding(chatLanePad, 0, 0, 0),
-		)
 	if label == "" {
 		return
 	}
-	lane.Role(ui.RoleStatus).Label(label)
-	lane.Children(func() {
-		if turn.Live {
-			components.Shimmer(components.ShimmerProps{
-				Text: label,
-				Base: s.Palette.TextMuted,
-				Peak: s.Palette.Text,
-			}).Style(s.FontSize(13), s.FontWeight(530)).AccessHidden(true)
-			return
-		}
-		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	})
+	ui.Column().
+		Style(
+			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(4),
+			s.Align(s.Center),
+		).
+		IgnoreInput(true).
+		Role(ui.RoleStatus).
+		Label(label).
+		Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.Align(s.Start)).Children(func() {
+				pill := ui.Row().
+					Style(
+						s.Height(28), s.Padding(0, 10), s.Radius(6), s.Align(s.Center),
+						s.Background(components.PanelColor()), components.Raised(),
+					)
+				pill.Children(func() {
+					if turn.Live {
+						components.Shimmer(components.ShimmerProps{
+							Text: label,
+							Base: s.Palette.TextMuted,
+							Peak: s.Palette.Text,
+						}).Style(s.FontSize(13), s.FontWeight(530)).AccessHidden(true)
+						return
+					}
+					ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				})
+			})
+		})
 }
 
 // emptyChat fills the window when no conversation is open.
@@ -381,6 +393,7 @@ func composer(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 		Placeholder:        text.ComposerPlaceholder(),
 		QueuePlaceholder:   text.QueuePlaceholder(),
 		ModelLabel:         func() string { rev.Get(); return host.ModelLabel(convID) },
+		ModelProvider:      func() string { rev.Get(); return host.ModelProvider(convID) },
 		ModelLive:          func() bool { rev.Get(); return host.HasModel(convID) },
 		ModelAccessLabel:   text.ChooseModel(),
 		Busy:               func() bool { rev.Get(); return host.Busy(convID) },
@@ -402,6 +415,7 @@ func composer(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 		OnCommandPick:      func(index int) { host.CommandPick(convID, index) },
 		OnHistory:          func(up bool) (string, bool) { return host.HistoryMove(convID, up) },
 		Attachments:        func() []string { rev.Get(); return host.AttachmentNames(convID) },
+		ImageLabel:         text.ImageLabel(),
 		AttachLabel:        text.Attach(),
 		OnAttach:           func() { host.Attach(convID) },
 		OnRemoveAttachment: func(index int) { host.RemoveAttachment(convID, index) },

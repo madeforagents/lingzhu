@@ -46,14 +46,11 @@ func OpenAppButton(p OpenAppProps) {
 	})
 	parts.Arrow.PopoverMenuButton(func(m *ui.Menu) {
 		for _, option := range p.Options {
-			m.Item(option.Label).
-				ID(option.ID).
-				Radio(option.ID == p.Current.ID).
-				OnClick(func() {
-					if p.OnOpen != nil {
-						p.OnOpen(option)
-					}
-				})
+			MenuRadioItem(m, option.Label, "", option.ID == p.Current.ID, func() {
+				if p.OnOpen != nil {
+					p.OnOpen(option)
+				}
+			}).ID(option.ID)
 		}
 	}, ui.PopoverMenuButtonOptions{
 		Placement: ui.Placement{Side: ui.SideBottom, Align: s.End},

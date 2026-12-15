@@ -97,7 +97,7 @@ func variantPalettes(variant string) (light, dark palette) {
 	return warmLight, warmDark
 }
 
-// Theme is the app's look under the default warm neutrals: a darker page with lighter panels, hairline edges and compact spacing, on the system's light or dark appearance.
+// Theme is the app's look under the default warm neutrals: a darker page with lighter panels, hairline edges and the theme's default spacing, on the system's light or dark appearance.
 func Theme(base *ui.Theme) *ui.Theme {
 	return theme(base, warmLight, warmDark)
 }
@@ -144,7 +144,7 @@ func theme(base *ui.Theme, light, dark palette) *ui.Theme {
 		t.Scrollbar = s.RGBA(0, 0, 0, 0.18)
 	}
 	t.Radius = 6
-	t.Spacing = 3
+	t.Spacing = 4
 	return t
 }
 
