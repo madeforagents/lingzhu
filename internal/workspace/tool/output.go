@@ -32,7 +32,7 @@ func (r *Runtime) clip(result agent.ToolResult) agent.ToolResult {
 	if totalLines <= maxOutputLines && len(result.Output) <= maxOutputBytes {
 		return result
 	}
-	preview, shownLines := clipText(body, maxOutputLines, maxOutputBytes)
+	head, tailText, headLines, tailLines := clipHeadTail(body, maxOutputLines, maxOutputBytes)
 	saved := "full output not kept"
 	if r.saveOutput != nil {
 		if id, err := r.saveOutput(result.Output); err == nil {
@@ -43,8 +43,16 @@ func (r *Runtime) clip(result agent.ToolResult) agent.ToolResult {
 		}
 	}
 	var b strings.Builder
-	b.WriteString(strings.TrimRight(preview, "\r\n"))
-	fmt.Fprintf(&b, "\n(output truncated: showing lines 1-%d of %d; %s)", shownLines, totalLines, saved)
+	b.WriteString(strings.TrimRight(head, "\r\n"))
+	if tailLines > 0 {
+		fmt.Fprintf(&b, "\n(output truncated: showing lines 1-%d and lines %d-%d of %d; %s)", headLines, totalLines-tailLines+1, totalLines, totalLines, saved)
+	} else {
+		fmt.Fprintf(&b, "\n(output truncated: showing lines 1-%d of %d; %s)", headLines, totalLines, saved)
+	}
+	if shownTail := strings.TrimRight(tailText, "\r\n"); shownTail != "" {
+		b.WriteString("\n")
+		b.WriteString(shownTail)
+	}
 	if tail != "" {
 		b.WriteString("\n")
 		b.WriteString(tail)
@@ -52,6 +60,51 @@ func (r *Runtime) clip(result agent.ToolResult) agent.ToolResult {
 	result.Output = b.String()
 	result.Truncated = true
 	return result
+}
+
+// clipHeadTail keeps the start and end of text within the line and byte limits.
+func clipHeadTail(text string, maxLines, maxBytes int) (head, tail string, headLines, tailLines int) {
+	headLineBudget := max(1, maxLines*3/5)
+	tailLineBudget := max(1, maxLines-headLineBudget)
+	headByteBudget := max(1, maxBytes*3/5)
+	tailByteBudget := max(1, maxBytes-headByteBudget)
+	head, headLines = clipText(text, headLineBudget, headByteBudget)
+	tail, tailLines = clipTail(text, tailLineBudget, tailByteBudget)
+	return head, tail, headLines, tailLines
+}
+
+// clipTail returns the end of text within the line and byte limits without splitting a character.
+func clipTail(text string, maxLines, maxBytes int) (string, int) {
+	if text == "" || maxLines <= 0 || maxBytes <= 0 {
+		return "", 0
+	}
+	trimEnd := len(text)
+	if trimEnd > 0 && text[trimEnd-1] == '\n' {
+		trimEnd--
+	}
+	start := len(text)
+	lines := 0
+	for i := trimEnd - 1; i >= 0; i-- {
+		if text[i] != '\n' {
+			continue
+		}
+		lines++
+		if lines >= maxLines {
+			start = i + 1
+			break
+		}
+	}
+	if start == len(text) {
+		start = 0
+	}
+	if len(text)-start > maxBytes {
+		start = len(text) - maxBytes
+		for start < len(text) && !utf8.RuneStart(text[start]) {
+			start++
+		}
+	}
+	tail := text[start:]
+	return tail, countLines(tail)
 }
 
 // splitShellTail keeps the shell exit or timeout marker after the cut, so a truncated command still says how it ended.

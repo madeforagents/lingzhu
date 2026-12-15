@@ -56,10 +56,22 @@ type Conversation struct {
 	SummaryCutoff uint64
 	// InstructionDigests is the digest of each instruction file the conversation last ran under, so a change can be named once.
 	InstructionDigests map[string]string
+	// InstructionsBase is the project instructions baked into the conversation's system prompt, and InstructionsText is the latest snapshot.
+	InstructionsBase string
+	InstructionsText string
+	// SkillsBase is the skills list baked into the conversation's system prompt, and SkillsText is the latest list.
+	SkillsBase string
+	SkillsText string
 	// Compacting reports that the old history is being summarized.
 	Compacting bool
 	// ContextTokens is the estimated size of the last request.
 	ContextTokens int
+	// mediaCapped and mediaImages/mediaBytes remember tightened picture limits learned from a provider refusal.
+	mediaCapped bool
+	mediaImages int
+	mediaBytes  int
+	// skillsSeeded marks that the conversation's baseline skills list has been chosen.
+	skillsSeeded bool
 
 	running bool
 	cancel  context.CancelFunc
@@ -83,16 +95,22 @@ func (conv *Conversation) ForkAt(id uint64, newID uint64) *Conversation {
 		return nil
 	}
 	forked := &Conversation{
-		ID:              newID,
-		Title:           conv.Title,
-		TitleCustom:     conv.TitleCustom,
-		Mode:            conv.Mode,
-		UpdatedAt:       time.Now(),
-		ModelProvider:   conv.ModelProvider,
-		ModelID:         conv.ModelID,
-		ReasoningEffort: conv.ReasoningEffort,
-		SessionID:       NewSessionID(),
-		Workspace:       conv.Workspace,
+		ID:                 newID,
+		Title:              conv.Title,
+		TitleCustom:        conv.TitleCustom,
+		Mode:               conv.Mode,
+		UpdatedAt:          time.Now(),
+		ModelProvider:      conv.ModelProvider,
+		ModelID:            conv.ModelID,
+		ReasoningEffort:    conv.ReasoningEffort,
+		SessionID:          NewSessionID(),
+		Workspace:          conv.Workspace,
+		InstructionDigests: cloneDigests(conv.InstructionDigests),
+		InstructionsBase:   conv.InstructionsBase,
+		InstructionsText:   conv.InstructionsText,
+		SkillsBase:         conv.SkillsBase,
+		SkillsText:         conv.SkillsText,
+		skillsSeeded:       true,
 	}
 	for _, m := range conv.Messages[:idx+1] {
 		copied := m.Snapshot()
@@ -264,8 +282,18 @@ func (conv *Conversation) Stop() {
 	conv.Compacting = false
 }
 
-// history copies the messages to send: what a model reads, without what it is about to write. Tool results follow the assistant message that asked for them.
+// history copies the messages to send with the default media budget.
 func (conv *Conversation) history(prompt string) []Message {
+	return conv.historyFor(prompt, MediaBudget{})
+}
+
+// historyFor copies the messages to send under base, applying caps learned from refusals.
+func (conv *Conversation) historyFor(prompt string, base MediaBudget) []Message {
+	return conv.historyWithMedia(prompt, conv.effectiveMediaBudget(base))
+}
+
+// historyWithMedia copies the messages to send: what a model reads, without what it is about to write. Tool results follow the assistant message that asked for them.
+func (conv *Conversation) historyWithMedia(prompt string, budget MediaBudget) []Message {
 	out := make([]Message, 0, len(conv.Messages)+4)
 	system := prompt
 	if conv.Summary != "" {
@@ -273,6 +301,20 @@ func (conv *Conversation) history(prompt string) []Message {
 	}
 	if system != "" {
 		out = append(out, Message{Role: RoleSystem, Text: system})
+	}
+	if conv.InstructionsText != conv.InstructionsBase {
+		text := conv.InstructionsText
+		if strings.TrimSpace(text) == "" {
+			text = "(project instructions were removed)"
+		}
+		out = append(out, Message{Role: RoleSystem, Text: "# Project instructions update\n" + text})
+	}
+	if conv.SkillsText != conv.SkillsBase {
+		text := conv.SkillsText
+		if strings.TrimSpace(text) == "" {
+			text = "(no skills are available)"
+		}
+		out = append(out, Message{Role: RoleSystem, Text: "# Skills update\nLoad a skill's full instructions with the skill tool when a task matches one:\n" + text})
 	}
 	lastUser := -1
 	for i, m := range slices.Backward(conv.Messages) {
@@ -308,12 +350,12 @@ func (conv *Conversation) history(prompt string) []Message {
 				ToolCallID: call.ID,
 				Text:       copied.toolOutput(call.ID),
 			})
-			if image := copied.toolImage(call.ID); image != "" {
-				out = append(out, Message{Role: RoleUser, Images: []string{image}})
+			if images := copied.toolImages(call.ID); len(images) > 0 {
+				out = append(out, Message{Role: RoleUser, Images: images})
 			}
 		}
 	}
-	return out
+	return trimHistoryMedia(out, budget)
 }
 
 // add appends a message and returns it.

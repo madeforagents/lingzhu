@@ -99,14 +99,24 @@ func (m *Message) toolOutput(callID string) string {
 	return "Tool returned no output"
 }
 
-// toolImage is the picture a tool call returned, when it returned one.
-func (m *Message) toolImage(callID string) string {
+// toolImages are the pictures a tool call returned, in order.
+func (m *Message) toolImages(callID string) []string {
 	for _, part := range m.Parts {
-		if part.Type == PartTool && part.ToolCallID == callID {
-			return part.Image
+		if part.Type != PartTool || part.ToolCallID != callID {
+			continue
 		}
+		var images []string
+		if part.Image != "" {
+			images = append(images, part.Image)
+		}
+		for _, image := range part.Images {
+			if image != "" {
+				images = append(images, image)
+			}
+		}
+		return images
 	}
-	return ""
+	return nil
 }
 
 // ToolCallsFromParts restores the calls an assistant message made from its persisted tool parts.

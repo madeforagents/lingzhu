@@ -57,3 +57,27 @@ func EnvKeyName(server string) string {
 func DeleteKey(providerID string) error {
 	return mygo.Secrets.Delete(KeyName(providerID))
 }
+
+// LoadHeaders reads one MCP server's HTTP header values.
+func LoadHeaders(server string) ([]byte, error) {
+	data, err := mygo.Secrets.Get(HeadersKeyName(server))
+	if errors.Is(err, mygo.ErrSecretNotFound) {
+		return nil, nil
+	}
+	return data, err
+}
+
+// SaveHeaders writes one MCP server's HTTP header values.
+func SaveHeaders(server string, data []byte) error {
+	return mygo.Secrets.Set(HeadersKeyName(server), data)
+}
+
+// DeleteHeaders removes one MCP server's HTTP header values.
+func DeleteHeaders(server string) error {
+	return mygo.Secrets.Delete(HeadersKeyName(server))
+}
+
+// HeadersKeyName is the credential store name for an MCP server's header map.
+func HeadersKeyName(server string) string {
+	return "mcp." + server + ".headers"
+}

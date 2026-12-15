@@ -96,6 +96,10 @@ func (s *Store) upgrade() error {
 	for _, column := range []struct{ name, ddl string }{
 		{"mode", `ALTER TABLE conversations ADD COLUMN mode TEXT NOT NULL DEFAULT ''`},
 		{"title_custom", `ALTER TABLE conversations ADD COLUMN title_custom INTEGER NOT NULL DEFAULT 0`},
+		{"instructions_base", `ALTER TABLE conversations ADD COLUMN instructions_base TEXT NOT NULL DEFAULT ''`},
+		{"instructions_text", `ALTER TABLE conversations ADD COLUMN instructions_text TEXT NOT NULL DEFAULT ''`},
+		{"skills_base", `ALTER TABLE conversations ADD COLUMN skills_base TEXT NOT NULL DEFAULT ''`},
+		{"skills_text", `ALTER TABLE conversations ADD COLUMN skills_text TEXT NOT NULL DEFAULT ''`},
 	} {
 		var have int
 		if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('conversations') WHERE name = ?`, column.name).Scan(&have); err != nil {

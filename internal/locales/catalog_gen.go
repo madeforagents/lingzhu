@@ -1592,16 +1592,64 @@ func (msgs Messages) McpSave() string {
 	return Catalog.Format(msgs.locale, "mcpSave", nil)
 }
 
-// McpHint says "本地 MCP 服务器通过标准输入输出通信；每个工具首次调用时会询问授权。"
+// McpHint says "本地服务器通过标准输入输出通信；远程服务器填写可流式传输的 HTTP …"
 // in the language the app shows.
 func McpHint() string {
 	return i18n.Say(func(l string) string { return In(l).McpHint() })
 }
 
-// McpHint says "本地 MCP 服务器通过标准输入输出通信；每个工具首次调用时会询问授权。"
+// McpHint says "本地服务器通过标准输入输出通信；远程服务器填写可流式传输的 HTTP …"
 // in the language of msgs.
 func (msgs Messages) McpHint() string {
 	return Catalog.Format(msgs.locale, "mcpHint", nil)
+}
+
+// McpURL says "服务器 URL"
+// in the language the app shows.
+func McpURL() string {
+	return i18n.Say(func(l string) string { return In(l).McpURL() })
+}
+
+// McpURL says "服务器 URL"
+// in the language of msgs.
+func (msgs Messages) McpURL() string {
+	return Catalog.Format(msgs.locale, "mcpURL", nil)
+}
+
+// McpURLHint says "可选。本地 stdio 服务器留空；远程服务器填写 http(s) 地址。"
+// in the language the app shows.
+func McpURLHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpURLHint() })
+}
+
+// McpURLHint says "可选。本地 stdio 服务器留空；远程服务器填写 http(s) 地址。"
+// in the language of msgs.
+func (msgs Messages) McpURLHint() string {
+	return Catalog.Format(msgs.locale, "mcpURLHint", nil)
+}
+
+// McpHeaders says "请求头"
+// in the language the app shows.
+func McpHeaders() string {
+	return i18n.Say(func(l string) string { return In(l).McpHeaders() })
+}
+
+// McpHeaders says "请求头"
+// in the language of msgs.
+func (msgs Messages) McpHeaders() string {
+	return Catalog.Format(msgs.locale, "mcpHeaders", nil)
+}
+
+// McpHeadersHint says "每行一个 Header: value；值只存入系统凭据库。"
+// in the language the app shows.
+func McpHeadersHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpHeadersHint() })
+}
+
+// McpHeadersHint says "每行一个 Header: value；值只存入系统凭据库。"
+// in the language of msgs.
+func (msgs Messages) McpHeadersHint() string {
+	return Catalog.Format(msgs.locale, "mcpHeadersHint", nil)
 }
 
 // McpToolsCount says "{n} 个工具"
@@ -3130,6 +3178,18 @@ func ModelRead(error string) string {
 // in the language of msgs.
 func (msgs Messages) ModelRead(error string) string {
 	return Catalog.Format(msgs.locale, "modelRead", map[string]any{"error": error})
+}
+
+// ModelContentFilter says "模型回复被其内容过滤拦截。"
+// in the language the app shows.
+func ModelContentFilter() string {
+	return i18n.Say(func(l string) string { return In(l).ModelContentFilter() })
+}
+
+// ModelContentFilter says "模型回复被其内容过滤拦截。"
+// in the language of msgs.
+func (msgs Messages) ModelContentFilter() string {
+	return Catalog.Format(msgs.locale, "modelContentFilter", nil)
 }
 
 // ModelIdle says "模型停止响应，已中断。"

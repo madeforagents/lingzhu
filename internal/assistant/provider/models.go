@@ -147,9 +147,11 @@ func withDefaults(cfg Config, m wireModel) Model {
 	out.ReasoningEfforts = modelReasoningEfforts(m)
 	if out.ContextWindow == 0 {
 		out.ContextWindow = defaultContext(cfg.Preset)
+		out.ContextEstimated = true
 	}
 	if out.MaxOutput == 0 {
 		out.MaxOutput = defaultOutput(cfg.Preset)
+		out.OutputEstimated = true
 	}
 	return out
 }
@@ -181,12 +183,14 @@ func defaultOutput(p PresetID) int {
 // ManualModel makes a model the user added by hand, with the preset's usual limits until a list says better.
 func ManualModel(p PresetID, id string) Model {
 	return Model{
-		ID:            id,
-		Name:          id,
-		ContextWindow: defaultContext(p),
-		MaxOutput:     defaultOutput(p),
-		Tools:         true,
-		Manual:        true,
+		ID:               id,
+		Name:             id,
+		ContextWindow:    defaultContext(p),
+		MaxOutput:        defaultOutput(p),
+		Tools:            true,
+		Manual:           true,
+		ContextEstimated: true,
+		OutputEstimated:  true,
 	}
 }
 

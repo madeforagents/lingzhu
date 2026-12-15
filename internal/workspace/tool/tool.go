@@ -233,11 +233,38 @@ func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolR
 			return agent.ToolResult{}, err
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return agent.ToolResult{}, err
+	}
+	unlock := func() {}
+	if call.Name == "edit" || call.Name == "write" {
+		if key := fileMutationKey(env, input); key != "" {
+			unlock = lockPath(key)
+		}
+	}
+	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return agent.ToolResult{}, err
+	}
 	result, err := item.Run(ctx, input, env)
 	if err != nil {
 		return result, err
 	}
 	return r.clip(result), nil
+}
+
+// fileMutationKey returns the canonical path a file-changing call mutates.
+func fileMutationKey(env Env, input json.RawMessage) string {
+	var target struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(input, &target) != nil || strings.TrimSpace(target.Path) == "" {
+		return ""
+	}
+	if info, err := env.resolve(target.Path); err == nil {
+		return info.abs
+	}
+	return target.Path
 }
 
 func (r *Runtime) find(name string) Tool {

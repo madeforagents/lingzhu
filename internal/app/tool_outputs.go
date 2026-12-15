@@ -21,10 +21,10 @@ func (a *App) outputText(id string) string {
 	return text
 }
 
-// cleanToolOutput removes the full outputs kept longer than a week.
+// cleanToolOutput removes unreferenced full outputs kept longer than a week.
 func (a *App) cleanToolOutput() {
 	if a.store == nil {
 		return
 	}
-	_ = a.store.CleanupOutputs(time.Now().Add(-7 * 24 * time.Hour))
+	_ = a.store.CleanupUnusedOutputs(time.Now().Add(-7 * 24 * time.Hour))
 }

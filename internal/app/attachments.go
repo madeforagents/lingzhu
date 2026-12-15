@@ -1,8 +1,10 @@
 package app
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"slices"
+	"strconv"
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/workspace/tool"
@@ -12,6 +14,58 @@ import (
 
 // maxAttachments bounds how many pictures one message carries.
 const maxAttachments = 10
+
+// pendingAttachmentsKey is the app state key holding pictures waiting to be sent.
+const pendingAttachmentsKey = "pendingAttachments"
+
+// loadAttachments reads pictures waiting to send from the previous launch.
+func (a *App) loadAttachments() {
+	if a.store == nil {
+		return
+	}
+	value, ok, err := a.store.LoadState(pendingAttachmentsKey)
+	if err != nil || !ok || value == "" {
+		return
+	}
+	var stored map[string][]agent.Attachment
+	if json.Unmarshal([]byte(value), &stored) != nil {
+		return
+	}
+	for key, list := range stored {
+		id, err := strconv.ParseUint(key, 10, 64)
+		if err != nil || len(list) == 0 || a.conversation(id) == nil {
+			continue
+		}
+		if a.attachments == nil {
+			a.attachments = map[uint64][]agent.Attachment{}
+		}
+		a.attachments[id] = list
+	}
+}
+
+// saveAttachments persists pending pictures for the next launch.
+func (a *App) saveAttachments() {
+	if a.dataDir == "" {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	stored := map[string][]agent.Attachment{}
+	for id, list := range a.attachments {
+		if len(list) > 0 {
+			stored[strconv.FormatUint(id, 10)] = list
+		}
+	}
+	data, err := json.Marshal(stored)
+	if err != nil {
+		return
+	}
+	if err := a.store.SaveState(pendingAttachmentsKey, string(data)); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	}
+}
 
 // attachmentList returns a conversation's pending attachments.
 func (a *App) attachmentList(conv *agent.Conversation) []agent.Attachment {
@@ -57,6 +111,7 @@ func (a *App) addAttachmentData(conv *agent.Conversation, name, dataURI, mime st
 		return false
 	}
 	a.attachments[conv.ID] = append(list, agent.Attachment{Name: name, Mime: mime, Data: dataURI})
+	a.saveAttachments()
 	a.touch()
 	return true
 }
@@ -86,6 +141,7 @@ func (a *App) removeAttachment(conv *agent.Conversation, index int) {
 		return
 	}
 	a.attachments[conv.ID] = append(list[:index], list[index+1:]...)
+	a.saveAttachments()
 	a.touch()
 }
 
@@ -93,6 +149,7 @@ func (a *App) removeAttachment(conv *agent.Conversation, index int) {
 func (a *App) takeAttachments(id uint64) []agent.Attachment {
 	list := a.attachmentList(&agent.Conversation{ID: id})
 	a.attachments[id] = nil
+	a.saveAttachments()
 	return list
 }
 
@@ -102,6 +159,7 @@ func (a *App) restoreAttachments(id uint64, list []agent.Attachment) {
 		a.attachments = map[uint64][]agent.Attachment{}
 	}
 	a.attachments[id] = append(list, a.attachments[id]...)
+	a.saveAttachments()
 }
 
 // pickAttachments asks for picture files with the system's picker.

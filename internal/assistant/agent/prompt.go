@@ -7,6 +7,11 @@ import (
 
 // systemPrompt is what the model reads before a conversation: how to work, which tools it has, and the workspace's instructions, which the app reads through its cache.
 func systemPrompt(workspace string, tools []ToolDef, instructions string) string {
+	return systemPromptWith(workspace, tools, instructions, false, "")
+}
+
+// systemPromptWith builds the system prompt for plan mode and configured MCP server instructions.
+func systemPromptWith(workspace string, tools []ToolDef, instructions string, plan bool, mcpInstructions string) string {
 	names := make(map[string]bool, len(tools))
 	for _, tool := range tools {
 		names[tool.Name] = true
@@ -15,6 +20,12 @@ func systemPrompt(workspace string, tools []ToolDef, instructions string) string
 	b.WriteString("You are an AI coding agent running in Lingzhu, a desktop coding agent harness. Help the user accomplish their goals using the tools you have available.\n\n")
 	b.WriteString("# Harness\n")
 	b.WriteString("- Responses are rendered as GitHub-flavored Markdown.\n")
+	if len(tools) > 0 {
+		b.WriteString("- Run independent tool calls in parallel. They run at the same time, so they can't depend on each other.\n")
+	}
+	if plan {
+		b.WriteString("\n# Plan mode\nYou are in plan mode. Research the workspace and propose a clear plan without changing files or running commands that modify the workspace.\n")
+	}
 	if names["shell"] {
 		b.WriteString("- Prefer dedicated tools over shell commands; fall back to the shell when a tool cannot do what you need.\n")
 		b.WriteString("- Run long commands such as dev servers or long builds with the shell tool's background option; you will be notified when they finish.\n")
@@ -65,6 +76,11 @@ func systemPrompt(workspace string, tools []ToolDef, instructions string) string
 	if instructions != "" {
 		b.WriteString("\n# Project instructions\n")
 		b.WriteString(instructions)
+	}
+	if strings.TrimSpace(mcpInstructions) != "" {
+		b.WriteString("\n# MCP server instructions\n")
+		b.WriteString(mcpInstructions)
+		b.WriteString("\n")
 	}
 	return b.String()
 }

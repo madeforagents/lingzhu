@@ -93,50 +93,25 @@ func (t Glob) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 	var matches []string
 	truncated := false
 	progress := newProgressThrottle(ctx)
-	err = filepath.WalkDir(rootInfo, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			if entry != nil && entry.IsDir() {
-				return fs.SkipDir
-			}
+	err = walkTree(ctx, rootInfo, in.Hidden, func(path, rel string, _ fs.DirEntry) error {
+		if !globMatch(re, pattern, rel) {
 			return nil
 		}
-		if path == rootInfo {
-			return nil
-		}
-		rel, relErr := filepath.Rel(rootInfo, path)
-		if relErr != nil {
-			return nil
-		}
-		name := filepath.ToSlash(rel)
-		if entry.IsDir() {
-			if entry.Name() == ".git" {
-				return fs.SkipDir
+		display := rel
+		if within(env.Workspace, path) {
+			if relToWorkspace, relErr := filepath.Rel(env.Workspace, path); relErr == nil {
+				display = filepath.ToSlash(relToWorkspace)
 			}
-			if !in.Hidden && strings.HasPrefix(entry.Name(), ".") {
-				return fs.SkipDir
-			}
-			return nil
+		} else {
+			display = filepath.ToSlash(path)
 		}
-		if !in.Hidden && hasHidden(name) {
-			return nil
-		}
-		if globMatch(re, pattern, name) {
-			display := name
-			if within(env.Workspace, path) {
-				if rel, relErr := filepath.Rel(env.Workspace, path); relErr == nil {
-					display = filepath.ToSlash(rel)
-				}
-			} else {
-				display = filepath.ToSlash(path)
-			}
-			matches = append(matches, display)
-			progress.report(func() string {
-				return strings.Join(matches, "\n")
-			})
-			if len(matches) >= limit {
-				truncated = true
-				return fs.SkipAll
-			}
+		matches = append(matches, display)
+		progress.report(func() string {
+			return strings.Join(matches, "\n")
+		})
+		if len(matches) >= limit {
+			truncated = true
+			return fs.SkipAll
 		}
 		return nil
 	})

@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"net/http"
 	"os"
 	"os/exec"
 	"slices"
@@ -22,6 +24,8 @@ type Config struct {
 	Command string            `json:"command"`
 	Args    []string          `json:"args,omitempty"`
 	Env     map[string]string `json:"env,omitempty"`
+	URL     string            `json:"url,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
 	Enabled bool              `json:"enabled"`
 }
 
@@ -36,22 +40,27 @@ type Tool struct {
 type Result struct {
 	Text      string
 	Image     string
+	Images    []string
 	IsError   bool
 	Truncated bool
 }
 
-// Client is one running MCP server connection.
+// Client is one running MCP server connection, over stdio or streamable HTTP.
 type Client struct {
-	cfg    Config
-	cmd    *exec.Cmd
-	enc    *json.Encoder
-	mu     sync.Mutex
-	nextID int64
-	pend   map[int64]chan rpcResult
-	tools  []Tool
-	failed string
-	notify func(string)
-	done   chan struct{}
+	cfg          Config
+	cmd          *exec.Cmd
+	enc          *json.Encoder
+	stderr       *tailBuffer
+	httpClient   *http.Client
+	sessionID    string
+	instructions string
+	mu           sync.Mutex
+	nextID       int64
+	pend         map[int64]chan rpcResult
+	tools        []Tool
+	failed       string
+	notify       func(string)
+	done         chan struct{}
 }
 
 type rpcResult struct {
@@ -80,6 +89,9 @@ type rpcResponse struct {
 // Start launches the server and waits for its tools.
 func Start(ctx context.Context, cfg Config, notify func(string)) (*Client, error) {
 	cfg = normalize(cfg)
+	if strings.TrimSpace(cfg.URL) != "" {
+		return startHTTP(ctx, cfg, notify)
+	}
 	if len(cfg.Args) == 0 && cfg.Command == "" {
 		return nil, errors.New("mcp server command is empty")
 	}
@@ -95,37 +107,73 @@ func Start(ctx context.Context, cfg Config, notify func(string)) (*Client, error
 	if err != nil {
 		return nil, err
 	}
-	cmd.Stderr = io.Discard
+	stderr := &tailBuffer{limit: 8 * 1024}
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start mcp server %s: %w", cfg.Name, err)
 	}
 	c := &Client{
-		cfg: cfg, cmd: cmd, enc: json.NewEncoder(stdin),
+		cfg: cfg, cmd: cmd, enc: json.NewEncoder(stdin), stderr: stderr,
 		pend: map[int64]chan rpcResult{}, notify: notify, done: make(chan struct{}),
 	}
 	go c.readLoop(stdout)
 	go func() {
 		_ = cmd.Wait()
-		c.fail("the mcp server exited")
+		c.fail(withStderr("the mcp server exited", stderr))
 	}()
 	if err := c.initialize(ctx); err != nil {
 		c.Close()
-		return nil, err
+		return nil, errors.New(withStderr(err.Error(), stderr))
 	}
 	tools, err := c.listTools(ctx)
 	if err != nil {
 		c.Close()
+		return nil, errors.New(withStderr(err.Error(), stderr))
+	}
+	c.setTools(tools)
+	return c, nil
+}
+
+// startHTTP connects to a streamable HTTP MCP server.
+func startHTTP(ctx context.Context, cfg Config, notify func(string)) (*Client, error) {
+	c := &Client{
+		cfg: cfg, httpClient: &http.Client{}, pend: map[int64]chan rpcResult{},
+		notify: notify, done: make(chan struct{}),
+	}
+	if err := c.initialize(ctx); err != nil {
 		return nil, err
 	}
-	c.tools = tools
+	tools, err := c.listTools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.setTools(tools)
 	return c, nil
+}
+
+// Instructions returns the server instructions reported during initialize.
+func (c *Client) Instructions() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.instructions
 }
 
 // Config returns the server's configuration.
 func (c *Client) Config() Config { return c.cfg }
 
-// Tools returns the server's tools.
-func (c *Client) Tools() []Tool { return c.tools }
+// Tools returns a copy of the server's tools.
+func (c *Client) Tools() []Tool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]Tool(nil), c.tools...)
+}
+
+// setTools replaces the server's cached tool list.
+func (c *Client) setTools(tools []Tool) {
+	c.mu.Lock()
+	c.tools = append([]Tool(nil), tools...)
+	c.mu.Unlock()
+}
 
 // Failed reports whether the connection died, and why.
 func (c *Client) Failed() (string, bool) {
@@ -159,13 +207,24 @@ func (c *Client) Call(ctx context.Context, name string, arguments json.RawMessag
 }
 
 func (c *Client) initialize(ctx context.Context) error {
-	_, err := c.call(ctx, "initialize", map[string]any{
+	body, err := c.call(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "lingzhu", "version": "0.1.0"},
 	}, 15*time.Second)
 	if err != nil {
 		return err
+	}
+	var result struct {
+		Instructions string `json:"instructions"`
+	}
+	if json.Unmarshal(body, &result) == nil {
+		c.mu.Lock()
+		c.instructions = strings.TrimSpace(result.Instructions)
+		c.mu.Unlock()
+	}
+	if c.httpClient != nil {
+		return c.notifyHTTP(ctx, "notifications/initialized")
 	}
 	c.mu.Lock()
 	_ = c.enc.Encode(rpcRequest{JSONRPC: "2.0", Method: "notifications/initialized"})
@@ -174,20 +233,37 @@ func (c *Client) initialize(ctx context.Context) error {
 }
 
 func (c *Client) listTools(ctx context.Context) ([]Tool, error) {
-	body, err := c.call(ctx, "tools/list", map[string]any{}, 15*time.Second)
-	if err != nil {
-		return nil, err
+	var all []Tool
+	cursor := ""
+	for range 100 {
+		params := map[string]any{}
+		if cursor != "" {
+			params["cursor"] = cursor
+		}
+		body, err := c.call(ctx, "tools/list", params, 15*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		var out struct {
+			Tools      []Tool `json:"tools"`
+			NextCursor string `json:"nextCursor"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil {
+			return nil, err
+		}
+		all = append(all, out.Tools...)
+		if out.NextCursor == "" || out.NextCursor == cursor {
+			break
+		}
+		cursor = out.NextCursor
 	}
-	var out struct {
-		Tools []Tool `json:"tools"`
-	}
-	if err := json.Unmarshal(body, &out); err != nil {
-		return nil, err
-	}
-	return out.Tools, nil
+	return all, nil
 }
 
 func (c *Client) call(ctx context.Context, method string, params any, timeout time.Duration) (json.RawMessage, error) {
+	if c.httpClient != nil {
+		return c.callHTTP(ctx, method, params, timeout)
+	}
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	c.mu.Lock()
@@ -247,7 +323,7 @@ func (c *Client) readLoop(r io.Reader) {
 		ch <- rpcResult{body: msg.Result}
 	}
 	_ = scanner.Err()
-	c.fail("the mcp server closed its output")
+	c.fail(withStderr("the mcp server closed its output", c.stderr))
 }
 
 func (c *Client) note(msg rpcResponse) {
@@ -295,6 +371,14 @@ func parseResult(body json.RawMessage) Result {
 			Text     string `json:"text"`
 			Data     string `json:"data"`
 			MimeType string `json:"mimeType"`
+			URI      string `json:"uri"`
+			Name     string `json:"name"`
+			Resource *struct {
+				URI      string `json:"uri"`
+				MimeType string `json:"mimeType"`
+				Text     string `json:"text"`
+				Blob     string `json:"blob"`
+			} `json:"resource"`
 		} `json:"content"`
 		StructuredContent json.RawMessage `json:"structuredContent"`
 		IsError           bool            `json:"isError"`
@@ -310,11 +394,47 @@ func parseResult(body json.RawMessage) Result {
 			b.WriteString(part.Text)
 			b.WriteString("\n")
 		case "image":
-			mime := part.MimeType
-			if mime == "" {
-				mime = "image/png"
+			mime := cleanMime(part.MimeType, "image/png")
+			uri := "data:" + mime + ";base64," + part.Data
+			out.Images = append(out.Images, uri)
+			if out.Image == "" {
+				out.Image = uri
 			}
-			out.Image = "data:" + mime + ";base64," + part.Data
+		case "resource":
+			if part.Resource == nil {
+				fmt.Fprintf(&b, "[%s content]\n", part.Type)
+				continue
+			}
+			if strings.TrimSpace(part.Resource.Text) != "" {
+				b.WriteString(part.Resource.Text)
+				b.WriteString("\n")
+			} else if part.Resource.Blob != "" {
+				mime := cleanMime(part.Resource.MimeType, "application/octet-stream")
+				if strings.HasPrefix(mime, "image/") {
+					uri := "data:" + mime + ";base64," + part.Resource.Blob
+					out.Images = append(out.Images, uri)
+					if out.Image == "" {
+						out.Image = uri
+					}
+				} else if part.Resource.URI != "" {
+					fmt.Fprintf(&b, "[resource %s (%s)]\n", part.Resource.URI, mime)
+				}
+			} else if part.Resource.URI != "" {
+				fmt.Fprintf(&b, "[resource %s]\n", part.Resource.URI)
+			}
+		case "resource_link":
+			name := strings.TrimSpace(part.Name)
+			if name == "" {
+				name = part.URI
+			}
+			if part.URI != "" && name != part.URI {
+				fmt.Fprintf(&b, "[resource %s (%s)]\n", name, part.URI)
+			} else {
+				fmt.Fprintf(&b, "[resource %s]\n", name)
+			}
+		case "audio":
+			mime := cleanMime(part.MimeType, "audio/wav")
+			fmt.Fprintf(&b, "[audio %s]\n", mime)
 		default:
 			fmt.Fprintf(&b, "[%s content]\n", part.Type)
 		}
@@ -328,10 +448,64 @@ func parseResult(body json.RawMessage) Result {
 	return out
 }
 
+// cleanMime strips MIME parameters and falls back when absent.
+func cleanMime(value, fallback string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback
+	}
+	if mediaType, _, err := mime.ParseMediaType(value); err == nil && mediaType != "" {
+		return mediaType
+	}
+	if before, _, found := strings.Cut(value, ";"); found {
+		value = strings.TrimSpace(before)
+	}
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
+// tailBuffer keeps the last limit bytes written to it.
+type tailBuffer struct {
+	mu    sync.Mutex
+	buf   []byte
+	limit int
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf = append(b.buf, p...)
+	if len(b.buf) > b.limit {
+		copy(b.buf, b.buf[len(b.buf)-b.limit:])
+		b.buf = b.buf[:b.limit]
+	}
+	return len(p), nil
+}
+
+func (b *tailBuffer) String() string {
+	if b == nil {
+		return ""
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return strings.TrimSpace(string(b.buf))
+}
+
+// withStderr adds a bounded server error tail to a failure message.
+func withStderr(message string, stderr *tailBuffer) string {
+	if tail := stderr.String(); tail != "" {
+		return message + ": " + tail
+	}
+	return message
+}
+
 // normalize trims the configuration's fields.
 func normalize(cfg Config) Config {
 	cfg.Name = strings.TrimSpace(cfg.Name)
 	cfg.Command = strings.TrimSpace(cfg.Command)
+	cfg.URL = strings.TrimSpace(cfg.URL)
 	command := cfg.Command
 	if command != "" {
 		if fields := strings.Fields(command); len(fields) > 0 {

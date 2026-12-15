@@ -55,9 +55,13 @@ func (t Write) Run(ctx context.Context, input json.RawMessage, env Env) (agent.T
 	}
 	before := ""
 	existed := false
-	if data, err := os.ReadFile(info.abs); err == nil {
-		before = string(data)
+	mode := os.FileMode(0o644)
+	if stat, err := os.Stat(info.abs); err == nil && !stat.IsDir() {
 		existed = true
+		mode = stat.Mode().Perm()
+		if data, err := os.ReadFile(info.abs); err == nil {
+			before = string(data)
+		}
 	}
 	content := formatGoSource(info.abs, in.Content)
 	if err := env.backupFile(info.abs, existed, before); err != nil {
@@ -68,7 +72,7 @@ func (t Write) Run(ctx context.Context, input json.RawMessage, env Env) (agent.T
 	if err := os.MkdirAll(filepath.Dir(info.abs), 0o755); err != nil {
 		return agent.ToolResult{}, err
 	}
-	if err := os.WriteFile(info.abs, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(info.abs, []byte(content), mode); err != nil {
 		return agent.ToolResult{}, err
 	}
 	verb := "Created"

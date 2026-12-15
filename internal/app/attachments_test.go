@@ -5,6 +5,7 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/storage/store"
 )
 
 // Attachments ride on the next send and clear; a text-only model refuses them.
@@ -47,5 +48,35 @@ func TestAttachmentGatedByModel(t *testing.T) {
 	}
 	if a.chatErr == "" {
 		t.Error("no refusal shown")
+	}
+}
+
+// Pending attachments come back after a restart until they are sent or removed.
+func TestPendingAttachmentsPersist(t *testing.T) {
+	a := newTestApp(t)
+	a.dataDir = t.TempDir()
+	conv := a.current()
+	a.saveChats()
+	if !a.addAttachmentData(conv, "cat.png", "data:image/jpeg;base64,AAAA", "image/jpeg") {
+		t.Fatal("attach refused")
+	}
+	a.Close()
+
+	b := New()
+	b.dataDir = a.dataDir
+	defer b.Close()
+	s, err := store.Open(a.dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.store = s
+	b.loadChats()
+	b.loadAttachments()
+	if len(b.chats) != 1 {
+		t.Fatalf("chats %+v", b.chats)
+	}
+	names := b.attachmentNames(b.chats[0])
+	if len(names) != 1 || names[0] != "cat.png" {
+		t.Errorf("restored attachments %v", names)
 	}
 }

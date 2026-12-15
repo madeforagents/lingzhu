@@ -40,6 +40,9 @@ func (conv *Conversation) observeInstructions(snapshot InstructionSnapshot) (Ins
 }
 
 func cloneDigests(digests map[string]string) map[string]string {
+	if digests == nil {
+		return nil
+	}
 	copied := make(map[string]string, len(digests))
 	maps.Copy(copied, digests)
 	return copied

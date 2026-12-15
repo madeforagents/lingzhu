@@ -175,7 +175,11 @@
   "mcpEnabled": "Enabled",
   "mcpDelete": "Delete server",
   "mcpSave": "Save",
-  "mcpHint": "Local MCP servers speak over stdin and stdout; each tool asks for approval the first time it runs.",
+  "mcpHint": "Local servers speak over stdin and stdout; remote servers use a streamable HTTP URL. Each tool asks for approval the first time it runs.",
+  "mcpURL": "Server URL",
+  "mcpURLHint": "Optional. Leave empty for a local stdio server; set an http(s) URL for a remote server.",
+  "mcpHeaders": "Headers",
+  "mcpHeadersHint": "One Header: value per line; values go only to the system credential store.",
   "mcpToolsCount": "{n} tools",
   "@mcpToolsCount": {
     "description": "How many tools an MCP server offers.",
@@ -430,5 +434,6 @@
   "modelParse": "Could not parse the model reply: {error}",
   "modelServer": "Model service error: {message}",
   "modelRead": "Could not read the model reply: {error}",
+  "modelContentFilter": "The model reply was blocked by its content filter.",
   "modelIdle": "The model stopped responding, so the reply was ended."
 }

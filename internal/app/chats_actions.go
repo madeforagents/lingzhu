@@ -78,6 +78,8 @@ func (a *App) closeChat(id uint64) {
 	a.dropDraftSave(id)
 	if target.Temporary {
 		a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
+		delete(a.attachments, id)
+		a.saveAttachments()
 		a.forgetChatView(id)
 	} else {
 		target.Closed = true
@@ -100,6 +102,11 @@ func (a *App) closeChat(id uint64) {
 		}
 	}
 	a.saveChats()
+	if !target.Temporary {
+		if pos := lastMessagePosition(target); pos >= 0 && target.Messages[pos].Role == agent.RoleAssistant {
+			a.saveMessageAt(target, pos)
+		}
+	}
 	a.touch()
 }
 
@@ -186,13 +193,15 @@ func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.Sen
 	contextWindow, maxOutput := a.modelLimits(conv)
 	ref := a.modelRef(conv)
 	return agent.SendOptions{
-		Post:          post,
-		Model:         a.modelFor(conv),
-		Tools:         tools,
-		Request:       agent.MessageRequest{Provider: conv.ModelProvider, Model: conv.ModelID, ReasoningEffort: a.reasoningEffort(conv)},
-		ContextWindow: contextWindow,
-		MaxOutput:     maxOutput,
-		Skills:        skillsList,
+		Post:            post,
+		Model:           a.modelFor(conv),
+		Tools:           tools,
+		Request:         agent.MessageRequest{Provider: conv.ModelProvider, Model: conv.ModelID, ReasoningEffort: a.reasoningEffort(conv)},
+		ContextWindow:   contextWindow,
+		MaxOutput:       maxOutput,
+		Skills:          skillsList,
+		Plan:            conv.Mode == agent.ModePlan,
+		MCPInstructions: a.mcpInstructions(),
 		Price: func(tokens *agent.TokenUsage) float64 {
 			return a.costOf(ref, tokens)
 		},
@@ -203,6 +212,9 @@ func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.Sen
 			draft := conv.Temporary
 			conv.Temporary = false
 			a.saveChats()
+			if pos := lastMessagePosition(conv); pos >= 0 {
+				a.saveMessageAt(conv, pos)
+			}
 			if draft {
 				a.rememberWorkspace(conv.Workspace)
 			}
@@ -246,6 +258,8 @@ func (a *App) deleteChatForever(id uint64) {
 	target.Stop()
 	a.queues.Clear(id)
 	a.dropDraftSave(id)
+	delete(a.attachments, id)
+	a.saveAttachments()
 	a.forgetChatView(id)
 	a.chats = append(a.chats[:idx], a.chats[idx+1:]...)
 	if a.selected == strconv.FormatUint(id, 10) {
@@ -300,6 +314,7 @@ func (a *App) forkChat(id, messageID uint64) bool {
 	a.chats[at] = forked
 	a.selected = strconv.FormatUint(forked.ID, 10)
 	a.saveChats()
+	a.replaceMessages(forked)
 	a.touch()
 	return true
 }
@@ -321,6 +336,9 @@ func (a *App) stop(conv *agent.Conversation) {
 	a.pauseQueue(conv)
 	conv.Stop()
 	a.saveChats()
+	if pos := lastMessagePosition(conv); pos >= 0 && conv.Messages[pos].Role == agent.RoleAssistant {
+		a.saveMessageAt(conv, pos)
+	}
 	a.touch()
 }
 
@@ -328,6 +346,9 @@ func (a *App) stop(conv *agent.Conversation) {
 func (a *App) finishTurn(conv *agent.Conversation, async bool) {
 	a.update(func() {
 		a.saveChats()
+		if pos := lastMessagePosition(conv); pos >= 0 && conv.Messages[pos].Role == agent.RoleAssistant {
+			a.saveMessageAt(conv, pos)
+		}
 		a.maybeGenerateTitle(conv)
 		if async {
 			a.afterTurn(conv)

@@ -71,6 +71,7 @@ func (a *App) undoFrom(convID, messageID uint64) {
 	a.forgetChatView(conv.ID)
 	a.setDraftText(conv, prompt)
 	a.saveChats()
+	a.deleteMessagesFrom(conv.ID, removedFirstID)
 	if restoreErr != nil {
 		a.chatErr = a.text.ErrUndo() + restoreErr.Error()
 	}

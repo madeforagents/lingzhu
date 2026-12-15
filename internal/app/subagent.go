@@ -105,6 +105,7 @@ func (a *App) runSubagent(parentCtx context.Context, parent *agent.Conversation,
 		Request:            agent.MessageRequest{Provider: ref.Provider, Model: ref.Model, ReasoningEffort: child.ReasoningEffort},
 		ContextWindow:      contextWindow,
 		MaxOutput:          maxOutput,
+		Plan:               true,
 		Skills:             a.skillsCatalog(child.Workspace).PromptList(),
 		Price:              func(tokens *agent.TokenUsage) float64 { return a.costOf(ref, tokens) },
 		FormatError:        a.modelError,
@@ -205,7 +206,7 @@ func (a *App) finishSubagentCall(conv *agent.Conversation, rec *backgroundSubage
 	if rec.callID == "" {
 		return false
 	}
-	for _, m := range conv.Messages {
+	for pos, m := range conv.Messages {
 		for i := range m.Parts {
 			part := &m.Parts[i]
 			if part.Type != agent.PartTool || part.ToolCallID != rec.callID {
@@ -217,6 +218,7 @@ func (a *App) finishSubagentCall(conv *agent.Conversation, rec *backgroundSubage
 				part.Output = report
 			}
 			part.CompletedAt = time.Now().UnixMilli()
+			a.saveMessageNow(conv.ID, pos, m)
 			return true
 		}
 	}

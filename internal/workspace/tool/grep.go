@@ -129,22 +129,15 @@ func (t Grep) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 	var matches []grepMatch
 	truncated := false
 	progress := newProgressThrottle(ctx)
-	addFile := func(path string) error {
+	addFile := func(path, rel string) error {
 		if len(matches) >= limit {
 			truncated = true
 			return fs.SkipAll
 		}
-		if include != nil && isDir {
-			rel, relErr := filepath.Rel(info.abs, path)
-			if relErr != nil {
-				rel = path
-			}
-			name := filepath.ToSlash(rel)
-			if !globMatch(include, filepath.ToSlash(in.Include), name) {
-				return nil
-			}
+		if include != nil && isDir && !globMatch(include, filepath.ToSlash(in.Include), rel) {
+			return nil
 		}
-		found, err := grepFile(path, contains, limit-len(matches), env.Workspace)
+		found, err := grepFile(ctx, path, contains, limit-len(matches), env.Workspace)
 		if err != nil {
 			return nil
 		}
@@ -163,27 +156,14 @@ func (t Grep) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 		return nil
 	}
 	if isDir {
-		err = filepath.WalkDir(info.abs, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
-			}
-			if entry.IsDir() {
-				name := entry.Name()
-				if path != info.abs && (name == ".git" || name == "node_modules" || name == "vendor" || name == "dist" || name == "build" || name == "target" || strings.HasPrefix(name, ".")) {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			if strings.HasPrefix(entry.Name(), ".") {
-				return nil
-			}
-			return addFile(path)
+		err = walkTree(ctx, info.abs, false, func(path, rel string, _ fs.DirEntry) error {
+			return addFile(path, rel)
 		})
 		if err != nil {
 			return agent.ToolResult{}, err
 		}
 	} else {
-		if err := addFile(info.abs); err != nil {
+		if err := addFile(info.abs, filepath.Base(info.abs)); err != nil {
 			return agent.ToolResult{}, err
 		}
 	}
@@ -224,7 +204,7 @@ func grepMatches(b *strings.Builder, matches []grepMatch) {
 }
 
 // grepFile returns the matching lines of one file.
-func grepFile(path string, contains func(string) bool, limit int, workspace string) ([]grepMatch, error) {
+func grepFile(ctx context.Context, path string, contains func(string) bool, limit int, workspace string) ([]grepMatch, error) {
 	info, err := os.Stat(path)
 	if err != nil || info.Size() > grepMaxFile {
 		return nil, err
@@ -243,6 +223,11 @@ func grepFile(path string, contains func(string) bool, limit int, workspace stri
 	var out []grepMatch
 	lineNo := 0
 	for scanner.Scan() {
+		if lineNo%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		lineNo++
 		line := scanner.Text()
 		if strings.IndexByte(line, 0) >= 0 {

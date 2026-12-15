@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -72,16 +73,40 @@ type Shell struct{}
 type shellInput struct {
 	Command    string `json:"command"`
 	Workdir    string `json:"workdir"`
+	Cwd        string `json:"cwd"`
 	Timeout    int    `json:"timeout"`
 	Background bool   `json:"background"`
 }
 
+// directory returns the working directory named by workdir or its cwd alias.
+func (in shellInput) directory() string {
+	if strings.TrimSpace(in.Workdir) != "" {
+		return in.Workdir
+	}
+	return in.Cwd
+}
+
 func (Shell) Name() string { return "shell" }
+
+// shellDescription names the operating system and shell commands run in.
+func shellDescription() string {
+	osName, shellName := "Windows", "cmd"
+	switch runtime.GOOS {
+	case "windows":
+	case "darwin":
+		osName, shellName = "macOS", "sh"
+	case "linux":
+		osName, shellName = "Linux", "sh"
+	default:
+		osName, shellName = runtime.GOOS, "sh"
+	}
+	return "Execute a shell command and return its output. Commands run on " + osName + " using " + shellName + ". Commands run in the workspace. Set background to true to run a command in the background; the call returns immediately and you are notified when it finishes. A foreground command still running at its timeout moves to the background. Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. Non-zero exits are returned as output, not as tool errors. The current session ID is available in the LINGZHU_SESSION_ID environment variable."
+}
 
 func (Shell) Definition() agent.ToolDef {
 	return definition("shell",
-		"Execute a shell command and return its output. Commands run in the workspace. Set background to true to run a command in the background; the call returns immediately and you are notified when it finishes. A foreground command still running at its timeout moves to the background. Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. Non-zero exits are returned as output, not as tool errors.",
-		`{"type":"object","properties":{"command":{"type":"string","description":"Shell command string to execute"},"workdir":{"type":"string","description":"Working directory to execute the command in. Defaults to the workspace. When possible, avoid changing directories in the command and set the working directory here instead."},"timeout":{"type":"integer","description":"Optional timeout in milliseconds. A foreground command defaults to 120000 and is capped at 600000; a background command stops at this timeout, or runs without one when omitted."},"background":{"type":"boolean","description":"Run the command in the background and return immediately. You will be notified when it finishes."}},"required":["command"]}`)
+		shellDescription(),
+		`{"type":"object","properties":{"command":{"type":"string","description":"Shell command string to execute"},"workdir":{"type":"string","description":"Working directory to execute the command in. Defaults to the workspace. When possible, avoid changing directories in the command and set the working directory here instead."},"cwd":{"type":"string","description":"Alias for workdir."},"timeout":{"type":"integer","description":"Optional timeout in milliseconds. A foreground command defaults to 120000 and is capped at 600000; a background command stops at this timeout, or runs without one when omitted."},"background":{"type":"boolean","description":"Run the command in the background and return immediately. You will be notified when it finishes."}},"required":["command"]}`)
 }
 
 func (t Shell) Requests(input json.RawMessage, env Env) ([]permission.Request, error) {
@@ -94,8 +119,8 @@ func (t Shell) Requests(input json.RawMessage, env Env) ([]permission.Request, e
 		return nil, fmt.Errorf("command must not be empty")
 	}
 	var requests []permission.Request
-	if strings.TrimSpace(in.Workdir) != "" {
-		info, err := env.resolve(in.Workdir)
+	if dir := in.directory(); strings.TrimSpace(dir) != "" {
+		info, err := env.resolve(dir)
 		if err != nil {
 			return nil, err
 		}
@@ -123,8 +148,8 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 		return agent.ToolResult{}, fmt.Errorf("command must not be empty")
 	}
 	dir := env.Workspace
-	if strings.TrimSpace(in.Workdir) != "" {
-		info, err := env.resolve(in.Workdir)
+	if value := in.directory(); strings.TrimSpace(value) != "" {
+		info, err := env.resolve(value)
 		if err != nil {
 			return agent.ToolResult{}, err
 		}

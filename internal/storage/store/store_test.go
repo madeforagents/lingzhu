@@ -1,8 +1,10 @@
 package store
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +26,10 @@ func TestChatsRoundTrip(t *testing.T) {
 	conv.Draft = "草稿"
 	conv.UpdatedAt = time.Unix(0, 1700000000123456789)
 	conv.InstructionDigests = map[string]string{"AGENTS.md": "abc"}
+	conv.InstructionsBase = "base instructions"
+	conv.InstructionsText = "updated instructions"
+	conv.SkillsBase = "- base"
+	conv.SkillsText = "- base\n- new"
 	conv.Messages = []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "你好", Done: true},
 		{ID: 2, Role: agent.RoleAssistant, Text: "你好！", Done: true},
@@ -60,6 +66,10 @@ func TestChatsRoundTrip(t *testing.T) {
 	}
 	if back.InstructionDigests["AGENTS.md"] != "abc" {
 		t.Errorf("instruction digests %v", back.InstructionDigests)
+	}
+	if back.InstructionsBase != conv.InstructionsBase || back.InstructionsText != conv.InstructionsText ||
+		back.SkillsBase != conv.SkillsBase || back.SkillsText != conv.SkillsText {
+		t.Errorf("prompt baselines %+v", back)
 	}
 	if !back.UpdatedAt.Equal(conv.UpdatedAt) {
 		t.Errorf("updated at %v, saved %v", back.UpdatedAt, conv.UpdatedAt)
@@ -925,5 +935,179 @@ func TestStateRoundTrip(t *testing.T) {
 	}
 	if value, _, _ := s.LoadState("windowStates"); value != `{"main":{"x":1}}` {
 		t.Errorf("state was not replaced: %q", value)
+	}
+}
+
+// Metadata saves keep existing messages and remove conversations the new state no longer holds.
+func TestSaveChatsMeta(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	conv := agent.NewConversation(1)
+	conv.Title = "old"
+	conv.Messages = []*agent.Message{{ID: 1, Role: agent.RoleUser, Text: "hello", Done: true}}
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	conv.Title = "new"
+	conv.Closed = true
+	if err := s.SaveChatsMeta(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Conversations) != 1 || got.Conversations[0].Title != "new" || !got.Conversations[0].Closed {
+		t.Fatalf("meta after save %+v", got.Conversations)
+	}
+	if len(got.Conversations[0].Messages) != 1 || got.Conversations[0].Messages[0].Text != "hello" {
+		t.Errorf("messages after meta save %+v", got.Conversations[0].Messages)
+	}
+	other := agent.NewConversation(2)
+	if err := s.SaveChatsMeta(Chats{Selected: 2, Conversations: []*agent.Conversation{other}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Conversations) != 1 || got.Conversations[0].ID != 2 || got.Selected != 2 {
+		t.Errorf("conversations after removal %+v selected %d", got.Conversations, got.Selected)
+	}
+}
+
+// Inline images persist as deduplicated blobs and load back as data URIs.
+func TestImagesStoredAsBlobs(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("image-bytes"))
+	extra := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString([]byte("other-bytes"))
+	conv := agent.NewConversation(1)
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "look", Done: true, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "look", Status: agent.PartDone},
+			{Type: agent.PartImage, Text: "image/png", Input: "x.png", Image: uri},
+		}},
+		{ID: 2, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartTool, Tool: "read", ToolCallID: "c1", Status: agent.PartDone, Image: uri, Images: []string{uri, extra}},
+		}},
+	}
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := s.db.QueryRow("SELECT parts_json FROM messages WHERE conversation_id = 1 AND id = 2").Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, "data:image") || !strings.Contains(stored, "blob:") {
+		t.Errorf("stored parts_json %q", stored)
+	}
+	var blobs int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM blobs").Scan(&blobs); err != nil {
+		t.Fatal(err)
+	}
+	if blobs != 2 {
+		t.Errorf("blob rows %d, want 2", blobs)
+	}
+	got, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded := got.Conversations[0].Messages
+	if loaded[0].Parts[1].Image != uri || loaded[1].Parts[0].Image != uri {
+		t.Errorf("loaded images %+v %+v", loaded[0].Parts[1], loaded[1].Parts[0])
+	}
+	if len(loaded[1].Parts[0].Images) != 2 || loaded[1].Parts[0].Images[1] != extra {
+		t.Errorf("loaded extra images %+v", loaded[1].Parts[0].Images)
+	}
+}
+
+// Unused-output cleanup keeps outputs still referenced by messages or shell jobs.
+func TestCleanupUnusedOutputs(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	messageOutput, err := s.SaveOutput("message output")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobOutput, err := s.SaveOutput("job output")
+	if err != nil {
+		t.Fatal(err)
+	}
+	orphan, err := s.SaveOutput("orphan output")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv := agent.NewConversation(1)
+	conv.Messages = []*agent.Message{{
+		ID: 1, Role: agent.RoleAssistant, Done: true,
+		Parts: []agent.Part{{Type: agent.PartTool, Status: agent.PartDone, Tool: "shell", OutputID: messageOutput}},
+	}}
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveJob(job.Record{ID: "j1", OutputID: jobOutput, Status: job.Running}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CleanupUnusedOutputs(time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for name, id := range map[string]string{"message": messageOutput, "job": jobOutput} {
+		if _, ok, err := s.LoadOutput(id); err != nil || !ok {
+			t.Errorf("%s output was deleted: %v %v", name, ok, err)
+		}
+	}
+	if _, ok, err := s.LoadOutput(orphan); err != nil || ok {
+		t.Errorf("orphan output survived: %v %v", ok, err)
+	}
+}
+
+// Replacing and deleting messages drops rows the conversation no longer holds.
+func TestReplaceAndDeleteMessages(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	conv := agent.NewConversation(1)
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "one", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Text: "two", Done: true},
+		{ID: 3, Role: agent.RoleUser, Text: "three", Done: true},
+	}
+	if err := s.SaveChats(Chats{Selected: 1, Conversations: []*agent.Conversation{conv}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReplaceMessages(1, []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "one", Done: true},
+		{ID: 3, Role: agent.RoleUser, Text: "changed", Done: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Conversations[0].Messages) != 2 || got.Conversations[0].Messages[1].Text != "changed" {
+		t.Fatalf("messages after replace %+v", got.Conversations[0].Messages)
+	}
+	if err := s.DeleteMessagesFrom(1, 3); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Conversations[0].Messages) != 1 || got.Conversations[0].Messages[0].ID != 1 {
+		t.Errorf("messages after delete %+v", got.Conversations[0].Messages)
 	}
 }

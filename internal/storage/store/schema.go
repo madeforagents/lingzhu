@@ -19,6 +19,10 @@ var schema = []string{
 		summary TEXT NOT NULL DEFAULT '',
 		summary_cutoff INTEGER NOT NULL DEFAULT 0,
 		instructions_json TEXT NOT NULL DEFAULT '',
+		instructions_base TEXT NOT NULL DEFAULT '',
+		instructions_text TEXT NOT NULL DEFAULT '',
+		skills_base TEXT NOT NULL DEFAULT '',
+		skills_text TEXT NOT NULL DEFAULT '',
 		mode TEXT NOT NULL DEFAULT '',
 		title_custom INTEGER NOT NULL DEFAULT 0
 	)`,
@@ -115,4 +119,11 @@ var schema = []string{
 		created_at INTEGER NOT NULL DEFAULT 0,
 		UNIQUE(action, resource)
 	)`,
+	`CREATE TABLE IF NOT EXISTS blobs (
+		id TEXT PRIMARY KEY,
+		mime TEXT NOT NULL DEFAULT '',
+		data BLOB NOT NULL,
+		created_at INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS blobs_age ON blobs(created_at)`,
 }

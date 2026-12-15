@@ -1,8 +1,10 @@
 package app
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -24,6 +26,14 @@ func TestExpandCommand(t *testing.T) {
 	args := splitCommandArgs(`a "b c" 'd e'`)
 	if strings.Join(args, "|") != "a|b c|d e" {
 		t.Errorf("args %q", args)
+	}
+	mcpArgs := []string{"--flag", "value with spaces", `say "hi"`, ""}
+	if got := splitCommandArgs(formatMCPArgs(mcpArgs)); !slices.Equal(got, mcpArgs) {
+		t.Errorf("MCP args round trip %q", got)
+	}
+	headers := map[string]string{"Authorization": "Bearer token", "X-Test": "yes"}
+	if got := parseMCPHeaders(formatMCPHeaders(headers)); !maps.Equal(got, headers) {
+		t.Errorf("MCP headers round trip %q", got)
 	}
 }
 

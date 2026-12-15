@@ -44,6 +44,32 @@ func TestPriceLandsOnStepAndReply(t *testing.T) {
 	}
 }
 
+// Forking copies the prompt instruction and skill state so its cache prefix stays intact.
+func TestForkCopiesPromptState(t *testing.T) {
+	conv := NewConversation(1)
+	conv.add(RoleUser, "m", true)
+	conv.InstructionsBase = "base"
+	conv.InstructionsText = "latest"
+	conv.InstructionDigests = map[string]string{"AGENTS.md": "abc"}
+	conv.SkillsBase = "- a"
+	conv.SkillsText = "- a\n- b"
+	forked := conv.ForkAt(1, 2)
+	if forked == nil {
+		t.Fatal("fork failed")
+	}
+	if forked.InstructionsBase != "base" || forked.InstructionsText != "latest" ||
+		forked.SkillsBase != "- a" || forked.SkillsText != "- a\n- b" {
+		t.Errorf("forked prompt state %+v", forked)
+	}
+	if forked.InstructionDigests["AGENTS.md"] != "abc" {
+		t.Errorf("digests %v", forked.InstructionDigests)
+	}
+	forked.InstructionDigests["AGENTS.md"] = "changed"
+	if conv.InstructionDigests["AGENTS.md"] != "abc" {
+		t.Error("fork shares instruction digests")
+	}
+}
+
 // Forking copies the history up to a message, keeps a summary only when it still covers the copy, and shares nothing mutable.
 func TestForkAt(t *testing.T) {
 	conv := NewConversation(1)

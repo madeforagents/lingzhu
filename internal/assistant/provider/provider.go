@@ -50,6 +50,9 @@ type Model struct {
 	Disabled bool `json:"disabled,omitempty"`
 	// Manual marks a model the user added by hand, kept across model-list refreshes that do not list it.
 	Manual bool `json:"manual,omitempty"`
+	// ContextEstimated and OutputEstimated say the matching limit came from preset defaults rather than the provider list.
+	ContextEstimated bool `json:"context_estimated,omitempty"`
+	OutputEstimated  bool `json:"output_estimated,omitempty"`
 }
 
 // Ref names a model on a provider.

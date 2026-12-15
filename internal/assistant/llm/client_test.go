@@ -652,3 +652,240 @@ func TestStreamIdleTimeoutResets(t *testing.T) {
 		t.Errorf("text %q", text.String())
 	}
 }
+
+// Requests ask OpenAI-compatible servers for streamed token usage.
+func TestStreamRequestsUsage(t *testing.T) {
+	got := make(chan chatRequest, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		got <- body
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	ch, err := New(provider.Config{BaseURL: srv.URL}, "m", "").Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	body := <-got
+	if body.StreamOptions == nil || !body.StreamOptions.IncludeUsage {
+		t.Errorf("stream options %+v", body.StreamOptions)
+	}
+}
+
+// A server that rejects stream_options is retried once without it.
+func TestStreamFallbackWithoutStreamOptions(t *testing.T) {
+	bodies := make(chan chatRequest, 3)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		bodies <- body
+		if body.StreamOptions != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"error":{"message":"Unsupported parameter: stream_options"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"content":"ok"}}]}`+"\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	ch, err := c.Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	for chunk := range ch {
+		if chunk.Err != nil {
+			t.Fatal(chunk.Err)
+		}
+		text.WriteString(chunk.Text)
+	}
+	if text.String() != "ok" {
+		t.Errorf("text %q", text.String())
+	}
+	first, second := <-bodies, <-bodies
+	if first.StreamOptions == nil || second.StreamOptions != nil {
+		t.Errorf("stream options first %+v second %+v", first.StreamOptions, second.StreamOptions)
+	}
+	ch, err = c.Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	third := <-bodies
+	if third.StreamOptions != nil {
+		t.Errorf("fallback was not remembered: %+v", third.StreamOptions)
+	}
+}
+
+// A server that rejects a reasoning parameter is retried once without it.
+func TestStreamFallbackWithoutReasoning(t *testing.T) {
+	bodies := make(chan chatRequest, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("request body: %v", err)
+			return
+		}
+		bodies <- body
+		if body.ReasoningEffort != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"error":{"message":"unknown parameter: reasoning_effort"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	c := New(provider.Config{BaseURL: srv.URL}, "m", "")
+	c.ReasoningEffort = "high"
+	ch, err := c.Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	first, second := <-bodies, <-bodies
+	if first.ReasoningEffort != "high" || second.ReasoningEffort != "" {
+		t.Errorf("efforts first %q second %q", first.ReasoningEffort, second.ReasoningEffort)
+	}
+}
+
+// A stream that closes before its finish signal reports a retryable read error.
+func TestStreamTruncated(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"content":"half"}}]}`+"\n\n")
+	}))
+	defer srv.Close()
+
+	ch, err := New(provider.Config{BaseURL: srv.URL}, "m", "").Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	var failure *Error
+	for chunk := range ch {
+		text.WriteString(chunk.Text)
+		if chunk.Err != nil {
+			if !errors.As(chunk.Err, &failure) {
+				t.Fatalf("error %v", chunk.Err)
+			}
+		}
+	}
+	if text.String() != "half" {
+		t.Errorf("text %q", text.String())
+	}
+	if failure == nil || failure.Kind != ErrRead || !errors.Is(failure.Err, io.ErrUnexpectedEOF) {
+		t.Fatalf("failure %+v", failure)
+	}
+	if !failure.RetryHint().Retryable {
+		t.Error("a truncated stream is not retryable")
+	}
+}
+
+// A stream with a finish reason but no [DONE] marker ends cleanly.
+func TestStreamFinishWithoutDone(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}`+"\n\n")
+	}))
+	defer srv.Close()
+
+	ch, err := New(provider.Config{BaseURL: srv.URL}, "m", "").Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for chunk := range ch {
+		if chunk.Err != nil {
+			t.Fatalf("finish reason ended with an error: %v", chunk.Err)
+		}
+	}
+}
+
+// A large SSE event is read without a scanner line limit.
+func TestStreamLargeEventLine(t *testing.T) {
+	arguments := strings.Repeat("a", 1100*1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"edit","arguments":"`+arguments+`"}}]}}]}`+"\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	ch, err := New(provider.Config{BaseURL: srv.URL}, "m", "").Stream(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got strings.Builder
+	for chunk := range ch {
+		if chunk.Err != nil {
+			t.Fatal(chunk.Err)
+		}
+		if chunk.ToolCall != nil {
+			got.WriteString(chunk.ToolCall.Arguments)
+		}
+	}
+	if got.String() != arguments {
+		t.Errorf("arguments length %d, want %d", got.Len(), len(arguments))
+	}
+}
+
+// A media refusal reports both the media and payload sentinels.
+func TestStreamMediaLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		io.WriteString(w, `{"error":{"message":"Request too large: too many images"}}`)
+	}))
+	defer srv.Close()
+
+	_, err := New(provider.Config{BaseURL: srv.URL}, "m", "key").Stream(context.Background(), nil, nil)
+	if !errors.Is(err, agent.ErrMediaLimit) {
+		t.Fatalf("error %v is not a media limit", err)
+	}
+	if !errors.Is(err, agent.ErrContextOverflow) {
+		t.Errorf("error %v is not an overflow", err)
+	}
+	var failure *Error
+	if !errors.As(err, &failure) || !failure.MediaLimit || failure.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("failure %+v", failure)
+	}
+}
+
+// A rate limit reports its status and Retry-After delay for the retry policy.
+func TestStreamRateLimitHint(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "7")
+		w.WriteHeader(http.StatusTooManyRequests)
+		io.WriteString(w, "slow down")
+	}))
+	defer srv.Close()
+
+	_, err := New(provider.Config{BaseURL: srv.URL}, "m", "key").Stream(context.Background(), nil, nil)
+	var failure *Error
+	if !errors.As(err, &failure) {
+		t.Fatalf("error %v", err)
+	}
+	hint := failure.RetryHint()
+	if failure.StatusCode != http.StatusTooManyRequests || failure.RetryAfter != 7*time.Second {
+		t.Errorf("failure %+v", failure)
+	}
+	if !hint.Retryable || hint.After != 7*time.Second || hint.Timeout {
+		t.Errorf("hint %+v", hint)
+	}
+}

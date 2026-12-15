@@ -89,6 +89,12 @@ func TestListOpenAI(t *testing.T) {
 	if models[0].MaxOutput == 0 {
 		t.Error("no default max output")
 	}
+	if models[0].ContextEstimated || !models[0].OutputEstimated {
+		t.Errorf("first model limit flags %+v", models[0])
+	}
+	if !models[1].ContextEstimated || !models[1].OutputEstimated {
+		t.Errorf("defaulted model limit flags %+v", models[1])
+	}
 }
 
 // The catalog's effort list is kept, and a toggle-only model offers no level to choose.

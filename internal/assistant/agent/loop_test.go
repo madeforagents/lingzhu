@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -115,6 +116,273 @@ func TestToolLoopHasNoStepLimit(t *testing.T) {
 type longToolLoopModel struct {
 	calls  int
 	rounds int
+}
+
+type retryTestError struct {
+	hint RetryHint
+}
+
+func (e retryTestError) Error() string        { return "transient failure" }
+func (e retryTestError) RetryHint() RetryHint { return e.hint }
+
+type flakyModel struct {
+	calls    int
+	failures int
+	hint     RetryHint
+}
+
+func (m *flakyModel) Stream(_ context.Context, _ []Message, _ []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	if m.calls <= m.failures {
+		return nil, retryTestError{hint: m.hint}
+	}
+	ch := make(chan Chunk, 1)
+	ch <- Chunk{Text: "ok"}
+	close(ch)
+	return ch, nil
+}
+
+type partialFailModel struct {
+	calls int
+}
+
+func (m *partialFailModel) Stream(_ context.Context, _ []Message, _ []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	ch := make(chan Chunk, 2)
+	ch <- Chunk{Text: "partial"}
+	ch <- Chunk{Err: retryTestError{hint: RetryHint{Retryable: true}}}
+	close(ch)
+	return ch, nil
+}
+
+type mediaLimitModel struct {
+	calls  int
+	limits []int
+	limit  int
+}
+
+func (m *mediaLimitModel) Stream(_ context.Context, messages []Message, _ []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	images := historyImageCount(messages)
+	m.limits = append(m.limits, images)
+	if images > m.limit {
+		return nil, fmt.Errorf("too many images: %w", ErrMediaLimit)
+	}
+	ch := make(chan Chunk, 1)
+	ch <- Chunk{Text: "ok"}
+	close(ch)
+	return ch, nil
+}
+
+// A transient failure before any content retries and shows its retry state.
+func TestRunRetriesTransientFailure(t *testing.T) {
+	conv := NewConversation(1)
+	model := &flakyModel{failures: 2, hint: RetryHint{Retryable: true}}
+	attempts := map[int]bool{}
+	if !conv.Send("hi", SendOptions{
+		Model:      model,
+		RetryDelay: func(int, RetryHint) time.Duration { return 0 },
+		OnMessage: func(_ int, m *Message) {
+			if m.Meta != nil && m.Meta.Retry != nil {
+				attempts[m.Meta.Retry.Attempt] = true
+			}
+		},
+	}) {
+		t.Fatal("Send refused")
+	}
+	if model.calls != 3 {
+		t.Fatalf("model calls %d, want 3", model.calls)
+	}
+	if len(conv.Messages) != 2 || conv.Messages[1].Text != "ok" || conv.Messages[1].Err != "" {
+		t.Fatalf("messages %+v", conv.Messages)
+	}
+	if !attempts[1] || !attempts[2] {
+		t.Errorf("retry states %v", attempts)
+	}
+}
+
+// A failure after content already streamed is not retried, so partial text is kept.
+func TestRunDoesNotRetryAfterContent(t *testing.T) {
+	conv := NewConversation(1)
+	model := &partialFailModel{}
+	if !conv.Send("hi", SendOptions{
+		Model:      model,
+		RetryDelay: func(int, RetryHint) time.Duration { return 0 },
+	}) {
+		t.Fatal("Send refused")
+	}
+	if model.calls != 1 {
+		t.Fatalf("model calls %d, want 1", model.calls)
+	}
+	reply := conv.Messages[1]
+	if reply.Text != "partial" || reply.Err == "" {
+		t.Errorf("reply %+v", reply)
+	}
+}
+
+// Timeout failures stop after the smaller timeout retry allowance.
+func TestRunTimeoutRetriesCapped(t *testing.T) {
+	conv := NewConversation(1)
+	model := &flakyModel{failures: 99, hint: RetryHint{Retryable: true, Timeout: true}}
+	if !conv.Send("hi", SendOptions{
+		Model:      model,
+		RetryDelay: func(int, RetryHint) time.Duration { return 0 },
+	}) {
+		t.Fatal("Send refused")
+	}
+	if model.calls != 1+maxTimeoutRetries {
+		t.Fatalf("model calls %d, want %d", model.calls, 1+maxTimeoutRetries)
+	}
+	if conv.Messages[1].Err == "" {
+		t.Error("a failed reply has no error")
+	}
+}
+
+// A failing parallel tool call cancels its still-running siblings on the next failure.
+func TestParallelToolFailureCancelsSibling(t *testing.T) {
+	conv := NewConversation(1)
+	model := &parallelToolModel{}
+	tools := &cancelSiblingTools{started: make(chan struct{})}
+	if !conv.Send("run both", SendOptions{Model: model, Tools: tools}) {
+		t.Fatal("Send refused")
+	}
+	if model.calls != 2 {
+		t.Fatalf("model calls %d, want 2", model.calls)
+	}
+	if !tools.siblingStopped {
+		t.Error("the sibling tool was not canceled")
+	}
+	step := conv.Messages[1]
+	var failed, canceled bool
+	for _, part := range step.Parts {
+		if part.Status != PartError {
+			continue
+		}
+		if part.ErrorKind == ErrorCanceled {
+			canceled = true
+		} else if part.Error != "" {
+			failed = true
+		}
+	}
+	if !failed || !canceled {
+		t.Errorf("tool parts %+v", step.Parts)
+	}
+	if got := conv.Messages[2].Text; got != "done" {
+		t.Errorf("final reply %q", got)
+	}
+}
+
+type parallelToolModel struct {
+	calls int
+}
+
+func (m *parallelToolModel) Stream(_ context.Context, _ []Message, _ []ToolDef) (<-chan Chunk, error) {
+	m.calls++
+	ch := make(chan Chunk, 4)
+	if m.calls == 1 {
+		ch <- Chunk{ToolCall: &ToolCallDelta{Index: 0, ID: "c1", Name: "fail", Arguments: "{}"}}
+		ch <- Chunk{ToolCall: &ToolCallDelta{Index: 1, ID: "c2", Name: "wait", Arguments: "{}"}}
+	} else {
+		ch <- Chunk{Text: "done"}
+	}
+	close(ch)
+	return ch, nil
+}
+
+type cancelSiblingTools struct {
+	started        chan struct{}
+	startOnce      sync.Once
+	mu             sync.Mutex
+	siblingStopped bool
+}
+
+func (t *cancelSiblingTools) Tools() []ToolDef {
+	return []ToolDef{{Name: "fail"}, {Name: "wait"}}
+}
+
+func (t *cancelSiblingTools) Execute(ctx context.Context, call ToolCall) (ToolResult, error) {
+	if call.Name == "wait" {
+		t.startOnce.Do(func() { close(t.started) })
+		<-ctx.Done()
+		t.mu.Lock()
+		t.siblingStopped = true
+		t.mu.Unlock()
+		return ToolResult{}, ctx.Err()
+	}
+	<-t.started
+	return ToolResult{}, fmt.Errorf("boom")
+}
+
+type contentFilterModel struct{}
+
+func (contentFilterModel) Stream(context.Context, []Message, []ToolDef) (<-chan Chunk, error) {
+	ch := make(chan Chunk, 2)
+	ch <- Chunk{Text: "partial"}
+	ch <- Chunk{Response: &ResponseMeta{Finish: "content-filter", RawFinish: "content_filter"}}
+	close(ch)
+	return ch, nil
+}
+
+// A content-filter finish ends the reply with a clear localized error instead of looking complete.
+func TestContentFilterEndsWithError(t *testing.T) {
+	conv := NewConversation(1)
+	if !conv.Send("hi", SendOptions{
+		Model: contentFilterModel{},
+		FormatError: func(err error) string {
+			if errors.Is(err, ErrContentFilter) {
+				return "blocked"
+			}
+			return err.Error()
+		},
+	}) {
+		t.Fatal("Send refused")
+	}
+	reply := conv.Messages[1]
+	if !reply.Done || reply.Err != "blocked" {
+		t.Fatalf("reply %+v", reply)
+	}
+	if reply.Meta == nil || reply.Meta.Error == nil || reply.Meta.Finish != "content-filter" {
+		t.Errorf("meta %+v", reply.Meta)
+	}
+}
+
+// A media refusal tightens the request budget, retries with fewer pictures, and leaves the stored history intact.
+func TestRunMediaLimitRetriesWithFewerImages(t *testing.T) {
+	conv := NewConversation(1)
+	for i := range 4 {
+		conv.Messages = append(conv.Messages, &Message{
+			ID: uint64(i + 1), Role: RoleUser, Text: fmt.Sprintf("image %d", i), Done: true,
+			Parts: []Part{{Type: PartImage, Text: "image/jpeg", Input: "shot.png", Image: "data:image/jpeg;base64," + strings.Repeat("A", 32)}},
+		})
+	}
+	model := &mediaLimitModel{limit: 2}
+	budget := MediaBudget{Images: 4, Bytes: 1 << 20}
+	if !conv.Send("describe", SendOptions{Model: model, MediaBudget: budget}) {
+		t.Fatal("Send refused")
+	}
+	if model.calls != 2 {
+		t.Fatalf("model calls %d, want 2", model.calls)
+	}
+	if len(model.limits) != 2 || model.limits[0] != 4 || model.limits[1] != 2 {
+		t.Errorf("image counts sent %v", model.limits)
+	}
+	if len(conv.Messages) != 6 || conv.Messages[5].Text != "ok" {
+		t.Fatalf("messages %+v", conv.Messages)
+	}
+	if got := historyImageCount(conv.historyFor("", budget)); got != 2 {
+		t.Errorf("budgeted history images %d, want 2", got)
+	}
+	storedImages := 0
+	for _, m := range conv.Messages[:4] {
+		for _, part := range m.Parts {
+			if part.Type == PartImage && part.Image != "" {
+				storedImages++
+			}
+		}
+	}
+	if storedImages != 4 {
+		t.Errorf("stored images %d, want 4", storedImages)
+	}
 }
 
 func (m *longToolLoopModel) Stream(_ context.Context, _ []Message, _ []ToolDef) (<-chan Chunk, error) {

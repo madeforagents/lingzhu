@@ -156,6 +156,7 @@ func (a *App) Load() {
 	a.loadCatalog()
 	a.cleanToolOutput()
 	a.loadChats()
+	a.loadAttachments()
 	a.initDefaultWorkspace()
 	a.preloadInstructions()
 }

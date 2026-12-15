@@ -189,7 +189,7 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 	if target > 0 && (budget <= 0 || target < budget) {
 		budget = target
 	}
-	if budget <= 0 || opts.Model == nil || conv.requestTokens(conv.history(prompt), tools, opts) <= budget {
+	if budget <= 0 || opts.Model == nil || conv.requestTokens(conv.historyFor(prompt, opts.MediaBudget), tools, opts) <= budget {
 		return false
 	}
 	conv.Compacting = true
@@ -215,7 +215,7 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 			break
 		}
 		changed = true
-		conv.ContextTokens = conv.requestTokens(conv.history(prompt), tools, opts)
+		conv.ContextTokens = conv.requestTokens(conv.historyFor(prompt, opts.MediaBudget), tools, opts)
 		if post != nil {
 			post(func() {})
 		}
@@ -281,6 +281,7 @@ func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget,
 	}
 	conv.Summary = clipRunes(text, compactMaxSummaryChars)
 	conv.SummaryCutoff = cutoff
+	conv.clearMediaCap()
 	conv.UpdatedAt = time.Now()
 	return true, true
 }

@@ -13,7 +13,8 @@ import (
 func (s *Store) LoadChats() (Chats, error) {
 	rows, err := s.db.Query(`SELECT id, title, draft, updated_at,
 		model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary,
-		queued_json, summary, summary_cutoff, instructions_json, mode, title_custom
+		queued_json, summary, summary_cutoff, instructions_json,
+		instructions_base, instructions_text, skills_base, skills_text, mode, title_custom
 		FROM conversations ORDER BY position`)
 	if err != nil {
 		return Chats{}, err
@@ -22,25 +23,29 @@ func (s *Store) LoadChats() (Chats, error) {
 	byID := map[uint64]*agent.Conversation{}
 	for rows.Next() {
 		var (
-			id           uint64
-			title        string
-			draft        string
-			updated      int64
-			provider     string
-			model        string
-			effort       string
-			sessionID    string
-			workspace    string
-			closed       int
-			temporary    int
-			queued       string
-			summary      string
-			cutoff       uint64
-			instructions string
-			mode         string
-			titleCustom  int
+			id               uint64
+			title            string
+			draft            string
+			updated          int64
+			provider         string
+			model            string
+			effort           string
+			sessionID        string
+			workspace        string
+			closed           int
+			temporary        int
+			queued           string
+			summary          string
+			cutoff           uint64
+			instructions     string
+			instructionsBase string
+			instructionsText string
+			skillsBase       string
+			skillsText       string
+			mode             string
+			titleCustom      int
 		)
-		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff, &instructions, &mode, &titleCustom); err != nil {
+		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff, &instructions, &instructionsBase, &instructionsText, &skillsBase, &skillsText, &mode, &titleCustom); err != nil {
 			rows.Close()
 			return Chats{}, err
 		}
@@ -63,6 +68,10 @@ func (s *Store) LoadChats() (Chats, error) {
 			Summary:            summary,
 			SummaryCutoff:      cutoff,
 			InstructionDigests: digestMap(instructions),
+			InstructionsBase:   instructionsBase,
+			InstructionsText:   instructionsText,
+			SkillsBase:         skillsBase,
+			SkillsText:         skillsText,
 			Mode:               mode,
 			TitleCustom:        titleCustom != 0,
 		}
@@ -80,42 +89,48 @@ func (s *Store) LoadChats() (Chats, error) {
 	if err != nil {
 		return Chats{}, err
 	}
+	type rawMessage struct {
+		convID uint64
+		id     uint64
+		role   int
+		text   string
+		done   int
+		errMsg string
+		parts  string
+		meta   string
+	}
+	var rawMessages []rawMessage
 	for messages.Next() {
-		var (
-			convID uint64
-			id     uint64
-			role   int
-			text   string
-			done   int
-			errMsg string
-			parts  string
-			meta   string
-		)
-		if err := messages.Scan(&convID, &id, &role, &text, &done, &errMsg, &parts, &meta); err != nil {
+		var raw rawMessage
+		if err := messages.Scan(&raw.convID, &raw.id, &raw.role, &raw.text, &raw.done, &raw.errMsg, &raw.parts, &raw.meta); err != nil {
 			messages.Close()
 			return Chats{}, err
 		}
-		conv := byID[convID]
-		if conv == nil {
-			continue
-		}
-		message := &agent.Message{
-			ID:    id,
-			Role:  agent.Role(role),
-			Text:  text,
-			Done:  done != 0,
-			Err:   errMsg,
-			Parts: textParts(parts),
-			Meta:  messageMeta(meta),
-		}
-		message.SyncParts()
-		conv.Messages = append(conv.Messages, message)
+		rawMessages = append(rawMessages, raw)
 	}
 	if err := messages.Err(); err != nil {
 		messages.Close()
 		return Chats{}, err
 	}
 	messages.Close()
+	blobs := map[string]string{}
+	for _, raw := range rawMessages {
+		conv := byID[raw.convID]
+		if conv == nil {
+			continue
+		}
+		message := &agent.Message{
+			ID:    raw.id,
+			Role:  agent.Role(raw.role),
+			Text:  raw.text,
+			Done:  raw.done != 0,
+			Err:   raw.errMsg,
+			Parts: s.textParts(raw.parts, blobs),
+			Meta:  messageMeta(raw.meta),
+		}
+		message.SyncParts()
+		conv.Messages = append(conv.Messages, message)
+	}
 
 	var selected string
 	err = s.db.QueryRow("SELECT value FROM app_state WHERE key = 'selected'").Scan(&selected)
@@ -153,15 +168,6 @@ func digestMap(value string) map[string]string {
 	return out
 }
 
-// textParts reads a message's parts.
-func textParts(parts string) []agent.Part {
-	var stored []agent.Part
-	if err := json.Unmarshal([]byte(parts), &stored); err != nil {
-		return nil
-	}
-	return stored
-}
-
 // messageMeta reads the model call recorded on a message.
 func messageMeta(value string) *agent.MessageMeta {
 	if value == "" || value == "{}" || value == "null" {
@@ -174,7 +180,7 @@ func messageMeta(value string) *agent.MessageMeta {
 	return &meta
 }
 
-// SaveChats writes changed conversations and removes gone ones, without rewriting every row.
+// SaveChats writes every conversation and message, dropping rows the snapshot no longer holds.
 func (s *Store) SaveChats(state Chats) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -189,64 +195,107 @@ func (s *Store) SaveChats(state Chats) error {
 		return err
 	}
 	for pos, conv := range state.Conversations {
-		sessionID := conv.SessionID
-		if sessionID == "" {
-			sessionID = agent.NewSessionID()
-			conv.SessionID = sessionID
-		}
-		queued, err := json.Marshal(conv.Queued)
-		if err != nil {
-			return err
-		}
-		instructions, err := json.Marshal(conv.InstructionDigests)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(
-			`INSERT INTO conversations
-			(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff, instructions_json, mode, title_custom)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(id) DO UPDATE SET
-				position = excluded.position,
-				title = excluded.title,
-				draft = excluded.draft,
-				updated_at = excluded.updated_at,
-				model_provider = excluded.model_provider,
-				model_id = excluded.model_id,
-				reasoning_effort = excluded.reasoning_effort,
-				session_id = excluded.session_id,
-				workspace = excluded.workspace,
-				closed = excluded.closed,
-				temporary = excluded.temporary,
-				queued_json = excluded.queued_json,
-				summary = excluded.summary,
-				summary_cutoff = excluded.summary_cutoff,
-				instructions_json = excluded.instructions_json,
-				mode = excluded.mode,
-				title_custom = excluded.title_custom`,
-			conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
-			conv.ModelProvider, conv.ModelID, conv.ReasoningEffort, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
-			string(queued), conv.Summary, conv.SummaryCutoff, string(instructions), conv.Mode, boolInt(conv.TitleCustom),
-		); err != nil {
+		if err := saveConversationMeta(tx, conv, pos); err != nil {
 			return err
 		}
 		for mpos, m := range conv.Messages {
-			partsJSON, metaJSON, err := messageJSON(m)
+			partsJSON, metaJSON, err := encodeMessage(tx, m)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(saveMessageSQL, conv.ID, m.ID, mpos, int(m.Role), m.Text, m.Done, m.Err, partsJSON, metaJSON); err != nil {
+			if _, err := tx.Exec(saveMessageSQL, conv.ID, m.ID, mpos, int(m.Role), m.Text, boolInt(m.Done), m.Err, partsJSON, metaJSON); err != nil {
 				return err
 			}
 		}
 	}
-	if _, err := tx.Exec(
-		"INSERT INTO app_state (key, value) VALUES ('selected', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-		strconv.FormatUint(state.Selected, 10),
-	); err != nil {
+	if err := saveSelected(tx, state.Selected); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// SaveChatsMeta writes conversation metadata and the selected chat without rewriting messages.
+func (s *Store) SaveChatsMeta(state Chats) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	live := make(map[uint64]bool, len(state.Conversations))
+	for _, conv := range state.Conversations {
+		live[conv.ID] = true
+	}
+	if err := deleteGoneConversations(tx, live); err != nil {
+		return err
+	}
+	for pos, conv := range state.Conversations {
+		if err := saveConversationMeta(tx, conv, pos); err != nil {
+			return err
+		}
+	}
+	if err := saveSelected(tx, state.Selected); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// saveConversationMeta upserts one conversation's columns.
+func saveConversationMeta(tx *sql.Tx, conv *agent.Conversation, pos int) error {
+	sessionID := conv.SessionID
+	if sessionID == "" {
+		sessionID = agent.NewSessionID()
+		conv.SessionID = sessionID
+	}
+	queued, err := json.Marshal(conv.Queued)
+	if err != nil {
+		return err
+	}
+	instructions, err := json.Marshal(conv.InstructionDigests)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(
+		`INSERT INTO conversations
+		(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff, instructions_json, instructions_base, instructions_text, skills_base, skills_text, mode, title_custom)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			position = excluded.position,
+			title = excluded.title,
+			draft = excluded.draft,
+			updated_at = excluded.updated_at,
+			model_provider = excluded.model_provider,
+			model_id = excluded.model_id,
+			reasoning_effort = excluded.reasoning_effort,
+			session_id = excluded.session_id,
+			workspace = excluded.workspace,
+			closed = excluded.closed,
+			temporary = excluded.temporary,
+			queued_json = excluded.queued_json,
+			summary = excluded.summary,
+			summary_cutoff = excluded.summary_cutoff,
+			instructions_json = excluded.instructions_json,
+			instructions_base = excluded.instructions_base,
+			instructions_text = excluded.instructions_text,
+			skills_base = excluded.skills_base,
+			skills_text = excluded.skills_text,
+			mode = excluded.mode,
+			title_custom = excluded.title_custom`,
+		conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
+		conv.ModelProvider, conv.ModelID, conv.ReasoningEffort, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
+		string(queued), conv.Summary, conv.SummaryCutoff, string(instructions),
+		conv.InstructionsBase, conv.InstructionsText, conv.SkillsBase, conv.SkillsText,
+		conv.Mode, boolInt(conv.TitleCustom),
+	)
+	return err
+}
+
+// saveSelected remembers the selected conversation id.
+func saveSelected(tx *sql.Tx, selected uint64) error {
+	_, err := tx.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('selected', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		strconv.FormatUint(selected, 10),
+	)
+	return err
 }
 
 const saveMessageSQL = `INSERT INTO messages
@@ -263,49 +312,52 @@ const saveMessageSQL = `INSERT INTO messages
 
 // SaveMessage writes one message at a streaming boundary, leaving the rest of the conversation untouched, so a crash keeps the parts that finished.
 func (s *Store) SaveMessage(conversationID uint64, position int, m *agent.Message) error {
-	partsJSON, metaJSON, err := messageJSON(m)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(saveMessageSQL, conversationID, m.ID, position, int(m.Role), m.Text, m.Done, m.Err, partsJSON, metaJSON)
-	return err
+	defer tx.Rollback()
+	partsJSON, metaJSON, err := encodeMessage(tx, m)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(saveMessageSQL, conversationID, m.ID, position, int(m.Role), m.Text, boolInt(m.Done), m.Err, partsJSON, metaJSON); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
-// messageJSON encodes the parts and model call recorded on a message.
-func messageJSON(m *agent.Message) (partsJSON, metaJSON string, err error) {
-	parts := m.Parts
-	if len(parts) == 0 && m.Text != "" {
-		parts = []agent.Part{{Type: agent.PartText, Text: m.Text}}
-	}
-	encodedParts, err := json.Marshal(parts)
+// ReplaceMessages writes a conversation's messages and drops rows it no longer holds.
+func (s *Store) ReplaceMessages(conversationID uint64, messages []*agent.Message) error {
+	tx, err := s.db.Begin()
 	if err != nil {
-		return "", "", err
+		return err
 	}
-	if m.Meta != nil {
-		encodedMeta, err := json.Marshal(m.Meta)
+	defer tx.Rollback()
+	keep := make(map[uint64]bool, len(messages))
+	for pos, m := range messages {
+		partsJSON, metaJSON, err := encodeMessage(tx, m)
 		if err != nil {
-			return "", "", err
+			return err
 		}
-		metaJSON = string(encodedMeta)
+		if _, err := tx.Exec(saveMessageSQL, conversationID, m.ID, pos, int(m.Role), m.Text, boolInt(m.Done), m.Err, partsJSON, metaJSON); err != nil {
+			return err
+		}
+		keep[m.ID] = true
 	}
-	return string(encodedParts), metaJSON, nil
-}
-
-// deleteGone removes the conversations and messages a save no longer holds, leaving the rows that are still there in place.
-func deleteGone(tx *sql.Tx, live map[uint64]*agent.Conversation) error {
-	rows, err := tx.Query("SELECT id FROM conversations")
+	rows, err := tx.Query("SELECT id FROM messages WHERE conversation_id = ?", conversationID)
 	if err != nil {
 		return err
 	}
-	var gone []uint64
+	var stale []uint64
 	for rows.Next() {
 		var id uint64
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return err
 		}
-		if _, ok := live[id]; !ok {
-			gone = append(gone, id)
+		if !keep[id] {
+			stale = append(stale, id)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -313,13 +365,38 @@ func deleteGone(tx *sql.Tx, live map[uint64]*agent.Conversation) error {
 		return err
 	}
 	rows.Close()
-	for _, id := range gone {
-		if _, err := tx.Exec("DELETE FROM conversations WHERE id = ?", id); err != nil {
+	for _, id := range stale {
+		if _, err := tx.Exec("DELETE FROM messages WHERE conversation_id = ? AND id = ?", conversationID, id); err != nil {
 			return err
 		}
 	}
+	return tx.Commit()
+}
 
-	rows, err = tx.Query("SELECT conversation_id, id FROM messages")
+// DeleteMessagesFrom removes a conversation's messages with id at or above firstID.
+func (s *Store) DeleteMessagesFrom(conversationID, firstID uint64) error {
+	_, err := s.db.Exec("DELETE FROM messages WHERE conversation_id = ? AND id >= ?", conversationID, firstID)
+	return err
+}
+
+// deleteGone removes the conversations and messages a snapshot save no longer holds.
+func deleteGone(tx *sql.Tx, live map[uint64]*agent.Conversation) error {
+	liveIDs := make(map[uint64]bool, len(live))
+	for id := range live {
+		liveIDs[id] = true
+	}
+	if err := deleteGoneConversations(tx, liveIDs); err != nil {
+		return err
+	}
+	liveMessages := make(map[uint64]map[uint64]bool, len(live))
+	for id, conv := range live {
+		ids := make(map[uint64]bool, len(conv.Messages))
+		for _, m := range conv.Messages {
+			ids[m.ID] = true
+		}
+		liveMessages[id] = ids
+	}
+	rows, err := tx.Query("SELECT conversation_id, id FROM messages")
 	if err != nil {
 		return err
 	}
@@ -333,8 +410,7 @@ func deleteGone(tx *sql.Tx, live map[uint64]*agent.Conversation) error {
 			rows.Close()
 			return err
 		}
-		conv := live[k.conv]
-		if conv == nil || !holdsMessage(conv, k.message) {
+		if live[k.conv] == nil || !liveMessages[k.conv][k.message] {
 			stale = append(stale, k)
 		}
 	}
@@ -351,14 +427,34 @@ func deleteGone(tx *sql.Tx, live map[uint64]*agent.Conversation) error {
 	return nil
 }
 
-// holdsMessage reports whether conv still has a message with id.
-func holdsMessage(conv *agent.Conversation, id uint64) bool {
-	for _, m := range conv.Messages {
-		if m.ID == id {
-			return true
+// deleteGoneConversations removes conversations missing from live, cascading their rows.
+func deleteGoneConversations(tx *sql.Tx, live map[uint64]bool) error {
+	rows, err := tx.Query("SELECT id FROM conversations")
+	if err != nil {
+		return err
+	}
+	var gone []uint64
+	for rows.Next() {
+		var id uint64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		if !live[id] {
+			gone = append(gone, id)
 		}
 	}
-	return false
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, id := range gone {
+		if _, err := tx.Exec("DELETE FROM conversations WHERE id = ?", id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SaveDraftText writes a conversation's composer text, promoting a first draft to a temporary conversation.

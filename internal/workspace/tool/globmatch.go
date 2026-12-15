@@ -81,13 +81,3 @@ func globMatch(re *regexp.Regexp, pattern, name string) bool {
 	}
 	return false
 }
-
-// hasHidden reports whether any path segment starts with a dot.
-func hasHidden(name string) bool {
-	for part := range strings.SplitSeq(name, "/") {
-		if strings.HasPrefix(part, ".") && part != "." && part != ".." {
-			return true
-		}
-	}
-	return false
-}

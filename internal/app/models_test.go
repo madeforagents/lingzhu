@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/llm"
 	"lingzhu/internal/assistant/provider"
 
@@ -354,6 +355,33 @@ func TestLastModelPersists(t *testing.T) {
 	}
 }
 
+// Preset default limits defer to catalog limits, while reported provider limits win.
+func TestModelLimitsPreferCatalogForDefaults(t *testing.T) {
+	a := New()
+	catalog, err := provider.ParseCatalog([]byte(`{"openai":{"models":{"m":{"limit":{"context":200000,"output":32000}}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.applyCatalog(catalog)
+	model := provider.Model{
+		ID: "m", Tools: true, ContextWindow: 128000, MaxOutput: 4096,
+		ContextEstimated: true, OutputEstimated: true,
+	}
+	a.providers = []provider.Config{{ID: "openai", Preset: provider.OpenAI, Models: []provider.Model{model}}}
+	conv := a.current()
+	conv.ModelProvider, conv.ModelID = "openai", "m"
+	contextWindow, maxOutput := a.modelLimits(conv)
+	if contextWindow != 200000 || maxOutput != 32000 {
+		t.Errorf("estimated limits %d/%d, want catalog limits", contextWindow, maxOutput)
+	}
+	model.ContextEstimated, model.OutputEstimated = false, false
+	a.providers[0].Models[0] = model
+	contextWindow, maxOutput = a.modelLimits(conv)
+	if contextWindow != 128000 || maxOutput != 4096 {
+		t.Errorf("reported limits %d/%d, want provider limits", contextWindow, maxOutput)
+	}
+}
+
 // A model failure reads in the interface's language, whatever its kind.
 func TestModelError(t *testing.T) {
 	a := New()
@@ -366,6 +394,7 @@ func TestModelError(t *testing.T) {
 		{&llm.Error{Kind: llm.ErrServer, Message: "rate limit"}, a.text.ModelServer("rate limit")},
 		{&llm.Error{Kind: llm.ErrRead, Err: errors.New("reset")}, a.text.ModelRead("reset")},
 		{&llm.Error{Kind: llm.ErrIdle, Err: errors.New("i/o timeout")}, a.text.ModelIdle()},
+		{agent.ErrContentFilter, a.text.ModelContentFilter()},
 	}
 	for _, c := range cases {
 		if got := a.modelError(c.err); got != c.want {

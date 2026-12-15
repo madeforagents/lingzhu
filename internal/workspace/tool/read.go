@@ -1,10 +1,12 @@
 package tool
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -108,23 +110,21 @@ func readFile(ctx context.Context, path string, offset, limit int) (string, erro
 	if info.Size() > readMaxFile {
 		return "", fmt.Errorf("file is too large: %s", path)
 	}
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
-	sample := data
-	if len(sample) > 8000 {
-		sample = sample[:8000]
+	defer file.Close()
+	sample := make([]byte, 8000)
+	n, readErr := file.Read(sample)
+	if readErr != nil && readErr != io.EOF {
+		return "", readErr
 	}
-	if bytes.IndexByte(sample, 0) >= 0 {
+	if bytes.IndexByte(sample[:n], 0) >= 0 {
 		return "", fmt.Errorf("cannot read a binary file: %s", path)
 	}
-	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-	if len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	if len(lines) == 0 {
-		return "", nil
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", err
 	}
 	if offset < 1 {
 		offset = 1
@@ -132,24 +132,50 @@ func readFile(ctx context.Context, path string, offset, limit int) (string, erro
 	if limit <= 0 || limit > readMaxLines {
 		limit = readMaxLines
 	}
-	if offset > len(lines) {
+	reader := bufio.NewReaderSize(file, 64*1024)
+	progress := newProgressThrottle(ctx)
+	var b strings.Builder
+	total, shown := 0, 0
+	for {
+		if total%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+		}
+		raw, err := reader.ReadString('\n')
+		if len(raw) == 0 && err == io.EOF {
+			break
+		}
+		total++
+		line := strings.TrimSuffix(raw, "\n")
+		if strings.HasSuffix(raw, "\n") {
+			line = strings.TrimSuffix(line, "\r")
+		}
+		if total >= offset && shown < limit {
+			formatted := fmt.Sprintf("%d: %s\n", total, line)
+			if b.Len()+len(formatted) > readMaxBytes {
+				b.WriteString("\n(output truncated; read a later section with offset)\n")
+				return b.String(), nil
+			}
+			b.WriteString(formatted)
+			progress.report(b.String)
+			shown++
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	if total == 0 {
+		return "", nil
+	}
+	if offset > total {
 		return "", fmt.Errorf("offset %d is beyond the end of the file", offset)
 	}
-	var b strings.Builder
-	progress := newProgressThrottle(ctx)
-	shown := 0
-	for i := offset - 1; i < len(lines) && shown < limit; i++ {
-		line := fmt.Sprintf("%d: %s\n", i+1, lines[i])
-		if b.Len()+len(line) > readMaxBytes {
-			b.WriteString("\n(output truncated; read a later section with offset)\n")
-			return b.String(), nil
-		}
-		b.WriteString(line)
-		progress.report(b.String)
-		shown++
-	}
-	if shown == limit && offset-1+shown < len(lines) {
-		fmt.Fprintf(&b, "\n(showing %d lines of %d; continue with offset %d)\n", shown, len(lines), offset+shown)
+	if shown == limit && total > offset-1+shown {
+		fmt.Fprintf(&b, "\n(showing %d lines of %d; continue with offset %d)\n", shown, total, offset+shown)
 	}
 	return b.String(), nil
 }
@@ -179,6 +205,11 @@ func readDir(ctx context.Context, dir string, offset, limit int) (string, error)
 	progress := newProgressThrottle(ctx)
 	shown := 0
 	for i := offset - 1; i < len(entries) && shown < limit; i++ {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+		}
 		name := entries[i].Name()
 		if entries[i].IsDir() {
 			name += string(filepath.Separator)

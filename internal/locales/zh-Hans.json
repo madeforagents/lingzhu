@@ -190,7 +190,11 @@
   "mcpEnabled": "启用",
   "mcpDelete": "删除服务器",
   "mcpSave": "保存",
-  "mcpHint": "本地 MCP 服务器通过标准输入输出通信；每个工具首次调用时会询问授权。",
+  "mcpHint": "本地服务器通过标准输入输出通信；远程服务器填写可流式传输的 HTTP 地址。每个工具首次调用时会询问授权。",
+  "mcpURL": "服务器 URL",
+  "mcpURLHint": "可选。本地 stdio 服务器留空；远程服务器填写 http(s) 地址。",
+  "mcpHeaders": "请求头",
+  "mcpHeadersHint": "每行一个 Header: value；值只存入系统凭据库。",
   "mcpToolsCount": "{n} 个工具",
   "@mcpToolsCount": {
     "description": "How many tools an MCP server offers.",
@@ -467,5 +471,6 @@
       "error": { "type": "String", "example": "connection reset by peer" }
     }
   },
+  "modelContentFilter": "模型回复被其内容过滤拦截。",
   "modelIdle": "模型停止响应，已中断。"
 }

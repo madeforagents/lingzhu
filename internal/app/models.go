@@ -73,17 +73,27 @@ func (a *App) modelSupportsTools(conv *agent.Conversation) bool {
 	return model.Tools
 }
 
-// modelLimits returns the context window and output limit of conv's model: its provider's numbers, else the catalog's, else zeros when neither knows.
+// modelLimits returns the context window and output limit of conv's model, preferring catalog values over preset defaults.
 func (a *App) modelLimits(conv *agent.Conversation) (contextWindow, maxOutput int) {
 	ref := a.modelRef(conv)
 	cfg, ok := a.providerByID(ref.Provider)
 	if !ok {
 		return 0, 0
 	}
-	if model, ok := cfg.Model(ref.Model); ok && (model.ContextWindow != 0 || model.MaxOutput != 0) {
-		return model.ContextWindow, model.MaxOutput
+	info, cataloged := a.catalog.LookupInfo(cfg.ID, ref.Model)
+	if model, ok := cfg.Model(ref.Model); ok {
+		contextWindow, maxOutput = model.ContextWindow, model.MaxOutput
+		if cataloged {
+			if model.ContextEstimated && info.ContextWindow > 0 {
+				contextWindow = info.ContextWindow
+			}
+			if model.OutputEstimated && info.MaxOutput > 0 {
+				maxOutput = info.MaxOutput
+			}
+		}
+		return contextWindow, maxOutput
 	}
-	if info, ok := a.catalog.LookupInfo(cfg.ID, ref.Model); ok {
+	if cataloged {
 		return info.ContextWindow, info.MaxOutput
 	}
 	return 0, 0

@@ -19,6 +19,8 @@ type mcpView struct {
 	command  *ui.Signal[string]
 	args     *ui.Signal[string]
 	env      *ui.Signal[string]
+	url      *ui.Signal[string]
+	headers  *ui.Signal[string]
 	enabled  *ui.Signal[bool]
 	loaded   string
 }
@@ -31,6 +33,8 @@ func newMCPView() mcpView {
 		command:  ui.NewSignal(""),
 		args:     ui.NewSignal(""),
 		env:      ui.NewSignal(""),
+		url:      ui.NewSignal(""),
+		headers:  ui.NewSignal(""),
 		enabled:  ui.NewSignal(true),
 	}
 }
@@ -60,8 +64,10 @@ func (a *App) loadMCPForm() {
 	v.loaded = cfg.Name
 	v.name.Set(cfg.Name)
 	v.command.Set(cfg.Command)
-	v.args.Set(strings.Join(cfg.Args, " "))
+	v.args.Set(formatMCPArgs(cfg.Args))
 	v.env.Set(formatMCPEnv(cfg.Env))
+	v.url.Set(cfg.URL)
+	v.headers.Set(formatMCPHeaders(cfg.Headers))
 	v.enabled.Set(cfg.Enabled)
 }
 
@@ -76,7 +82,8 @@ func (a *App) mcpSettingsDialog() {
 		Entries:    func() []views.MCPEntry { return a.mcpEntries() },
 		SelectedID: func() string { return v.selected.Get() },
 		Form: views.MCPForm{
-			Name: v.name, Command: v.command, Args: v.args, Env: v.env, Enabled: v.enabled,
+			Name: v.name, Command: v.command, Args: v.args, Env: v.env,
+			URL: v.url, Headers: v.headers, Enabled: v.enabled,
 		},
 		Error: func() string { return a.settingsErr },
 		OnSelect: func(name string) {
@@ -91,6 +98,8 @@ func (a *App) mcpSettingsDialog() {
 			v.command.Set("")
 			v.args.Set("")
 			v.env.Set("")
+			v.url.Set("")
+			v.headers.Set("")
 			v.enabled.Set(true)
 		},
 		OnSave: func() { a.saveMCPForm() },
@@ -160,21 +169,77 @@ func (a *App) saveMCPForm() {
 	cfg := mcp.Config{
 		Name:    strings.TrimSpace(v.name.Peek()),
 		Command: strings.TrimSpace(v.command.Peek()),
-		Args:    strings.Fields(v.args.Peek()),
+		Args:    splitCommandArgs(v.args.Peek()),
 		Env:     parseMCPEnv(v.env.Peek()),
+		URL:     strings.TrimSpace(v.url.Peek()),
+		Headers: parseMCPHeaders(v.headers.Peek()),
 		Enabled: v.enabled.Peek(),
 	}
 	if cfg.Name == "" {
 		a.settingsErr = a.text.ErrSaveSettings() + "mcp server name is empty"
 		return
 	}
-	if cfg.Command == "" {
-		a.settingsErr = a.text.ErrSaveSettings() + "mcp server command is empty"
+	if cfg.Command == "" && cfg.URL == "" {
+		a.settingsErr = a.text.ErrSaveSettings() + "mcp server command or URL is empty"
 		return
 	}
 	a.settingsErr = ""
 	v.selected.Set(cfg.Name)
 	a.upsertMCPServer(cfg)
+}
+
+// formatMCPArgs quotes arguments that need it so the editor preserves spaces and quotes.
+func formatMCPArgs(args []string) string {
+	parts := make([]string, len(args))
+	for i, arg := range args {
+		if arg != "" && !strings.ContainsAny(arg, " \t\n\"'") {
+			parts[i] = arg
+			continue
+		}
+		escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(arg)
+		parts[i] = `"` + escaped + `"`
+	}
+	return strings.Join(parts, " ")
+}
+
+// formatMCPHeaders renders header values as "Name: value" lines, sorted.
+func formatMCPHeaders(headers map[string]string) string {
+	if len(headers) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(headers))
+	for k := range headers {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	lines := make([]string, 0, len(keys))
+	for _, k := range keys {
+		lines = append(lines, fmt.Sprintf("%s: %s", k, headers[k]))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// parseMCPHeaders reads Header: value lines into a map.
+func parseMCPHeaders(text string) map[string]string {
+	headers := map[string]string{}
+	for line := range strings.SplitSeq(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		if key != "" {
+			headers[key] = strings.TrimSpace(value)
+		}
+	}
+	if len(headers) == 0 {
+		return nil
+	}
+	return headers
 }
 
 // formatMCPEnv renders an env map as KEY=VALUE lines, sorted.

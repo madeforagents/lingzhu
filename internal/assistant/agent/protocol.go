@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 )
 
 // Role is who wrote a message.
@@ -33,13 +34,14 @@ type ToolDef struct {
 	Parameters  json.RawMessage
 }
 
-// ToolResult is what a tool returned: text the model reads and a diff the view shows when the tool changed files. OutputID names the full output when it was too long to keep inline. Image is a data URI when the tool returned a picture.
+// ToolResult is what a tool returned: text the model reads and a diff the view shows when the tool changed files. OutputID names the full output when it was too long to keep inline. Image and Images are data URIs when the tool returned pictures.
 type ToolResult struct {
 	Output    string
 	Diff      string
 	OutputID  string
 	Truncated bool
 	Image     string
+	Images    []string
 }
 
 // ToolExecutor offers tools to a model and runs the calls it makes.
@@ -79,6 +81,8 @@ type Part struct {
 	Outcome string `json:"outcome,omitempty"`
 	// Image is a data URI for an image part: a user attachment, or a picture a tool returned.
 	Image string `json:"image,omitempty"`
+	// Images holds additional pictures a tool returned beyond Image.
+	Images []string `json:"images,omitempty"`
 	// StartedAt and CompletedAt say when a tool call began and settled, in Unix milliseconds, so the view can say how long it took.
 	StartedAt   int64 `json:"started_at,omitempty"`
 	CompletedAt int64 `json:"completed_at,omitempty"`
@@ -135,6 +139,12 @@ var ErrDismissed = errors.New("the user dismissed the prompt")
 
 // ErrContextOverflow marks a request a provider refused because it is longer than the model's context window.
 var ErrContextOverflow = errors.New("context window exceeded")
+
+// ErrMediaLimit marks a request a provider refused for too many or too large inline pictures.
+var ErrMediaLimit = errors.New("media limit exceeded")
+
+// ErrContentFilter marks a reply stopped by the model's content filter.
+var ErrContentFilter = errors.New("the model reply was blocked by its content filter")
 
 // ErrToolLimit is kept for replies saved before the tool-step limit was removed.
 const ErrToolLimit = "tool call limit reached"
@@ -313,6 +323,14 @@ type SendOptions struct {
 	Attachments []Attachment
 	// FormatError says a model failure in the interface's language. A nil FormatError uses the error's own text.
 	FormatError func(error) string
+	// MediaBudget bounds the inline pictures each request carries; zero uses the defaults.
+	MediaBudget MediaBudget
+	// RetryDelay overrides the wait before a model retry; nil uses exponential backoff.
+	RetryDelay func(attempt int, hint RetryHint) time.Duration
+	// Plan tells the model it is in read-only plan mode.
+	Plan bool
+	// MCPInstructions are the configured MCP servers' instructions, when any are connected.
+	MCPInstructions string
 	// OnFinish runs once when the reply is over, however it ended, so the app can save it without saving every step in between.
 	OnFinish func()
 }

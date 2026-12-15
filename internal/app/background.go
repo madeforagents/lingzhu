@@ -45,6 +45,9 @@ func (a *App) backgroundDone(record job.Record) {
 			}
 			if conv.NoticeCard(text, card) {
 				a.saveChats()
+				if pos := lastMessagePosition(conv); pos >= 0 {
+					a.saveMessageAt(conv, pos)
+				}
 				a.invalidate()
 			}
 			return
@@ -64,7 +67,7 @@ func (a *App) finishBackgroundCall(conv *agent.Conversation, record job.Record) 
 	if record.CallID == "" {
 		return false
 	}
-	for _, m := range conv.Messages {
+	for pos, m := range conv.Messages {
 		for i := range m.Parts {
 			part := &m.Parts[i]
 			if part.Type != agent.PartTool || part.ToolCallID != record.CallID {
@@ -74,6 +77,7 @@ func (a *App) finishBackgroundCall(conv *agent.Conversation, record job.Record) 
 			part.OutputID = record.OutputID
 			part.Truncated = strings.HasPrefix(record.Preview, "(output truncated)")
 			part.CompletedAt = record.CompletedAt
+			a.saveMessageNow(conv.ID, pos, m)
 			return true
 		}
 	}

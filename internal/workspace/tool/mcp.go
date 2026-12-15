@@ -98,7 +98,7 @@ func (t MCPTool) Run(ctx context.Context, input json.RawMessage, env Env) (agent
 	if res.IsError && !strings.HasPrefix(out, "Error:") {
 		out = "Error: " + out
 	}
-	return agent.ToolResult{Output: out, Image: res.Image, Truncated: res.Truncated}, nil
+	return agent.ToolResult{Output: out, Image: res.Image, Images: res.Images, Truncated: res.Truncated}, nil
 }
 
 // MCPToolDefOf returns the definition for a dynamic MCP tool, or false.

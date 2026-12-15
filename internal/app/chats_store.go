@@ -61,7 +61,7 @@ func (a *App) firstOpenID() string {
 	return ""
 }
 
-// saveChats writes the conversations now, drafts included, and remembers a failure for the sidebar.
+// saveChats writes conversation metadata and the selection now, remembering a failure for the sidebar.
 func (a *App) saveChats() {
 	if a.dataDir == "" {
 		return
@@ -75,11 +75,69 @@ func (a *App) saveChats() {
 		selected = current.ID
 	}
 	state := store.Chats{Selected: selected, Conversations: a.chats}
-	if err := a.store.SaveChats(state); err != nil {
+	if err := a.store.SaveChatsMeta(state); err != nil {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
 	}
 	a.chatErr = ""
+}
+
+// saveMessageNow writes one message synchronously on the UI thread.
+func (a *App) saveMessageNow(convID uint64, position int, message *agent.Message) {
+	if a.dataDir == "" || message == nil {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	if err := a.store.SaveMessage(convID, position, message); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	}
+}
+
+// saveMessageAt writes one message of conv synchronously.
+func (a *App) saveMessageAt(conv *agent.Conversation, position int) {
+	if conv == nil || position < 0 || position >= len(conv.Messages) {
+		return
+	}
+	a.saveMessageNow(conv.ID, position, conv.Messages[position])
+}
+
+// lastMessagePosition returns the index of conv's last message, or -1.
+func lastMessagePosition(conv *agent.Conversation) int {
+	if conv == nil || len(conv.Messages) == 0 {
+		return -1
+	}
+	return len(conv.Messages) - 1
+}
+
+// replaceMessages writes all of conv's messages and drops rows it no longer holds.
+func (a *App) replaceMessages(conv *agent.Conversation) {
+	if a.dataDir == "" || conv == nil {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	if err := a.store.ReplaceMessages(conv.ID, conv.Messages); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	}
+}
+
+// deleteMessagesFrom removes conv's messages from firstID upward.
+func (a *App) deleteMessagesFrom(convID, firstID uint64) {
+	if a.dataDir == "" {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	if err := a.store.DeleteMessagesFrom(convID, firstID); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	}
 }
 
 // saveMessage writes one streaming stage of a message on the UI thread, so a reply that crashes keeps every part that reached a boundary.

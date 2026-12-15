@@ -22,6 +22,8 @@ type MCPForm struct {
 	Command *ui.Signal[string]
 	Args    *ui.Signal[string]
 	Env     *ui.Signal[string]
+	URL     *ui.Signal[string]
+	Headers *ui.Signal[string]
 	Enabled *ui.Signal[bool]
 }
 
@@ -119,6 +121,9 @@ func mcpDetail(props MCPSettingsProps) {
 		ui.Field(props.Text.McpName(), func() {
 			components.QuietTextInput(f.Name).Placeholder("").Style(s.Width(s.Fill))
 		})
+		ui.Field(props.Text.McpURL(), func() {
+			components.QuietTextInput(f.URL).Placeholder("https://example.com/mcp").Style(s.Width(s.Fill))
+		}).Description(props.Text.McpURLHint())
 		ui.Field(props.Text.McpCommand(), func() {
 			components.QuietTextInput(f.Command).Placeholder("npx").Style(s.Width(s.Fill))
 		})
@@ -130,6 +135,11 @@ func mcpDetail(props MCPSettingsProps) {
 			in.Style(s.Width(s.Fill), s.Padding(9), s.Radius(6), s.Background(components.PanelColor()), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Font("monospace"), s.FontSize(12))
 			in.FocusRing(false)
 		}).Description(props.Text.McpEnvHint())
+		ui.Field(props.Text.McpHeaders(), func() {
+			in := ui.TextAreaBase(f.Headers).Lines(2, 5)
+			in.Style(s.Width(s.Fill), s.Padding(9), s.Radius(6), s.Background(components.PanelColor()), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Font("monospace"), s.FontSize(12))
+			in.FocusRing(false)
+		}).Description(props.Text.McpHeadersHint())
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Switch(f.Enabled, props.Text.McpEnabled())
 			ui.Text(props.Text.McpEnabled()).Style(s.FontSize(13), s.TextColor(s.Palette.Text))

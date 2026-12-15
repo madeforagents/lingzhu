@@ -154,6 +154,12 @@ func TestInstructionChangeMidTurn(t *testing.T) {
 	if !strings.Contains(second, "new") || !strings.Contains(second, "instructions changed") {
 		t.Errorf("second request lacks the update: %q", second)
 	}
+	if base := model.messages[1][0]; base.Role != RoleSystem || !strings.Contains(base.Text, "Project instructions\nold") || strings.Contains(base.Text, "Project instructions\nnew") {
+		t.Errorf("second request rewrote the base system prompt: %q", base.Text)
+	}
+	if !strings.Contains(second, "# Project instructions update\nnew") {
+		t.Errorf("second request lacks the instruction update message: %q", second)
+	}
 }
 
 // A change between turns is noticed before the next step, without reading the files again in the loop.
@@ -220,12 +226,60 @@ func systemText(messages []Message) string {
 // A workspace's instructions join the system prompt.
 func TestSystemPromptInstructions(t *testing.T) {
 	prompt := systemPrompt(t.TempDir(), []ToolDef{{Name: "shell"}, {Name: "edit"}, {Name: "question"}}, "Instructions from: AGENTS.md\nUse tabs.")
-	for _, want := range []string{"Lingzhu", "Prefer dedicated tools", "oldString", "Project instructions", "Use tabs.", "question tool"} {
+	for _, want := range []string{"Lingzhu", "Prefer dedicated tools", "oldString", "Project instructions", "Use tabs.", "question tool", "Run independent tool calls in parallel"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, prompt)
 		}
 	}
 	if prompt := systemPrompt("", nil, ""); strings.Contains(prompt, "oldString") || strings.Contains(prompt, "question tool") {
 		t.Errorf("prompt guides tools it does not have:\n%s", prompt)
+	}
+	planned := systemPromptWith(t.TempDir(), []ToolDef{{Name: "read"}}, "", true, "Use server X.")
+	for _, want := range []string{"# Plan mode", "# MCP server instructions", "Use server X."} {
+		if !strings.Contains(planned, want) {
+			t.Errorf("planned prompt lacks %q:\n%s", want, planned)
+		}
+	}
+}
+
+type captureModel struct {
+	requests [][]Message
+}
+
+func (m *captureModel) Stream(_ context.Context, messages []Message, _ []ToolDef) (<-chan Chunk, error) {
+	m.requests = append(m.requests, append([]Message(nil), messages...))
+	ch := make(chan Chunk, 1)
+	ch <- Chunk{Text: "ok"}
+	close(ch)
+	return ch, nil
+}
+
+// Instructions and skills changes keep the base system prompt and arrive as update messages.
+func TestSkillAndInstructionUpdatesKeepPromptCache(t *testing.T) {
+	conv := NewConversation(1)
+	model := &captureModel{}
+	snapshot := InstructionSnapshot{Text: "one", Digests: map[string]string{"a": "1"}}
+	opts := SendOptions{
+		Model:        model,
+		Skills:       "- alpha",
+		Instructions: func() InstructionSnapshot { return snapshot },
+	}
+	if !conv.Send("first", opts) {
+		t.Fatal("first Send refused")
+	}
+	snapshot = InstructionSnapshot{Text: "two", Digests: map[string]string{"a": "2"}}
+	opts.Skills = "- alpha\n- beta"
+	if !conv.Send("second", opts) {
+		t.Fatal("second Send refused")
+	}
+	second := model.requests[1]
+	if !strings.Contains(systemText(second), "# Project instructions update\ntwo") {
+		t.Errorf("instruction update missing: %q", systemText(second))
+	}
+	if !strings.Contains(systemText(second), "# Skills update") || !strings.Contains(systemText(second), "- beta") {
+		t.Errorf("skills update missing: %q", systemText(second))
+	}
+	if base := second[0]; base.Role != RoleSystem || !strings.Contains(base.Text, "one") || !strings.Contains(base.Text, "- alpha") || strings.Contains(base.Text, "two") || strings.Contains(base.Text, "- beta") {
+		t.Errorf("base system prompt changed: %q", base.Text)
 	}
 }

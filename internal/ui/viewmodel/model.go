@@ -3,6 +3,7 @@ package viewmodel
 import (
 	"errors"
 
+	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/llm"
 	"lingzhu/internal/assistant/provider"
 	"lingzhu/internal/locales"
@@ -42,6 +43,9 @@ func ModelName(cfg provider.Config, ref provider.Ref) string {
 
 // ModelError maps a model request failure to localized interface text.
 func ModelError(err error, text locales.Messages) string {
+	if errors.Is(err, agent.ErrContentFilter) {
+		return text.ModelContentFilter()
+	}
 	var model *llm.Error
 	if !errors.As(err, &model) {
 		return err.Error()

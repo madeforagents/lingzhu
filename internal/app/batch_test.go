@@ -71,6 +71,62 @@ func TestForkChat(t *testing.T) {
 	}
 }
 
+// Incremental saves keep sent, forked, and undone messages in step with the database.
+func TestMessagesPersistAcrossSavePaths(t *testing.T) {
+	a := newTestApp(t)
+	a.dataDir = t.TempDir()
+	defer a.Close()
+	conv := a.current()
+	if !a.send(conv, "first") {
+		t.Fatal("send refused")
+	}
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Conversations) != 1 || len(stored.Conversations[0].Messages) != 2 {
+		t.Fatalf("stored after send %+v", stored.Conversations)
+	}
+	if !a.forkChat(conv.ID, conv.Messages[1].ID) {
+		t.Fatal("fork refused")
+	}
+	forked := a.current()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	stored, err = a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundFork := false
+	for _, storedConv := range stored.Conversations {
+		if storedConv.ID == forked.ID {
+			foundFork = len(storedConv.Messages) == 2
+		}
+	}
+	if !foundFork {
+		t.Errorf("forked messages not stored: %+v", stored.Conversations)
+	}
+	a.undoFrom(conv.ID, conv.Messages[1].ID)
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	stored, err = a.store.LoadChats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, storedConv := range stored.Conversations {
+		if storedConv.ID == conv.ID {
+			if len(storedConv.Messages) != 1 || storedConv.Messages[0].Text != "first" {
+				t.Errorf("undo left messages: %+v", storedConv.Messages)
+			}
+		}
+	}
+}
+
 // A long first message gets a model-written title once the reply lands.
 func TestGeneratedTitle(t *testing.T) {
 	a := newTestApp(t)

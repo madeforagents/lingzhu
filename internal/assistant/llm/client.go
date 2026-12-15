@@ -6,10 +6,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -34,6 +38,10 @@ type Client struct {
 	HTTP *http.Client
 	// IdleTimeout ends a stream that stops sending events for this long, so a silent connection does not wait until the user stops it. Zero uses the default.
 	IdleTimeout time.Duration
+
+	compatMu        sync.Mutex
+	noStreamOptions bool
+	noReasoning     bool
 }
 
 // defaultIdleTimeout is how long a stream may stay silent before it is treated as stalled.
@@ -60,6 +68,8 @@ type Error struct {
 	Kind ErrorKind
 	// Status is the HTTP status, as "401 Unauthorized".
 	Status string
+	// StatusCode is the numeric HTTP status.
+	StatusCode int
 	// Body is what the service sent with a failed status.
 	Body string
 	// Message is what a service's error event said.
@@ -68,11 +78,47 @@ type Error struct {
 	Err error
 	// Overflow marks a request the service refused because it is larger than the model's context window.
 	Overflow bool
+	// MediaLimit marks a request the service refused for too many or too large pictures.
+	MediaLimit bool
+	// RetryAfter is how long the service asked the client to wait before retrying.
+	RetryAfter time.Duration
 }
 
-// Is reports the context overflow sentinel for a request the service refused as too long.
+// Is reports the overflow and media limit sentinels for refused requests.
 func (e *Error) Is(target error) bool {
-	return e.Overflow && target == agent.ErrContextOverflow
+	if e.Overflow && target == agent.ErrContextOverflow {
+		return true
+	}
+	return e.MediaLimit && target == agent.ErrMediaLimit
+}
+
+// RetryHint says whether a failed request may be retried and how long to wait.
+func (e *Error) RetryHint() agent.RetryHint {
+	switch e.Kind {
+	case ErrStatus:
+		if retryableStatus(e.StatusCode) {
+			return agent.RetryHint{Retryable: true, Timeout: e.StatusCode == http.StatusRequestTimeout, After: e.RetryAfter}
+		}
+	case ErrIdle:
+		return agent.RetryHint{Retryable: true, Timeout: true}
+	case ErrRead:
+		var network net.Error
+		timeout := errors.As(e.Err, &network) && network.Timeout()
+		retryable := !errors.Is(e.Err, context.Canceled) && !errors.Is(e.Err, context.DeadlineExceeded)
+		return agent.RetryHint{Retryable: retryable, Timeout: timeout}
+	}
+	return agent.RetryHint{}
+}
+
+// retryableStatus reports whether an HTTP status is a transient failure worth retrying.
+func retryableStatus(code int) bool {
+	switch code {
+	case http.StatusRequestTimeout, http.StatusTooEarly, http.StatusTooManyRequests,
+		http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout, 529:
+		return true
+	}
+	return false
 }
 
 func (e *Error) Error() string {
@@ -99,12 +145,17 @@ func New(cfg provider.Config, model, key string) *Client {
 }
 
 type chatRequest struct {
-	Model           string        `json:"model"`
-	Messages        []chatMessage `json:"messages"`
-	Stream          bool          `json:"stream"`
-	Tools           []chatTool    `json:"tools,omitempty"`
-	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
-	Thinking        *chatThinking `json:"thinking,omitempty"`
+	Model           string             `json:"model"`
+	Messages        []chatMessage      `json:"messages"`
+	Stream          bool               `json:"stream"`
+	StreamOptions   *chatStreamOptions `json:"stream_options,omitempty"`
+	Tools           []chatTool         `json:"tools,omitempty"`
+	ReasoningEffort string             `json:"reasoning_effort,omitempty"`
+	Thinking        *chatThinking      `json:"thinking,omitempty"`
+}
+
+type chatStreamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
 }
 
 type chatThinking struct {
@@ -183,8 +234,8 @@ func chatContent(m agent.Message) json.RawMessage {
 	return data
 }
 
-// Stream sends messages and the tools the model may call, then streams its reply and tool calls.
-func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []agent.ToolDef) (<-chan agent.Chunk, error) {
+// requestBody builds the request body before compatibility fallbacks are applied.
+func (c *Client) requestBody(messages []agent.Message, tools []agent.ToolDef) (chatRequest, error) {
 	body := chatRequest{Model: c.Model, Stream: true, ReasoningEffort: c.ReasoningEffort}
 	if c.Preset == provider.DeepSeek && body.ReasoningEffort != "" {
 		if body.ReasoningEffort == "none" {
@@ -223,44 +274,97 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 		item.Function.Description = tool.Description
 		if len(tool.Parameters) > 0 {
 			if err := json.Unmarshal(tool.Parameters, &item.Function.Parameters); err != nil {
-				return nil, fmt.Errorf("tool %s schema: %w", tool.Name, err)
+				return chatRequest{}, fmt.Errorf("tool %s schema: %w", tool.Name, err)
 			}
 		}
 		body.Tools = append(body.Tools, item)
 	}
-	data, err := json.Marshal(body)
+	return body, nil
+}
+
+// Stream sends messages and the tools the model may call, then streams its reply and tool calls.
+func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []agent.ToolDef) (<-chan agent.Chunk, error) {
+	base, err := c.requestBody(messages, tools)
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint(), bytes.NewReader(data))
-	if err != nil {
-		return nil, err
+	c.compatMu.Lock()
+	includeUsage := !c.noStreamOptions
+	includeReasoning := (base.ReasoningEffort != "" || base.Thinking != nil) && !c.noReasoning
+	c.compatMu.Unlock()
+	for {
+		body := base
+		if includeUsage {
+			body.StreamOptions = &chatStreamOptions{IncludeUsage: true}
+		}
+		if !includeReasoning {
+			body.ReasoningEffort = ""
+			body.Thinking = nil
+		}
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint(), bytes.NewReader(data))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "text/event-stream")
+		if req.Header.Get("User-Agent") == "" {
+			req.Header.Set("User-Agent", provider.UserAgent)
+		}
+		for name, value := range c.Headers {
+			req.Header.Set(name, value)
+		}
+		if c.APIKey != "" {
+			req.Header.Set("Authorization", "Bearer "+c.APIKey)
+		}
+		client := c.HTTP
+		if client == nil {
+			client = http.DefaultClient
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, &Error{Kind: ErrRead, Err: err}
+		}
+		if resp.StatusCode < 200 || resp.StatusCode > 299 {
+			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+			resp.Body.Close()
+			text := strings.TrimSpace(string(msg))
+			if includeUsage && unsupportedField(resp.StatusCode, text, "stream_options", "stream options") {
+				includeUsage = false
+				c.compatMu.Lock()
+				c.noStreamOptions = true
+				c.compatMu.Unlock()
+				continue
+			}
+			if includeReasoning && unsupportedField(resp.StatusCode, text, "reasoning_effort", "reasoning", "thinking") {
+				includeReasoning = false
+				c.compatMu.Lock()
+				c.noReasoning = true
+				c.compatMu.Unlock()
+				continue
+			}
+			return nil, &Error{
+				Kind:       ErrStatus,
+				Status:     resp.Status,
+				StatusCode: resp.StatusCode,
+				Body:       text,
+				Overflow:   contextOverflow(resp.StatusCode, text),
+				MediaLimit: mediaLimit(resp.StatusCode, text),
+				RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
+			}
+		}
+		return c.streamResponse(ctx, resp), nil
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
-	if req.Header.Get("User-Agent") == "" {
-		req.Header.Set("User-Agent", provider.UserAgent)
-	}
-	for name, value := range c.Headers {
-		req.Header.Set(name, value)
-	}
-	if c.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+c.APIKey)
-	}
-	client := c.HTTP
-	if client == nil {
-		client = http.DefaultClient
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		defer resp.Body.Close()
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		body := strings.TrimSpace(string(msg))
-		return nil, &Error{Kind: ErrStatus, Status: resp.Status, Body: body, Overflow: contextOverflow(resp.StatusCode, body)}
-	}
+}
+
+// streamResponse starts the goroutine that turns a response body into chunks.
+func (c *Client) streamResponse(ctx context.Context, resp *http.Response) <-chan agent.Chunk {
 	ch := make(chan agent.Chunk)
 	go func() {
 		body := newIdleBody(resp.Body, c.idleTimeout())
@@ -284,136 +388,194 @@ func (c *Client) Stream(ctx context.Context, messages []agent.Message, tools []a
 			}
 			send(ctx, ch, agent.Chunk{Response: &agent.ResponseMeta{Native: native}})
 		}()
-		scanner := bufio.NewScanner(body)
-		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
-			if line == "" || strings.HasPrefix(line, ":") {
-				continue
-			}
-			payload, ok := strings.CutPrefix(line, "data:")
-			if !ok {
-				continue
-			}
-			payload = strings.TrimSpace(payload)
-			if payload == "[DONE]" {
-				return
-			}
-			var event struct {
-				ID      string        `json:"id"`
-				Model   string        `json:"model"`
-				Created int64         `json:"created"`
-				Usage   *usagePayload `json:"usage"`
-				Choices []struct {
-					FinishReason string        `json:"finish_reason"`
-					Usage        *usagePayload `json:"usage"`
-					Delta        struct {
-						Content          string          `json:"content"`
-						ReasoningContent json.RawMessage `json:"reasoning_content"`
-						Reasoning        json.RawMessage `json:"reasoning"`
-						ReasoningText    json.RawMessage `json:"reasoning_text"`
-						ReasoningDetails json.RawMessage `json:"reasoning_details"`
-						ReasoningOpaque  string          `json:"reasoning_opaque"`
-						ToolCalls        []struct {
-							Index    int    `json:"index"`
-							ID       string `json:"id"`
-							Type     string `json:"type"`
-							Function struct {
-								Name      string `json:"name"`
-								Arguments string `json:"arguments"`
-							} `json:"function"`
-						} `json:"tool_calls"`
-					} `json:"delta"`
-				} `json:"choices"`
-				Error *struct {
-					Message string `json:"message"`
-				} `json:"error"`
-			}
-			if err := json.Unmarshal([]byte(payload), &event); err != nil {
-				send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrParse, Err: err}})
-				return
-			}
-			if event.Error != nil {
-				send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrServer, Message: event.Error.Message, Overflow: contextOverflowText(event.Error.Message)}})
-				return
-			}
-			var response *agent.ResponseMeta
-			if event.ID != "" && event.ID != responseID {
-				responseID = event.ID
-				response = &agent.ResponseMeta{ID: event.ID}
-			}
-			if event.Model != "" && event.Model != responseModel {
-				responseModel = event.Model
-				if response == nil {
-					response = &agent.ResponseMeta{}
-				}
-				response.Model = event.Model
-			}
-			if event.Usage != nil {
-				if response == nil {
-					response = &agent.ResponseMeta{}
-				}
-				response.Tokens = tokenUsage(event.Usage)
-			}
-			for _, choice := range event.Choices {
-				if choice.FinishReason != "" {
-					if response == nil {
-						response = &agent.ResponseMeta{}
+		reader := bufio.NewReaderSize(body, 64*1024)
+		sawDone, sawFinish := false, false
+		for {
+			raw, readErr := reader.ReadString('\n')
+			if line := strings.TrimSpace(raw); line != "" && !strings.HasPrefix(line, ":") {
+				if payload, ok := strings.CutPrefix(line, "data:"); ok {
+					payload = strings.TrimSpace(payload)
+					if payload == "[DONE]" {
+						sawDone = true
+						break
 					}
-					response.Finish = finishReason(choice.FinishReason)
-					response.RawFinish = choice.FinishReason
-				}
-				if choice.Usage != nil {
-					if response == nil {
-						response = &agent.ResponseMeta{}
+					var event struct {
+						ID      string        `json:"id"`
+						Model   string        `json:"model"`
+						Created int64         `json:"created"`
+						Usage   *usagePayload `json:"usage"`
+						Choices []struct {
+							FinishReason string        `json:"finish_reason"`
+							Usage        *usagePayload `json:"usage"`
+							Delta        struct {
+								Content          string          `json:"content"`
+								ReasoningContent json.RawMessage `json:"reasoning_content"`
+								Reasoning        json.RawMessage `json:"reasoning"`
+								ReasoningText    json.RawMessage `json:"reasoning_text"`
+								ReasoningDetails json.RawMessage `json:"reasoning_details"`
+								ReasoningOpaque  string          `json:"reasoning_opaque"`
+								ToolCalls        []struct {
+									Index    int    `json:"index"`
+									ID       string `json:"id"`
+									Type     string `json:"type"`
+									Function struct {
+										Name      string `json:"name"`
+										Arguments string `json:"arguments"`
+									} `json:"function"`
+								} `json:"tool_calls"`
+							} `json:"delta"`
+						} `json:"choices"`
+						Error *struct {
+							Message string `json:"message"`
+						} `json:"error"`
 					}
-					response.Tokens = tokenUsage(choice.Usage)
+					if err := json.Unmarshal([]byte(payload), &event); err != nil {
+						send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrParse, Err: err}})
+						return
+					}
+					if event.Error != nil {
+						text := event.Error.Message
+						send(ctx, ch, agent.Chunk{Err: &Error{
+							Kind:       ErrServer,
+							Message:    text,
+							Overflow:   contextOverflowText(text) || payloadTooLargeText(text),
+							MediaLimit: mediaLimitText(text),
+						}})
+						return
+					}
+					var response *agent.ResponseMeta
+					if event.ID != "" && event.ID != responseID {
+						responseID = event.ID
+						response = &agent.ResponseMeta{ID: event.ID}
+					}
+					if event.Model != "" && event.Model != responseModel {
+						responseModel = event.Model
+						if response == nil {
+							response = &agent.ResponseMeta{}
+						}
+						response.Model = event.Model
+					}
+					if event.Usage != nil {
+						if response == nil {
+							response = &agent.ResponseMeta{}
+						}
+						response.Tokens = tokenUsage(event.Usage)
+					}
+					for _, choice := range event.Choices {
+						if choice.FinishReason != "" {
+							sawFinish = true
+							if response == nil {
+								response = &agent.ResponseMeta{}
+							}
+							response.Finish = finishReason(choice.FinishReason)
+							response.RawFinish = choice.FinishReason
+						}
+						if choice.Usage != nil {
+							if response == nil {
+								response = &agent.ResponseMeta{}
+							}
+							response.Tokens = tokenUsage(choice.Usage)
+						}
+					}
+					if response != nil {
+						send(ctx, ch, agent.Chunk{Response: response})
+					}
+					for _, choice := range event.Choices {
+						if choice.Delta.ReasoningOpaque != "" {
+							nativeOpaque = choice.Delta.ReasoningOpaque
+						}
+						if len(choice.Delta.ReasoningDetails) > 0 {
+							nativeDetails = mergeReasoningDetails(nativeDetails, choice.Delta.ReasoningDetails)
+						}
+						reasoning, field := reasoningDelta(
+							choice.Delta.ReasoningContent,
+							choice.Delta.Reasoning,
+							choice.Delta.ReasoningText,
+							choice.Delta.ReasoningDetails,
+						)
+						if field != "" && nativeField == "" {
+							nativeField = field
+						}
+						if reasoning != "" {
+							send(ctx, ch, agent.Chunk{Reasoning: reasoning})
+						}
+						if choice.Delta.Content != "" {
+							send(ctx, ch, agent.Chunk{Text: choice.Delta.Content})
+						}
+						for _, call := range choice.Delta.ToolCalls {
+							send(ctx, ch, agent.Chunk{ToolCall: &agent.ToolCallDelta{
+								Index:     call.Index,
+								ID:        call.ID,
+								Name:      call.Function.Name,
+								Arguments: call.Function.Arguments,
+							}})
+						}
+					}
 				}
 			}
-			if response != nil {
-				send(ctx, ch, agent.Chunk{Response: response})
-			}
-			for _, choice := range event.Choices {
-				if choice.Delta.ReasoningOpaque != "" {
-					nativeOpaque = choice.Delta.ReasoningOpaque
+			if readErr != nil {
+				if readErr == io.EOF {
+					break
 				}
-				if len(choice.Delta.ReasoningDetails) > 0 {
-					nativeDetails = mergeReasoningDetails(nativeDetails, choice.Delta.ReasoningDetails)
+				if ctx.Err() == nil {
+					if body.Idle() {
+						send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrIdle, Err: readErr}})
+						return
+					}
+					send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrRead, Err: readErr}})
 				}
-				reasoning, field := reasoningDelta(
-					choice.Delta.ReasoningContent,
-					choice.Delta.Reasoning,
-					choice.Delta.ReasoningText,
-					choice.Delta.ReasoningDetails,
-				)
-				if field != "" && nativeField == "" {
-					nativeField = field
-				}
-				if reasoning != "" {
-					send(ctx, ch, agent.Chunk{Reasoning: reasoning})
-				}
-				if choice.Delta.Content != "" {
-					send(ctx, ch, agent.Chunk{Text: choice.Delta.Content})
-				}
-				for _, call := range choice.Delta.ToolCalls {
-					send(ctx, ch, agent.Chunk{ToolCall: &agent.ToolCallDelta{
-						Index:     call.Index,
-						ID:        call.ID,
-						Name:      call.Function.Name,
-						Arguments: call.Function.Arguments,
-					}})
-				}
+				return
 			}
 		}
-		if err := scanner.Err(); err != nil && ctx.Err() == nil {
-			if body.Idle() {
-				send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrIdle, Err: err}})
-				return
-			}
-			send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrRead, Err: err}})
+		if ctx.Err() == nil && !sawDone && !sawFinish {
+			send(ctx, ch, agent.Chunk{Err: &Error{Kind: ErrRead, Err: io.ErrUnexpectedEOF}})
 		}
 	}()
-	return ch, nil
+	return ch
+}
+
+// unsupportedField reports whether a failed status complains about one of the given request fields.
+func unsupportedField(status int, body string, fields ...string) bool {
+	if status != http.StatusBadRequest && status != http.StatusUnprocessableEntity {
+		return false
+	}
+	lower := strings.ToLower(body)
+	mentioned := false
+	for _, field := range fields {
+		if strings.Contains(lower, field) {
+			mentioned = true
+			break
+		}
+	}
+	if !mentioned {
+		return false
+	}
+	for _, hint := range []string{"unsupported", "not supported", "does not support", "unknown", "unrecognized", "not recognized", "extra", "not permitted", "not allowed", "invalid", "unexpected"} {
+		if strings.Contains(lower, hint) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseRetryAfter reads a Retry-After header in seconds or HTTP-date form.
+func parseRetryAfter(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds <= 0 {
+			return 0
+		}
+		return time.Duration(seconds) * time.Second
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		if delay := time.Until(when); delay > 0 {
+			return delay
+		}
+	}
+	return 0
 }
 
 // idleTimeout is how long this client lets a stream stay silent.
@@ -515,12 +677,12 @@ func firstCount(counts ...int) int {
 	return 0
 }
 
-// contextOverflow reports a failed status that refused the request for exceeding the context window.
+// contextOverflow reports a failed status that refused the request for exceeding the context window or payload size.
 func contextOverflow(status int, body string) bool {
 	if status != http.StatusBadRequest && status != http.StatusRequestEntityTooLarge && status != http.StatusUnprocessableEntity {
 		return false
 	}
-	return contextOverflowText(body)
+	return status == http.StatusRequestEntityTooLarge || contextOverflowText(body) || payloadTooLargeText(body)
 }
 
 // contextOverflowText recognizes the messages providers use for a request longer than the context window.
@@ -535,6 +697,62 @@ func contextOverflowText(text string) bool {
 		"too many tokens in",
 		"exceeds the maximum number of tokens",
 		"reduce the length of the messages",
+	} {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+// mediaLimit reports a failed status caused by too many or too large inline pictures.
+func mediaLimit(status int, body string) bool {
+	if status != http.StatusBadRequest && status != http.StatusRequestEntityTooLarge && status != http.StatusUnprocessableEntity {
+		return false
+	}
+	return status == http.StatusRequestEntityTooLarge || mediaLimitText(body)
+}
+
+// mediaLimitText recognizes provider refusals for too many or too large media attachments.
+func mediaLimitText(text string) bool {
+	return payloadTooLargeText(text) || mediaCountLimitText(text)
+}
+
+// payloadTooLargeText recognizes provider refusals for an oversized request payload.
+func payloadTooLargeText(text string) bool {
+	lower := strings.ToLower(text)
+	for _, phrase := range []string{
+		"payload too large",
+		"request body is too large",
+		"request body too large",
+		"request too large",
+		"request entity too large",
+		"content too large",
+		"body too large",
+		"exceeds the maximum size",
+	} {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+// mediaCountLimitText recognizes provider refusals for too many or too large pictures.
+func mediaCountLimitText(text string) bool {
+	lower := strings.ToLower(text)
+	for _, phrase := range []string{
+		"too many images",
+		"too many image",
+		"too many attachments",
+		"maximum number of images",
+		"max images",
+		"image limit",
+		"media_limit",
+		"media limit",
+		"too many media",
+		"number of images",
+		"image is too large",
 	} {
 		if strings.Contains(lower, phrase) {
 			return true

@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -87,6 +89,130 @@ func TestGlobAndGrep(t *testing.T) {
 	}
 }
 
+// Ignored paths, hidden files and default build directories stay out of glob and grep.
+func TestGlobAndGrepHonorIgnores(t *testing.T) {
+	env := testEnv(t)
+	files := map[string]string{
+		".gitignore":        "ignored.txt\nignored-dir/\n*.log\n!keep.log\n",
+		".ignore":           "secret.txt\n",
+		"visible.go":        "needle\n",
+		"ignored.txt":       "needle\n",
+		"ignored-dir/a.go":  "needle\n",
+		"logs/app.log":      "needle\n",
+		"logs/keep.log":     "needle\n",
+		"logs/extra.go":     "needle\n",
+		"node_modules/a.go": "needle\n",
+		"vendor/v.go":       "needle\n",
+		"dist/out.js":       "needle\n",
+		"secret.txt":        "needle\n",
+		".hidden.txt":       "needle\n",
+	}
+	for name, content := range files {
+		path := filepath.Join(env.Workspace, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	globbed := runTool(t, Glob{}, env, globInput{Pattern: "**/*"}).Output
+	for _, want := range []string{"visible.go", "logs/keep.log", "logs/extra.go"} {
+		if !strings.Contains(globbed, want) {
+			t.Errorf("glob misses %q: %q", want, globbed)
+		}
+	}
+	for _, unwanted := range []string{"ignored.txt", "ignored-dir/a.go", "logs/app.log", "node_modules/a.go", "vendor/v.go", "dist/out.js", "secret.txt", ".hidden.txt"} {
+		if strings.Contains(globbed, unwanted) {
+			t.Errorf("glob includes ignored %q: %q", unwanted, globbed)
+		}
+	}
+	grepped := runTool(t, Grep{}, env, grepInput{Pattern: "needle"}).Output
+	for _, want := range []string{"visible.go", "logs/keep.log", "logs/extra.go"} {
+		if !strings.Contains(grepped, want) {
+			t.Errorf("grep misses %q: %q", want, grepped)
+		}
+	}
+	for _, unwanted := range []string{"ignored.txt", "ignored-dir/a.go", "logs/app.log", "node_modules/a.go", "vendor/v.go", "dist/out.js", "secret.txt", ".hidden.txt"} {
+		if strings.Contains(grepped, unwanted) {
+			t.Errorf("grep includes ignored %q: %q", unwanted, grepped)
+		}
+	}
+	hidden := runTool(t, Glob{}, env, globInput{Pattern: "**/*", Hidden: true}).Output
+	if !strings.Contains(hidden, ".hidden.txt") {
+		t.Errorf("hidden glob misses hidden file: %q", hidden)
+	}
+}
+
+// Reading a page streams the file and still reports the total line count.
+func TestReadPageReportsTotal(t *testing.T) {
+	env := testEnv(t)
+	path := filepath.Join(env.Workspace, "lines.txt")
+	if err := os.WriteFile(path, []byte("a\r\nb\r\nc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := runTool(t, Read{}, env, readInput{Path: "lines.txt", Offset: 2, Limit: 1}).Output
+	if !strings.Contains(out, "2: b\n") || !strings.Contains(out, "showing 1 lines of 3; continue with offset 3") {
+		t.Errorf("paged output %q", out)
+	}
+	if strings.Contains(out, "1: a") || strings.Contains(out, "3: c") {
+		t.Errorf("paged output includes extra lines: %q", out)
+	}
+	if _, err := (Read{}).Run(context.Background(), json.RawMessage(`{"path":"lines.txt","offset":4}`), env); err == nil {
+		t.Error("read accepted an offset past the end")
+	}
+}
+
+// Concurrent edits to one file serialize so neither change is lost.
+func TestConcurrentEditsSerialize(t *testing.T) {
+	env := testEnv(t)
+	path := filepath.Join(env.Workspace, "main.go")
+	if err := os.WriteFile(path, []byte("a\nb\nc\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
+	calls := []agent.ToolCall{
+		{ID: "1", Name: "edit", Arguments: `{"path":"main.go","oldString":"a","newString":"A"}`},
+		{ID: "2", Name: "edit", Arguments: `{"path":"main.go","oldString":"b","newString":"B"}`},
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, len(calls))
+	for i, call := range calls {
+		wg.Add(1)
+		go func(i int, call agent.ToolCall) {
+			defer wg.Done()
+			_, errs[i] = runtime.Execute(context.Background(), call)
+		}(i, call)
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("edit %d: %v", i, err)
+		}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "A\nB\nc\n" {
+		t.Errorf("file after concurrent edits %q", data)
+	}
+}
+
+// A long output preview keeps both its start and its end.
+func TestClipOutputKeepsBothEnds(t *testing.T) {
+	runtime := NewRuntime(t.TempDir(), "ses_test", nil)
+	runtime.SetOutputSaver(func(string) (string, error) { return "out_1", nil })
+	full := "FIRST\n" + strings.Repeat("middle\n", 3000) + "LAST\n"
+	result := runtime.clip(agent.ToolResult{Output: full})
+	if !result.Truncated || !strings.Contains(result.Output, "FIRST") || !strings.Contains(result.Output, "LAST") {
+		t.Errorf("preview %q", result.Output)
+	}
+	if !strings.Contains(result.Output, "output truncated") || !strings.Contains(result.Output, "full output kept") {
+		t.Errorf("preview lacks marker: %q", result.Output)
+	}
+}
+
 func TestEditAndWrite(t *testing.T) {
 	env := testEnv(t)
 	result := runTool(t, Edit{}, env, editInput{
@@ -124,6 +250,22 @@ func TestShell(t *testing.T) {
 	result := runTool(t, Shell{}, env, shellInput{Command: "echo hi"})
 	if !strings.Contains(result.Output, "hi") {
 		t.Errorf("shell output %q", result.Output)
+	}
+	if got := (shellInput{Cwd: "pkg"}).directory(); got != "pkg" {
+		t.Errorf("cwd alias %q", got)
+	}
+	description := (Shell{}).Definition().Description
+	osName, shellName := "Windows", "cmd"
+	if runtime.GOOS != "windows" {
+		osName, shellName = "Linux", "sh"
+	}
+	if runtime.GOOS == "darwin" {
+		osName = "macOS"
+	}
+	for _, want := range []string{osName, shellName, "LINGZHU_SESSION_ID"} {
+		if !strings.Contains(description, want) {
+			t.Errorf("shell description lacks %q: %s", want, description)
+		}
 	}
 }
 
