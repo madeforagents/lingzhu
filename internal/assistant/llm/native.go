@@ -4,9 +4,44 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"strings"
 
 	"lingzhu/internal/assistant/agent"
 )
+
+// reasoningText reads the reasoning a provider streams, in the shapes providers use: a string, an object's text or content, or a list of those.
+func reasoningText(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var object struct {
+		Content string `json:"content"`
+		Text    string `json:"text"`
+		Summary string `json:"summary"`
+	}
+	if json.Unmarshal(raw, &object) == nil {
+		if object.Content != "" {
+			return object.Content
+		}
+		if object.Text != "" {
+			return object.Text
+		}
+		return object.Summary
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) == nil {
+		var b strings.Builder
+		for _, item := range list {
+			b.WriteString(reasoningText(item))
+		}
+		return b.String()
+	}
+	return ""
+}
 
 // reasoningDelta reads reasoning text in the order providers send it and names the scalar field it came from. Structured details yield text but no scalar field.
 func reasoningDelta(content, reasoning, text, details json.RawMessage) (string, string) {
