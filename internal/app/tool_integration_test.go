@@ -98,8 +98,12 @@ func TestToolOutputKeptInStore(t *testing.T) {
 	exec := a.toolRuntime(conv)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	args, err := json.Marshal(map[string]string{"command": longOutputCommand()})
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := exec.Execute(ctx, agent.ToolCall{
-		ID: "call_1", Name: "shell", Arguments: `{"command":"` + longOutputCommand() + `"}`,
+		ID: "call_1", Name: "shell", Arguments: string(args),
 	})
 	if err != nil {
 		t.Fatal(err)

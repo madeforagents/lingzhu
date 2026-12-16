@@ -37,6 +37,9 @@ func testEnv(t *testing.T) Env {
 			t.Fatal(err)
 		}
 	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		t.Fatal(err)

@@ -69,14 +69,15 @@ func TestOpenAppMenuLaunches(t *testing.T) {
 	if err := tt.Click("Open with"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("File Explorer"); err != nil {
+	label := a.openAppFileManagerLabel()
+	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.openAppMenu(); got != openapp.Explorer {
 		t.Errorf("selected %q", got)
 	}
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Open in File Explorer"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Open in "+label); !ok {
 		t.Errorf("control did not switch: %v", tt.Texts())
 	}
 	if app := waitOpenApp(t, launched); app != openapp.Explorer {
