@@ -55,6 +55,9 @@ func systemPromptWith(workspace string, tools []ToolDef, instructions string, pl
 	if names["git"] {
 		b.WriteString("- Use the git tool to read repository status, diffs, recent commits and branches; use shell only for git operations that change something.\n")
 	}
+	if names["batch"] {
+		b.WriteString("- Use the batch tool for a fixed chain of tool calls, such as grep then read then edit, so they run in order in one call; later calls see what earlier ones did.\n")
+	}
 	for name := range names {
 		if strings.HasPrefix(name, "mcp__") {
 			b.WriteString("- Tools named `mcp__<server>__<tool>` come from MCP servers the user configured; use them when they fit the task.\n")

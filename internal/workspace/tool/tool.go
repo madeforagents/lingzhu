@@ -174,6 +174,7 @@ func (r *Runtime) Tools() []agent.ToolDef {
 		}
 		out = append(out, item.Definition())
 	}
+	out = append(out, batchDefinition())
 	if r.mcp != nil && !r.plan {
 		for _, ref := range r.mcp.Tools() {
 			out = append(out, NewMCPTool(r.mcp, ref).Definition())
@@ -184,45 +185,21 @@ func (r *Runtime) Tools() []agent.ToolDef {
 
 // Execute checks the call's permissions and runs it.
 func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
-	item := r.find(call.Name)
-	if item == nil {
-		if mt, ok := r.mcpTool(call.Name); ok {
-			if r.plan {
-				return agent.ToolResult{}, fmt.Errorf("the %s tool is not available in plan mode", call.Name)
-			}
-			item = mt
-		} else {
-			return agent.ToolResult{}, fmt.Errorf("unknown tool %q", call.Name)
-		}
+	if call.Name == "batch" {
+		return r.executeBatch(ctx, call)
+	}
+	return r.runCall(ctx, call, r.envFor(call.ID))
+}
+
+// runCall resolves one tool call, checks its permissions and runs it in env.
+func (r *Runtime) runCall(ctx context.Context, call agent.ToolCall, env Env) (agent.ToolResult, error) {
+	item, err := r.tool(call.Name)
+	if err != nil {
+		return agent.ToolResult{}, err
 	}
 	input := json.RawMessage(strings.TrimSpace(call.Arguments))
 	if len(input) == 0 {
 		input = json.RawMessage("{}")
-	}
-	if r.plan && planDenied[call.Name] {
-		return agent.ToolResult{}, fmt.Errorf("the %s tool is not available in plan mode", call.Name)
-	}
-	env := r.env
-	env.CallID = call.ID
-	env.Search = r.search
-	env.Skill = r.skill
-	env.Subagent = r.subagent
-	if r.backup != nil {
-		backup := r.backup
-		conversationID := r.env.ConversationID
-		callID := call.ID
-		env.Backup = func(path string, existed bool, mode os.FileMode, body string) error {
-			return backup(conversationID, callID, path, existed, mode, body)
-		}
-	}
-	if r.nested != nil {
-		nested := r.nested
-		env.Nested = func(path string) string {
-			if !r.markNested(path) {
-				return ""
-			}
-			return nested(path)
-		}
 	}
 	requests, err := item.Requests(input, env)
 	if err != nil {
@@ -254,6 +231,51 @@ func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolR
 		return result, err
 	}
 	return r.clip(result), nil
+}
+
+// tool resolves the tool a call names and enforces plan mode's restrictions.
+func (r *Runtime) tool(name string) (Tool, error) {
+	item := r.find(name)
+	if item == nil {
+		mt, ok := r.mcpTool(name)
+		if !ok {
+			return nil, fmt.Errorf("unknown tool %q", name)
+		}
+		if r.plan {
+			return nil, fmt.Errorf("the %s tool is not available in plan mode", name)
+		}
+		return mt, nil
+	}
+	if r.plan && planDenied[name] {
+		return nil, fmt.Errorf("the %s tool is not available in plan mode", name)
+	}
+	return item, nil
+}
+
+// envFor returns the runtime's environment bound to one tool call's ID and handlers.
+func (r *Runtime) envFor(callID string) Env {
+	env := r.env
+	env.CallID = callID
+	env.Search = r.search
+	env.Skill = r.skill
+	env.Subagent = r.subagent
+	if r.backup != nil {
+		backup := r.backup
+		conversationID := r.env.ConversationID
+		env.Backup = func(path string, existed bool, mode os.FileMode, body string) error {
+			return backup(conversationID, callID, path, existed, mode, body)
+		}
+	}
+	if r.nested != nil {
+		nested := r.nested
+		env.Nested = func(path string) string {
+			if !r.markNested(path) {
+				return ""
+			}
+			return nested(path)
+		}
+	}
+	return env
 }
 
 // fileMutationKey returns the canonical path a file-changing call mutates.

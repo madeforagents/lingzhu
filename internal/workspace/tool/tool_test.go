@@ -339,7 +339,7 @@ func TestToolSchemas(t *testing.T) {
 	env := testEnv(t)
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	defs := runtime.Tools()
-	if len(defs) != 10 {
+	if len(defs) != 11 {
 		t.Fatalf("%d tools", len(defs))
 	}
 	names := map[string]bool{}
@@ -349,7 +349,7 @@ func TestToolSchemas(t *testing.T) {
 			t.Errorf("tool %q schema: %s", def.Name, def.Parameters)
 		}
 	}
-	if !names["webfetch"] {
+	if !names["webfetch"] || !names["batch"] {
 		t.Errorf("tools %v", names)
 	}
 	if names["question"] {

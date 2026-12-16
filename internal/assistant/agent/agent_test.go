@@ -271,6 +271,18 @@ func systemText(messages []Message) string {
 	return text.String()
 }
 
+// The prompt guides the batch tool only when the runtime offers it.
+func TestSystemPromptBatch(t *testing.T) {
+	prompt := systemPrompt(t.TempDir(), []ToolDef{{Name: "read"}, {Name: "batch"}}, "")
+	if !strings.Contains(prompt, "batch tool") {
+		t.Errorf("prompt lacks batch guidance:\n%s", prompt)
+	}
+	plain := systemPrompt(t.TempDir(), []ToolDef{{Name: "read"}}, "")
+	if strings.Contains(plain, "batch tool") {
+		t.Errorf("prompt guides a tool it does not have:\n%s", plain)
+	}
+}
+
 // A workspace's instructions join the system prompt.
 func TestSystemPromptInstructions(t *testing.T) {
 	prompt := systemPrompt(t.TempDir(), []ToolDef{{Name: "shell"}, {Name: "edit"}, {Name: "question"}}, "Instructions from: AGENTS.md\nUse tabs.")
