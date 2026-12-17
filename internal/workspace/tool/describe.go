@@ -38,6 +38,7 @@ var descriptors = map[string]Descriptor{
 	"cancel":         {Kind: KindOther},
 	"tool_search":    {Kind: KindSearch, Summary: []string{"query", "server"}},
 	"request_secret": {Kind: KindOther, Summary: []string{"name"}},
+	"execute":        {Kind: KindOther},
 }
 
 // Describe returns how a tool reads in the interface. A tool the app does not ship reads as any other, with the keys a generic call is likely to carry.

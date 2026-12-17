@@ -28,15 +28,15 @@ func TestHiddenToolsAreNotOfferedOrRun(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not available") {
 		t.Errorf("hidden edit error %v", err)
 	}
-	batched, err := runtime.Execute(context.Background(), agent.ToolCall{
-		ID: "call_batch", Name: "batch",
-		Arguments: `{"calls":[{"tool":"edit","input":{"path":"main.go","oldString":"hi","newString":"bye"}}]}`,
+	scripted, err := runtime.Execute(context.Background(), agent.ToolCall{
+		ID: "call_exec", Name: "execute",
+		Arguments: executeArguments(t, `call("edit", {path: "main.go", oldString: "hi", newString: "bye"})`),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(batched.Output, "not available") {
-		t.Errorf("batch ran a hidden tool: %q", batched.Output)
+	if !strings.Contains(scripted.Output, "not available") {
+		t.Errorf("execute ran a hidden tool: %q", scripted.Output)
 	}
 }
 

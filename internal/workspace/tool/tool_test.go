@@ -352,10 +352,10 @@ func TestToolSchemas(t *testing.T) {
 			t.Errorf("tool %q schema: %s", def.Name, def.Parameters)
 		}
 	}
-	if !names["webfetch"] || !names["batch"] || !names["patch"] {
+	if !names["webfetch"] || !names["patch"] || !names["execute"] {
 		t.Errorf("tools %v", names)
 	}
-	for _, absent := range []string{"question", "subagent", "cancel", "websearch", "skill", "git"} {
+	for _, absent := range []string{"batch", "question", "subagent", "cancel", "websearch", "skill", "git"} {
 		if names[absent] {
 			t.Errorf("%s offered without its dependency", absent)
 		}

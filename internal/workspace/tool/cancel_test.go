@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/workspace/job"
 )
 
@@ -144,19 +143,18 @@ func TestCancelUnavailableAndInvalid(t *testing.T) {
 	}
 }
 
-// A batch can cancel a background job by id mid-chain.
-func TestCancelInsideBatch(t *testing.T) {
+// An execute expression can cancel a background job by id mid-script.
+func TestCancelInsideExecute(t *testing.T) {
 	env := testEnv(t)
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	manager := job.NewManager(nil, nil)
 	defer manager.Close()
 	runtime.SetJobs(manager, 7)
-	args := batchArguments(t, batchItem("cancel", map[string]any{"ids": []string{"job_missing"}}))
-	result, err := runtime.Execute(context.Background(), agent.ToolCall{ID: "call_batch", Name: "batch", Arguments: args})
+	result, err := runExecuteCode(t, runtime, `tools.cancel({ids: ["job_missing"]})`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(result.Output, "[1/1] cancel: ok") || !strings.Contains(result.Output, "No running background work with id job_missing.") {
-		t.Errorf("batch output %q", result.Output)
+	if !strings.Contains(result.Output, "No running background work with id job_missing.") {
+		t.Errorf("execute output %q", result.Output)
 	}
 }

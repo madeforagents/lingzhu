@@ -271,14 +271,14 @@ func systemText(messages []Message) string {
 	return text.String()
 }
 
-// The prompt guides the batch tool only when the runtime offers it.
-func TestSystemPromptBatch(t *testing.T) {
-	prompt := systemPrompt(t.TempDir(), []ToolDef{{Name: "read"}, {Name: "batch"}}, "")
-	if !strings.Contains(prompt, "batch tool") {
-		t.Errorf("prompt lacks batch guidance:\n%s", prompt)
+// The prompt guides the execute tool only when the runtime offers it.
+func TestSystemPromptExecute(t *testing.T) {
+	prompt := systemPrompt(t.TempDir(), []ToolDef{{Name: "read"}, {Name: "execute"}}, "")
+	if !strings.Contains(prompt, "execute tool") || !strings.Contains(prompt, "Expr expression") {
+		t.Errorf("prompt lacks execute guidance:\n%s", prompt)
 	}
 	plain := systemPrompt(t.TempDir(), []ToolDef{{Name: "read"}}, "")
-	if strings.Contains(plain, "batch tool") {
+	if strings.Contains(plain, "execute tool") {
 		t.Errorf("prompt guides a tool it does not have:\n%s", plain)
 	}
 }

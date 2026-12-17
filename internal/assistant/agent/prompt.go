@@ -78,8 +78,8 @@ func systemPromptCatalog(workspace string, tools []ToolDef, instructions string,
 	if names["git"] {
 		b.WriteString("- Use the git tool to read repository status, diffs, recent commits and branches; use shell only for git operations that change something.\n")
 	}
-	if names["batch"] {
-		b.WriteString("- Use the batch tool for a fixed chain of tool calls, such as grep then read then edit, so they run in order in one call; later calls see what earlier ones did.\n")
+	if names["execute"] {
+		b.WriteString("- Use the execute tool to script several tool calls with one Expr expression (not JavaScript): it can chain results, map or filter lists and branch in a single step; its description lists the syntax and available tools.\n")
 	}
 	for name := range names {
 		if strings.HasPrefix(name, "mcp__") {

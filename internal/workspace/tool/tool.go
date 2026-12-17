@@ -239,7 +239,9 @@ func (r *Runtime) Tools() []agent.ToolDef {
 		}
 		out = append(out, item.Definition())
 	}
-	out = append(out, batchDefinition())
+	if !r.hidden["execute"] {
+		out = append(out, executeDefinition(r.executeCatalog()))
+	}
 	if r.mcp != nil && !r.plan {
 		entries := r.mcpCatalog()
 		if len(entries) > 0 {
@@ -258,10 +260,10 @@ func (r *Runtime) Tools() []agent.ToolDef {
 // Execute checks the call's permissions and runs it.
 func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	switch call.Name {
-	case "batch":
-		return r.executeBatch(ctx, call)
 	case "tool_search":
 		return r.executeToolSearch(ctx, call)
+	case "execute":
+		return r.executeExpr(ctx, call)
 	}
 	return r.runCall(ctx, call, r.envFor(call.ID))
 }
