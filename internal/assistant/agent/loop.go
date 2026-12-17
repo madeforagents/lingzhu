@@ -92,7 +92,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	} else {
 		conv.SkillsText = opts.Skills
 	}
-	prompt := withSkills(systemPromptCatalog(conv.Workspace, defs, conv.InstructionsBase, opts.Plan, opts.MCPInstructions, catalog.Groups), conv.SkillsBase)
+	prompt := withEnvSecrets(withSkills(systemPromptCatalog(conv.Workspace, defs, conv.InstructionsBase, opts.Plan, opts.MCPInstructions, catalog.Groups), conv.SkillsBase), opts.Secrets)
 	for step := 0; ; step++ {
 		if ctx.Err() != nil {
 			return
@@ -568,6 +568,14 @@ func withSkills(prompt, skills string) string {
 		return prompt
 	}
 	return prompt + "\n\n# Skills\nLoad a skill's full instructions with the skill tool when a task matches one:\n" + skills
+}
+
+// withEnvSecrets lists configured environment secret names and scopes for the prompt, never their values.
+func withEnvSecrets(prompt, secrets string) string {
+	if strings.TrimSpace(secrets) == "" {
+		return prompt
+	}
+	return prompt + "\n\n# Environment secrets\nThese environment variables are configured and injected into shell commands automatically. Values are hidden; reference them by name in commands:\n" + secrets
 }
 
 // priceStep records what a finished model call cost, when the app can price its tokens.

@@ -27,3 +27,14 @@ func ReportToolProgress(ctx context.Context, progress ToolProgress) {
 	}
 	report(progress)
 }
+
+// TransformToolProgress wraps the progress reporter in ctx so every report passes through transform.
+func TransformToolProgress(ctx context.Context, transform func(ToolProgress) ToolProgress) context.Context {
+	report, ok := ctx.Value(toolProgressKey{}).(func(ToolProgress))
+	if !ok || transform == nil {
+		return ctx
+	}
+	return WithToolProgress(ctx, func(progress ToolProgress) {
+		report(transform(progress))
+	})
+}

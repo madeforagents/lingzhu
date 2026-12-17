@@ -209,6 +209,7 @@ func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.Sen
 		ContextWindow:   contextWindow,
 		MaxOutput:       maxOutput,
 		Skills:          skillsList,
+		Secrets:         a.envSecretPrompt(conv.Workspace),
 		Plan:            conv.Mode == agent.ModePlan,
 		MCPInstructions: a.mcpInstructions(),
 		Price: func(tokens *agent.TokenUsage) float64 {

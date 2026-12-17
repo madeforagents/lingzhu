@@ -54,6 +54,7 @@
   "notificationReplyFailed": "The reply ended with an error.",
   "notificationApproval": "Waiting for your approval.",
   "notificationQuestion": "Waiting for your answer.",
+  "notificationSecret": "Waiting for a secret.",
   "permissionRules": "Saved approvals",
   "permissionRulesEmpty": "None yet. Choosing Always allow remembers an approval here.",
   "timelineGrouped": "Grouped",
@@ -238,6 +239,7 @@
   "webSearchAuto": "Automatic",
   "toolQuestion": "Ask",
   "toolSearch": "Find tools",
+  "toolRequestSecret": "Request secret",
   "toolOther": "Tool",
   "toolExit": "exit {code}",
   "@toolExit": {
@@ -335,6 +337,24 @@
   "questionNext": "Next",
   "questionSubmit": "Submit",
   "questionSkip": "Skip",
+  "secretTitle": "Provide {name}",
+  "@secretTitle": {
+    "description": "The secret dialog's title naming the environment variable.",
+    "placeholders": {
+      "name": { "type": "String", "example": "OPENAI_API_KEY" }
+    }
+  },
+  "secretPlaceholder": "Enter secret value",
+  "secretShow": "Show",
+  "secretHide": "Hide",
+  "secretScopeProject": "Project",
+  "secretScopeGlobal": "Global",
+  "secretSave": "Save",
+  "secretCancel": "Cancel",
+  "secretEmptyError": "The secret value cannot be empty.",
+  "secretInvalidError": "The secret value is invalid.",
+  "secretNotStored": "The secret was not stored.",
+  "secretSaveFailed": "Could not save the secret: ",
   "goalCommand": "Keep working until an objective is met [pause|resume|clear]",
   "goalUsage": "Usage: /goal <objective> | pause | resume | clear",
   "goalNone": "No goal is set.",

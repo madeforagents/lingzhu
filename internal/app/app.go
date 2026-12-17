@@ -60,9 +60,16 @@ type App struct {
 	goalsMu    sync.Mutex
 	goals      map[uint64]*goalState
 	goalTimers map[uint64]*time.Timer
-	// permission and question hold the requests waiting for the user, one at a time.
+	// permission, question and secret hold the requests waiting for the user, one at a time.
 	permission pending.Queue[permissionPrompt]
 	question   pending.Queue[questionPrompt]
+	secret     pending.Queue[secretPrompt]
+	// envVault stores environment secret values; envSecrets keeps their metadata and snapshots cache resolved values.
+	envVault        envSecretVault
+	secretsMu       sync.Mutex
+	envSecrets      []store.EnvSecret
+	retiredSecrets  map[string][]tool.SecretValue
+	secretSnapshots map[string]envSecretSnapshot
 	// drafts holds each conversation's pending draft write.
 	drafts map[uint64]*draftSave
 	// histories holds each conversation's sent prompts for up/down recall.
@@ -93,6 +100,8 @@ type App struct {
 	permissionAnswer func(permission.Request) permission.Decision
 	// questionAnswer answers the question tool without a window, as tests do.
 	questionAnswer func([]tool.QuestionPrompt) ([][]string, error)
+	// secretAnswer answers request_secret without a window, as tests do.
+	secretAnswer func(tool.SecretRequest) (tool.SecretResult, error)
 	// notifications says whether desktop notifications may show; notify hands one to the system, as tests replace.
 	notifications bool
 	notify        func(desktopNotification)
@@ -142,6 +151,7 @@ func New() *App {
 		outputs:        map[string]string{},
 		notifications:  true,
 		timelineStyle:  timelineGrouped,
+		envVault:       credentialEnvVault{},
 	}
 	a.notify = a.showDesktopNotification
 	a.focused = func() bool { return a.Win == nil || a.Win.IsFocused() }
@@ -167,7 +177,8 @@ func (a *App) Load() {
 		}
 	}
 	if a.store != nil {
-		a.jobs = job.NewManager(a.store, a.backgroundDone)
+		a.loadEnvSecrets()
+		a.jobs = job.NewManager(a.jobStore(), a.backgroundDone)
 		a.jobs.Recover()
 	}
 	if a.instr == nil {

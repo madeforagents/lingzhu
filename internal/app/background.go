@@ -36,6 +36,8 @@ func (a *App) backgroundDone(record job.Record) {
 		if conv == nil || conv.Closed {
 			return
 		}
+		record.Preview = a.redactAllEnvSecrets(record.Preview)
+		record.Error = a.redactAllEnvSecrets(record.Error)
 		linked := a.finishBackgroundCall(conv, record)
 		text := viewmodel.BackgroundNotice(record, !linked, a.text)
 		card := a.backgroundCard(record, !linked)

@@ -171,6 +171,10 @@ func (a *App) continueSubagent(parentCtx context.Context, parent *agent.Conversa
 	})
 	runtime.SetPlanMode(true)
 	runtime.SetSearchProvider(a.searchProviderFor())
+	runtime.SetSecretProvider(
+		func() map[string]string { return a.envSecretValues(child.Workspace) },
+		func(text string) string { return a.redactEnvSecrets(child.Workspace, text) },
+	)
 	if a.store != nil {
 		runtime.SetOutputSaver(a.store.SaveOutput)
 	}
@@ -198,6 +202,7 @@ func (a *App) continueSubagent(parentCtx context.Context, parent *agent.Conversa
 		MaxOutput:          maxOutput,
 		Plan:               true,
 		Skills:             childSkills.PromptList(),
+		Secrets:            a.envSecretPrompt(child.Workspace),
 		Price:              func(tokens *agent.TokenUsage) float64 { return a.costOf(ref, tokens) },
 		FormatError:        a.modelError,
 		Instructions:       func() agent.InstructionSnapshot { return a.instructionSnapshot(child) },

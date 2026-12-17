@@ -2,6 +2,8 @@
 package credentials
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 
 	"github.com/egoist/mygo"
@@ -80,4 +82,32 @@ func DeleteHeaders(server string) error {
 // HeadersKeyName is the credential store name for an MCP server's header map.
 func HeadersKeyName(server string) string {
 	return "mcp." + server + ".headers"
+}
+
+// EnvSecretKeyName is the credential store name for an environment secret.
+func EnvSecretKeyName(scope, project, name string) string {
+	sum := sha256.Sum256([]byte(scope + "\x00" + project + "\x00" + name))
+	return "env-secret." + hex.EncodeToString(sum[:16])
+}
+
+// LoadEnvSecret reads one environment secret; missing secrets come back empty.
+func LoadEnvSecret(scope, project, name string) (string, error) {
+	data, err := mygo.Secrets.Get(EnvSecretKeyName(scope, project, name))
+	if errors.Is(err, mygo.ErrSecretNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// SaveEnvSecret writes one environment secret.
+func SaveEnvSecret(scope, project, name, value string) error {
+	return mygo.Secrets.Set(EnvSecretKeyName(scope, project, name), []byte(value))
+}
+
+// DeleteEnvSecret removes one environment secret.
+func DeleteEnvSecret(scope, project, name string) error {
+	return mygo.Secrets.Delete(EnvSecretKeyName(scope, project, name))
 }

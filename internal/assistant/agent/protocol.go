@@ -362,6 +362,8 @@ type SendOptions struct {
 	Price func(tokens *TokenUsage) float64
 	// Skills lists the available skills by id for the prompt, loaded in full by the skill tool.
 	Skills string
+	// Secrets lists the configured environment secret names and scopes for the prompt; values never appear.
+	Secrets string
 	// Attachments are pictures riding on the user message this send writes.
 	Attachments []Attachment
 	// FormatError says a model failure in the interface's language. A nil FormatError uses the error's own text.

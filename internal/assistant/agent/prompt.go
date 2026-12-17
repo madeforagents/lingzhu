@@ -60,6 +60,9 @@ func systemPromptCatalog(workspace string, tools []ToolDef, instructions string,
 	if names["question"] {
 		b.WriteString("- Use the question tool when a choice would change the work and the answer cannot be inferred from the code or the user's request. Do not use it for trivial confirmations.\n")
 	}
+	if names["request_secret"] {
+		b.WriteString("- Use request_secret when a command or task needs an environment variable secret such as an API key that is not configured. Never ask the user to paste a secret in chat and never write a secret in a file or command.\n")
+	}
 	if names["read"] {
 		b.WriteString("- A user message may reference workspace files as `@path` or `@path#Lstart-end`; read those files (with offset and limit for a range) before answering about them.\n")
 	}

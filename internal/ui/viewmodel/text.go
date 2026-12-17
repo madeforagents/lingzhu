@@ -102,6 +102,8 @@ func ToolLabel(name string, text locales.Messages) string {
 		return text.ToolQuestion()
 	case "tool_search":
 		return text.ToolSearch()
+	case "request_secret":
+		return text.ToolRequestSecret()
 	case "":
 		return text.ToolOther()
 	}

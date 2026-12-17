@@ -39,14 +39,21 @@ func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog)
 	runtime.SetJobs(a.jobs, conv.ID)
 	runtime.SetSearchProvider(a.searchProviderFor())
 	runtime.SetPlanMode(conv.Mode == agent.ModePlan)
+	workspace := conv.Workspace
 	if a.instr != nil {
-		workspace := conv.Workspace
 		runtime.SetNestedInstructions(func(path string) string {
 			return a.instr.Nested(workspace, path)
 		})
 	}
+	runtime.SetSecretProvider(
+		func() map[string]string { return a.envSecretValues(workspace) },
+		func(text string) string { return a.redactEnvSecrets(workspace, text) },
+	)
 	runtime.SetQuestionHandler(func(ctx context.Context, questions []tool.QuestionPrompt) ([][]string, error) {
 		return a.askQuestions(ctx, conv.ID, questions)
+	})
+	runtime.SetRequestSecretHandler(func(ctx context.Context, req tool.SecretRequest) (tool.SecretResult, error) {
+		return a.requestSecret(ctx, conv.ID, workspace, req)
 	})
 	return runtime
 }

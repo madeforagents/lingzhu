@@ -30,6 +30,12 @@ type Env struct {
 	Jobs *job.Manager
 	// Ask asks the user the question tool's prompts and returns one answer list per prompt.
 	Ask func(context.Context, []QuestionPrompt) ([][]string, error)
+	// RequestSecret asks the user for a named environment secret and waits until it is saved or declined.
+	RequestSecret func(context.Context, SecretRequest) (SecretResult, error)
+	// SecretEnv returns configured environment secrets injected into shell commands.
+	SecretEnv func() map[string]string
+	// SecretRedact scrubs configured secret values from text.
+	SecretRedact func(string) string
 	// Nested returns the instruction text for the directory holding a read path, the first time this run reads under that directory.
 	Nested func(path string) string
 	// Backup remembers a file's content and mode before this call changes it, so the change can be undone.
@@ -80,6 +86,9 @@ type Runtime struct {
 	activeMu       sync.Mutex
 	active         map[string]bool
 	hidden         map[string]bool
+	secretEnv      func() map[string]string
+	secretRedact   func(string) string
+	requestSecret  func(context.Context, SecretRequest) (SecretResult, error)
 }
 
 // NewRuntime makes the tools for a workspace. authorize is called for every request; nil allows everything, as tests do.
@@ -97,7 +106,7 @@ func NewRuntime(workspace, sessionID string, authorize func(context.Context, per
 		env: Env{Workspace: workspace, SessionID: sessionID},
 		tools: []Tool{
 			Read{}, Glob{}, Grep{}, Edit{}, Write{}, Shell{}, Patch{},
-			WebFetch{}, Ask{}, Git{}, WebSearch{}, Skill{}, Subagent{}, Cancel{},
+			WebFetch{}, Ask{}, RequestSecret{}, Git{}, WebSearch{}, Skill{}, Subagent{}, Cancel{},
 		},
 		authorize:  authorize,
 		nestedSeen: map[string]bool{},
@@ -109,6 +118,17 @@ func NewRuntime(workspace, sessionID string, authorize func(context.Context, per
 // SetQuestionHandler lets the question tool ask the user.
 func (r *Runtime) SetQuestionHandler(fn func(context.Context, []QuestionPrompt) ([][]string, error)) {
 	r.env.Ask = fn
+}
+
+// SetRequestSecretHandler lets request_secret ask the user for a secret.
+func (r *Runtime) SetRequestSecretHandler(fn func(context.Context, SecretRequest) (SecretResult, error)) {
+	r.requestSecret = fn
+}
+
+// SetSecretProvider lets shell commands receive environment secrets and tool output scrub their values.
+func (r *Runtime) SetSecretProvider(env func() map[string]string, redact func(string) string) {
+	r.secretEnv = env
+	r.secretRedact = redact
 }
 
 // SetJobs lets the shell tool run commands in the background for conversationID.
@@ -196,6 +216,8 @@ func (r *Runtime) offers(item Tool) bool {
 		return r.subagent != nil
 	case "question":
 		return r.env.Ask != nil
+	case "request_secret":
+		return r.requestSecret != nil
 	case "cancel":
 		return r.env.Jobs != nil || r.cancelSubagent != nil
 	case "websearch":
@@ -279,12 +301,39 @@ func (r *Runtime) runCall(ctx context.Context, call agent.ToolCall, env Env) (ag
 	if err := ctx.Err(); err != nil {
 		return agent.ToolResult{}, err
 	}
+	if env.SecretRedact != nil {
+		redact := env.SecretRedact
+		ctx = agent.TransformToolProgress(ctx, func(progress agent.ToolProgress) agent.ToolProgress {
+			progress.Output = redact(progress.Output)
+			progress.Diff = redact(progress.Diff)
+			return progress
+		})
+	}
 	result, err := item.Run(ctx, input, env)
+	if env.SecretRedact != nil {
+		result.Output = env.SecretRedact(result.Output)
+		result.Diff = env.SecretRedact(result.Diff)
+		if err != nil {
+			if message := env.SecretRedact(err.Error()); message != err.Error() {
+				err = &redactedError{message: message, err: err}
+			}
+		}
+	}
 	if err != nil {
 		return result, err
 	}
 	return r.clip(result), nil
 }
+
+// redactedError replaces an error's text with a scrubbed message while preserving errors.Is.
+type redactedError struct {
+	message string
+	err     error
+}
+
+func (e *redactedError) Error() string { return e.message }
+
+func (e *redactedError) Unwrap() error { return e.err }
 
 // tool resolves the tool a call names and enforces plan mode's restrictions.
 func (r *Runtime) tool(name string) (Tool, error) {
@@ -343,6 +392,9 @@ func (r *Runtime) envFor(callID string) Env {
 	env.Skill = r.skill
 	env.Subagent = r.subagent
 	env.CancelSubagent = r.cancelSubagent
+	env.SecretEnv = r.secretEnv
+	env.SecretRedact = r.secretRedact
+	env.RequestSecret = r.requestSecret
 	if r.backup != nil {
 		backup := r.backup
 		conversationID := r.env.ConversationID

@@ -57,6 +57,7 @@ func (a *App) View() {
 					a.modelPickerDialog()
 					a.permissionDialog()
 					a.questionDialog()
+					a.secretDialog()
 					a.appearanceDialog()
 					a.preferencesDialog()
 					a.mcpSettingsDialog()

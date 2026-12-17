@@ -614,6 +614,18 @@ func (msgs Messages) NotificationQuestion() string {
 	return Catalog.Format(msgs.locale, "notificationQuestion", nil)
 }
 
+// NotificationSecret says "等待你填写密钥。"
+// in the language the app shows.
+func NotificationSecret() string {
+	return i18n.Say(func(l string) string { return In(l).NotificationSecret() })
+}
+
+// NotificationSecret says "等待你填写密钥。"
+// in the language of msgs.
+func (msgs Messages) NotificationSecret() string {
+	return Catalog.Format(msgs.locale, "notificationSecret", nil)
+}
+
 // PermissionRules says "保存的授权"
 // in the language the app shows.
 func PermissionRules() string {
@@ -2008,6 +2020,18 @@ func (msgs Messages) ToolSearch() string {
 	return Catalog.Format(msgs.locale, "toolSearch", nil)
 }
 
+// ToolRequestSecret says "请求密钥"
+// in the language the app shows.
+func ToolRequestSecret() string {
+	return i18n.Say(func(l string) string { return In(l).ToolRequestSecret() })
+}
+
+// ToolRequestSecret says "请求密钥"
+// in the language of msgs.
+func (msgs Messages) ToolRequestSecret() string {
+	return Catalog.Format(msgs.locale, "toolRequestSecret", nil)
+}
+
 // ToolOther says "工具"
 // in the language the app shows.
 func ToolOther() string {
@@ -2462,6 +2486,154 @@ func QuestionSkip() string {
 // in the language of msgs.
 func (msgs Messages) QuestionSkip() string {
 	return Catalog.Format(msgs.locale, "questionSkip", nil)
+}
+
+// SecretTitle says "填写 {name}"
+// in the language the app shows.
+//
+// The secret dialog's title naming the environment variable.
+func SecretTitle(name string) string {
+	return i18n.Say(func(l string) string { return In(l).SecretTitle(name) })
+}
+
+// SecretTitle says "填写 {name}"
+// in the language of msgs.
+//
+// The secret dialog's title naming the environment variable.
+func (msgs Messages) SecretTitle(name string) string {
+	return Catalog.Format(msgs.locale, "secretTitle", map[string]any{"name": name})
+}
+
+// SecretPlaceholder says "输入密钥值"
+// in the language the app shows.
+func SecretPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).SecretPlaceholder() })
+}
+
+// SecretPlaceholder says "输入密钥值"
+// in the language of msgs.
+func (msgs Messages) SecretPlaceholder() string {
+	return Catalog.Format(msgs.locale, "secretPlaceholder", nil)
+}
+
+// SecretShow says "显示"
+// in the language the app shows.
+func SecretShow() string {
+	return i18n.Say(func(l string) string { return In(l).SecretShow() })
+}
+
+// SecretShow says "显示"
+// in the language of msgs.
+func (msgs Messages) SecretShow() string {
+	return Catalog.Format(msgs.locale, "secretShow", nil)
+}
+
+// SecretHide says "隐藏"
+// in the language the app shows.
+func SecretHide() string {
+	return i18n.Say(func(l string) string { return In(l).SecretHide() })
+}
+
+// SecretHide says "隐藏"
+// in the language of msgs.
+func (msgs Messages) SecretHide() string {
+	return Catalog.Format(msgs.locale, "secretHide", nil)
+}
+
+// SecretScopeProject says "项目"
+// in the language the app shows.
+func SecretScopeProject() string {
+	return i18n.Say(func(l string) string { return In(l).SecretScopeProject() })
+}
+
+// SecretScopeProject says "项目"
+// in the language of msgs.
+func (msgs Messages) SecretScopeProject() string {
+	return Catalog.Format(msgs.locale, "secretScopeProject", nil)
+}
+
+// SecretScopeGlobal says "全局"
+// in the language the app shows.
+func SecretScopeGlobal() string {
+	return i18n.Say(func(l string) string { return In(l).SecretScopeGlobal() })
+}
+
+// SecretScopeGlobal says "全局"
+// in the language of msgs.
+func (msgs Messages) SecretScopeGlobal() string {
+	return Catalog.Format(msgs.locale, "secretScopeGlobal", nil)
+}
+
+// SecretSave says "保存"
+// in the language the app shows.
+func SecretSave() string {
+	return i18n.Say(func(l string) string { return In(l).SecretSave() })
+}
+
+// SecretSave says "保存"
+// in the language of msgs.
+func (msgs Messages) SecretSave() string {
+	return Catalog.Format(msgs.locale, "secretSave", nil)
+}
+
+// SecretCancel says "取消"
+// in the language the app shows.
+func SecretCancel() string {
+	return i18n.Say(func(l string) string { return In(l).SecretCancel() })
+}
+
+// SecretCancel says "取消"
+// in the language of msgs.
+func (msgs Messages) SecretCancel() string {
+	return Catalog.Format(msgs.locale, "secretCancel", nil)
+}
+
+// SecretEmptyError says "密钥值不能为空。"
+// in the language the app shows.
+func SecretEmptyError() string {
+	return i18n.Say(func(l string) string { return In(l).SecretEmptyError() })
+}
+
+// SecretEmptyError says "密钥值不能为空。"
+// in the language of msgs.
+func (msgs Messages) SecretEmptyError() string {
+	return Catalog.Format(msgs.locale, "secretEmptyError", nil)
+}
+
+// SecretInvalidError says "密钥值无效。"
+// in the language the app shows.
+func SecretInvalidError() string {
+	return i18n.Say(func(l string) string { return In(l).SecretInvalidError() })
+}
+
+// SecretInvalidError says "密钥值无效。"
+// in the language of msgs.
+func (msgs Messages) SecretInvalidError() string {
+	return Catalog.Format(msgs.locale, "secretInvalidError", nil)
+}
+
+// SecretNotStored says "密钥未保存成功。"
+// in the language the app shows.
+func SecretNotStored() string {
+	return i18n.Say(func(l string) string { return In(l).SecretNotStored() })
+}
+
+// SecretNotStored says "密钥未保存成功。"
+// in the language of msgs.
+func (msgs Messages) SecretNotStored() string {
+	return Catalog.Format(msgs.locale, "secretNotStored", nil)
+}
+
+// SecretSaveFailed says "无法保存密钥："
+// in the language the app shows.
+func SecretSaveFailed() string {
+	return i18n.Say(func(l string) string { return In(l).SecretSaveFailed() })
+}
+
+// SecretSaveFailed says "无法保存密钥："
+// in the language of msgs.
+func (msgs Messages) SecretSaveFailed() string {
+	return Catalog.Format(msgs.locale, "secretSaveFailed", nil)
 }
 
 // GoalCommand says "持续工作直到目标完成 [pause|resume|clear]"

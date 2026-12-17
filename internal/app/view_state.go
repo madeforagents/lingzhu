@@ -52,6 +52,10 @@ type viewState struct {
 	permissionOpen  *ui.Signal[bool]
 	questionOpen    *ui.Signal[bool]
 	questionCustom  *ui.Signal[string]
+	secretOpen      *ui.Signal[bool]
+	secretValue     *ui.Signal[string]
+	secretReveal    *ui.Signal[bool]
+	secretSeen      *secretPrompt
 	// theme is the appearance theme's name, watched by the window root.
 	theme *ui.Signal[string]
 	// rename holds the rename dialog's open state, draft and conversation.
@@ -96,6 +100,9 @@ func newViewState() viewState {
 		permissionOpen:  ui.NewSignal(false),
 		questionOpen:    ui.NewSignal(false),
 		questionCustom:  ui.NewSignal(""),
+		secretOpen:      ui.NewSignal(false),
+		secretValue:     ui.NewSignal(""),
+		secretReveal:    ui.NewSignal(false),
 		theme:           ui.NewSignal(""),
 		rename:          ui.NewSignal(false),
 		renameDraft:     ui.NewSignal(""),

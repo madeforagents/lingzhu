@@ -54,6 +54,7 @@
   "notificationReplyFailed": "回复因错误结束。",
   "notificationApproval": "等待你的确认。",
   "notificationQuestion": "等待你的回答。",
+  "notificationSecret": "等待你填写密钥。",
   "permissionRules": "保存的授权",
   "permissionRulesEmpty": "暂无。选择“始终允许”后，授权会记在这里。",
   "timelineGrouped": "合并",
@@ -253,6 +254,7 @@
   "webSearchAuto": "自动",
   "toolQuestion": "提问",
   "toolSearch": "查找工具",
+  "toolRequestSecret": "请求密钥",
   "toolOther": "工具",
   "toolExit": "退出码 {code}",
   "@toolExit": {
@@ -350,6 +352,24 @@
   "questionNext": "下一步",
   "questionSubmit": "提交",
   "questionSkip": "跳过",
+  "secretTitle": "填写 {name}",
+  "@secretTitle": {
+    "description": "The secret dialog's title naming the environment variable.",
+    "placeholders": {
+      "name": { "type": "String", "example": "OPENAI_API_KEY" }
+    }
+  },
+  "secretPlaceholder": "输入密钥值",
+  "secretShow": "显示",
+  "secretHide": "隐藏",
+  "secretScopeProject": "项目",
+  "secretScopeGlobal": "全局",
+  "secretSave": "保存",
+  "secretCancel": "取消",
+  "secretEmptyError": "密钥值不能为空。",
+  "secretInvalidError": "密钥值无效。",
+  "secretNotStored": "密钥未保存成功。",
+  "secretSaveFailed": "无法保存密钥：",
   "goalCommand": "持续工作直到目标完成 [pause|resume|clear]",
   "goalUsage": "用法：/goal <目标> | pause | resume | clear",
   "goalNone": "尚未设置目标。",

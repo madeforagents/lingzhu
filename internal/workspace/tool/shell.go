@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -159,12 +160,24 @@ func (t Shell) Run(parent context.Context, input json.RawMessage, env Env) (agen
 	if in.Background && env.Jobs == nil {
 		return agent.ToolResult{}, fmt.Errorf("background commands are unavailable in this window")
 	}
+	shellEnv := []string{"LINGZHU_SESSION_ID=" + env.SessionID}
+	if env.SecretEnv != nil {
+		secrets := env.SecretEnv()
+		names := make([]string, 0, len(secrets))
+		for name := range secrets {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		for _, name := range names {
+			shellEnv = append(shellEnv, name+"="+secrets[name])
+		}
+	}
 	spec := job.Spec{
 		ConversationID: env.ConversationID,
 		CallID:         env.CallID,
 		Command:        command,
 		Workdir:        dir,
-		Env:            []string{"LINGZHU_SESSION_ID=" + env.SessionID},
+		Env:            shellEnv,
 	}
 	run, err := job.NewRun(spec)
 	if err != nil {

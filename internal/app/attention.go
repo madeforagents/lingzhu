@@ -78,6 +78,11 @@ func (a *App) questionWaiting(convID uint64) {
 	a.waitingAttention(convID, a.text.NotificationQuestion())
 }
 
+// secretWaiting draws attention when a secret prompt waits while the window is in the background.
+func (a *App) secretWaiting(convID uint64) {
+	a.waitingAttention(convID, a.text.NotificationSecret())
+}
+
 // waitingAttention shows a notification about a conversation that needs the user.
 func (a *App) waitingAttention(convID uint64, body string) {
 	conv := a.conversation(convID)
