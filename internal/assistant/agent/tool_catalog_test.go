@@ -23,6 +23,17 @@ func TestSystemPromptToolCatalog(t *testing.T) {
 	}
 }
 
+// A patch-only runtime is not told to use the hidden edit tool.
+func TestSystemPromptPatchOnly(t *testing.T) {
+	prompt := systemPrompt("", []ToolDef{{Name: "patch"}}, "")
+	if !strings.Contains(prompt, "patch tool") {
+		t.Errorf("prompt lacks patch guidance:\n%s", prompt)
+	}
+	if strings.Contains(prompt, "edit tool") {
+		t.Errorf("patch-only prompt mentions the edit tool:\n%s", prompt)
+	}
+}
+
 // A catalog change made while a tool runs reaches the next model step and leaves a notice.
 func TestToolCatalogChangeMidTurn(t *testing.T) {
 	conv := NewConversation(1)

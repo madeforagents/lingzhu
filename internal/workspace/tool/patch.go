@@ -34,7 +34,7 @@ func (Patch) Name() string { return "patch" }
 
 func (Patch) Definition() agent.ToolDef {
 	return definition("patch",
-		"Apply a multi-file patch in one call. The patch text starts with `*** Begin Patch` and ends with `*** End Patch`. Each file operation starts with `*** Add File: <path>` (every following line prefixed with `+`), `*** Delete File: <path>` (nothing follows), or `*** Update File: <path>`, optionally followed by `*** Move to: <path>` to rename it, then `@@ [context]` hunks whose lines start with a space (unchanged context), `-` (removed) or `+` (added). For a single targeted change, prefer the edit tool.",
+		"Apply a multi-file patch in one call. The patch text starts with `*** Begin Patch` and ends with `*** End Patch`. Each file operation starts with `*** Add File: <path>` (every following line prefixed with `+`), `*** Delete File: <path>` (nothing follows), or `*** Update File: <path>`, optionally followed by `*** Move to: <path>` to rename it, then `@@ [context]` hunks whose lines start with a space (unchanged context), `-` (removed) or `+` (added). One patch can add, update, delete or move several files at once.",
 		`{"type":"object","properties":{"patchText":{"type":"string","description":"The full patch text describing add, update, and delete operations"}},"required":["patchText"]}`)
 }
 

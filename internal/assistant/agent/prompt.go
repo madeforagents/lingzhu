@@ -38,13 +38,21 @@ func systemPromptCatalog(workspace string, tools []ToolDef, instructions string,
 		b.WriteString("- Do not chain shell commands with separators like `echo \"====\";` or `printf '---'`; the output becomes noisy in a way that makes the user's side of the conversation worse.\n")
 	}
 	if names["write"] {
-		b.WriteString("- Use the write tool to create files or completely replace their content. Prefer using the edit tool for targeted changes.\n")
+		if names["edit"] {
+			b.WriteString("- Use the write tool to create files or completely replace their content. Prefer using the edit tool for targeted changes.\n")
+		} else {
+			b.WriteString("- Use the write tool to create files or completely replace their content.\n")
+		}
 	}
 	if names["edit"] {
 		b.WriteString("- Use the edit tool for targeted changes to existing text files. It replaces the exact text in `oldString` with `newString`, and the values must differ. By default, `oldString` must occur exactly once. If it occurs multiple times, include more surrounding context to make it unique or set `replaceAll` to true to replace every occurrence.\n")
 	}
 	if names["patch"] {
-		b.WriteString("- Use the patch tool for one multi-file change, add, delete or rename in a single call; for a single targeted change, the edit tool is simpler.\n")
+		if names["edit"] {
+			b.WriteString("- Use the patch tool for one multi-file change, add, delete or rename in a single call; for a single targeted change, the edit tool is simpler.\n")
+		} else {
+			b.WriteString("- Use the patch tool for file changes; one patch can add, update, delete or rename several files in a single call.\n")
+		}
 	}
 	if names["cancel"] {
 		b.WriteString("- Use the cancel tool to stop background work you no longer need, by the shell ID or sessionID it was started under; a cancelled unit sends no later background result.\n")

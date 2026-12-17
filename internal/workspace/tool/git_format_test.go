@@ -53,6 +53,9 @@ func TestEditFormatsGo(t *testing.T) {
 // Plan mode offers only read-only tools and refuses a writing one outright.
 func TestPlanModeFiltersTools(t *testing.T) {
 	env := testEnv(t)
+	if err := os.Mkdir(filepath.Join(env.Workspace, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	runtime.SetPlanMode(true)
 	runtime.SetQuestionHandler(func(context.Context, []QuestionPrompt) ([][]string, error) { return nil, nil })

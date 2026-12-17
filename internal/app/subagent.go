@@ -180,9 +180,12 @@ func (a *App) continueSubagent(parentCtx context.Context, parent *agent.Conversa
 			return a.instr.Nested(workspace, path)
 		})
 	}
-	runtime.SetSkillLoader(func(id string) (string, bool) {
-		return skillText(a.skillsCatalog(child.Workspace), id)
-	})
+	childSkills := a.skillsCatalog(child.Workspace)
+	if len(childSkills.Skills()) > 0 {
+		runtime.SetSkillLoader(func(id string) (string, bool) {
+			return skillText(childSkills, id)
+		})
+	}
 	contextWindow, maxOutput := a.modelLimits(child)
 	done := make(chan struct{})
 	var trail []string
@@ -194,7 +197,7 @@ func (a *App) continueSubagent(parentCtx context.Context, parent *agent.Conversa
 		ContextWindow:      contextWindow,
 		MaxOutput:          maxOutput,
 		Plan:               true,
-		Skills:             a.skillsCatalog(child.Workspace).PromptList(),
+		Skills:             childSkills.PromptList(),
 		Price:              func(tokens *agent.TokenUsage) float64 { return a.costOf(ref, tokens) },
 		FormatError:        a.modelError,
 		Instructions:       func() agent.InstructionSnapshot { return a.instructionSnapshot(child) },

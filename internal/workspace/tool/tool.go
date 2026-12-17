@@ -79,6 +79,7 @@ type Runtime struct {
 	nestedSeen     map[string]bool
 	activeMu       sync.Mutex
 	active         map[string]bool
+	hidden         map[string]bool
 }
 
 // NewRuntime makes the tools for a workspace. authorize is called for every request; nil allows everything, as tests do.
@@ -101,6 +102,7 @@ func NewRuntime(workspace, sessionID string, authorize func(context.Context, per
 		authorize:  authorize,
 		nestedSeen: map[string]bool{},
 		active:     map[string]bool{},
+		hidden:     map[string]bool{},
 	}
 }
 
@@ -118,6 +120,16 @@ func (r *Runtime) SetJobs(jobs *job.Manager, conversationID uint64) {
 // SetPlanMode restricts the offered tools to ones that only read, as a plan conversation does.
 func (r *Runtime) SetPlanMode(plan bool) {
 	r.plan = plan
+}
+
+// SetHiddenTools hides built-in tools from this runtime, as a model policy does.
+func (r *Runtime) SetHiddenTools(names ...string) {
+	r.hidden = make(map[string]bool, len(names))
+	for _, name := range names {
+		if name = strings.TrimSpace(name); name != "" {
+			r.hidden[name] = true
+		}
+	}
 }
 
 // SetSubagentHandler lets the subagent tool delegate to a fresh conversation. A runtime without one neither offers nor runs subagents, so nesting stops at one level.
@@ -170,20 +182,37 @@ func (r *Runtime) markNested(path string) bool {
 // planDenied are the tools a plan run never offers or runs.
 var planDenied = map[string]bool{"edit": true, "write": true, "shell": true, "patch": true}
 
+// offers reports whether a built-in tool is offered in this runtime.
+func (r *Runtime) offers(item Tool) bool {
+	name := item.Name()
+	if r.plan && planDenied[name] {
+		return false
+	}
+	if r.hidden[name] {
+		return false
+	}
+	switch name {
+	case "subagent":
+		return r.subagent != nil
+	case "question":
+		return r.env.Ask != nil
+	case "cancel":
+		return r.env.Jobs != nil || r.cancelSubagent != nil
+	case "websearch":
+		return r.search != nil
+	case "skill":
+		return r.skill != nil
+	case "git":
+		return hasGit(r.env.Workspace)
+	}
+	return true
+}
+
 // Tools returns the definitions sent to the model.
 func (r *Runtime) Tools() []agent.ToolDef {
 	out := make([]agent.ToolDef, 0, len(r.tools))
 	for _, item := range r.tools {
-		if r.plan && planDenied[item.Name()] {
-			continue
-		}
-		if item.Name() == "subagent" && r.subagent == nil {
-			continue
-		}
-		if item.Name() == "question" && r.env.Ask == nil {
-			continue
-		}
-		if item.Name() == "cancel" && r.env.Jobs == nil && r.cancelSubagent == nil {
+		if !r.offers(item) {
 			continue
 		}
 		out = append(out, item.Definition())
@@ -276,7 +305,34 @@ func (r *Runtime) tool(name string) (Tool, error) {
 	if r.plan && planDenied[name] {
 		return nil, fmt.Errorf("the %s tool is not available in plan mode", name)
 	}
+	if r.hidden[name] {
+		return nil, fmt.Errorf("the %s tool is not available", name)
+	}
+	if name == "git" && !hasGit(r.env.Workspace) {
+		return nil, fmt.Errorf("the git tool is not available outside a git repository")
+	}
 	return item, nil
+}
+
+// hasGit reports whether workspace lies inside a git repository.
+func hasGit(workspace string) bool {
+	if workspace == "" {
+		return false
+	}
+	dir, err := filepath.Abs(workspace)
+	if err != nil {
+		return false
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }
 
 // envFor returns the runtime's environment bound to one tool call's ID and handlers.

@@ -23,7 +23,10 @@ func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog)
 		return a.authorizeTool(ctx, conv.ID, req)
 	})
 	runtime.SetActiveTools(conv.ActiveTools)
-	runtime.SetSkillLoader(func(id string) (string, bool) { return skillText(catalog, id) })
+	runtime.SetHiddenTools(a.hiddenToolsFor(conv)...)
+	if catalog != nil && len(catalog.Skills()) > 0 {
+		runtime.SetSkillLoader(func(id string) (string, bool) { return skillText(catalog, id) })
+	}
 	runtime.SetSubagentHandler(a.subagentHandler(conv))
 	runtime.SetCancelSubagentHandler(func(id string) tool.CancelOutcome { return a.cancelSubagent(conv, id) })
 	if a.mcp != nil {
