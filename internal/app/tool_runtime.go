@@ -10,18 +10,19 @@ import (
 )
 
 // toolRuntime offers the workspace's tools to conv.
-func (a *App) toolRuntime(conv *agent.Conversation) agent.ToolExecutor {
+func (a *App) toolRuntime(conv *agent.Conversation) *tool.Runtime {
 	return a.toolRuntimeWith(conv, a.skillsCatalog(conv.Workspace))
 }
 
 // toolRuntimeWith offers the workspace's tools to conv, loading skills from catalog.
-func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog) agent.ToolExecutor {
+func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog) *tool.Runtime {
 	if conv.Workspace == "" {
 		return nil
 	}
 	runtime := tool.NewRuntime(conv.Workspace, conv.SessionID, func(ctx context.Context, req permission.Request) error {
 		return a.authorizeTool(ctx, conv.ID, req)
 	})
+	runtime.SetActiveTools(conv.ActiveTools)
 	runtime.SetSkillLoader(func(id string) (string, bool) { return skillText(catalog, id) })
 	runtime.SetSubagentHandler(a.subagentHandler(conv))
 	runtime.SetCancelSubagentHandler(func(id string) tool.CancelOutcome { return a.cancelSubagent(conv, id) })

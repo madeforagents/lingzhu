@@ -25,6 +25,8 @@ func TestChatsRoundTrip(t *testing.T) {
 	conv.InstructionsText = "updated instructions"
 	conv.SkillsBase = "- base"
 	conv.SkillsText = "- base\n- new"
+	conv.ActiveTools = []string{"mcp__files__read"}
+	conv.ToolDigests = map[string]string{"mcp__files__read": "def"}
 	conv.Messages = []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "你好", Done: true},
 		{ID: 2, Role: agent.RoleAssistant, Text: "你好！", Done: true},
@@ -65,6 +67,12 @@ func TestChatsRoundTrip(t *testing.T) {
 	if back.InstructionsBase != conv.InstructionsBase || back.InstructionsText != conv.InstructionsText ||
 		back.SkillsBase != conv.SkillsBase || back.SkillsText != conv.SkillsText {
 		t.Errorf("prompt baselines %+v", back)
+	}
+	if len(back.ActiveTools) != 1 || back.ActiveTools[0] != "mcp__files__read" {
+		t.Errorf("active tools %+v", back.ActiveTools)
+	}
+	if back.ToolDigests["mcp__files__read"] != "def" {
+		t.Errorf("tool digests %+v", back.ToolDigests)
 	}
 	if !back.UpdatedAt.Equal(conv.UpdatedAt) {
 		t.Errorf("updated at %v, saved %v", back.UpdatedAt, conv.UpdatedAt)

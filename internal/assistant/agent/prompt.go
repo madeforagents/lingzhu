@@ -1,17 +1,23 @@
 package agent
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 )
 
 // systemPrompt is what the model reads before a conversation: how to work, which tools it has, and the workspace's instructions, which the app reads through its cache.
 func systemPrompt(workspace string, tools []ToolDef, instructions string) string {
-	return systemPromptWith(workspace, tools, instructions, false, "")
+	return systemPromptCatalog(workspace, tools, instructions, false, "", nil)
 }
 
 // systemPromptWith builds the system prompt for plan mode and configured MCP server instructions.
 func systemPromptWith(workspace string, tools []ToolDef, instructions string, plan bool, mcpInstructions string) string {
+	return systemPromptCatalog(workspace, tools, instructions, plan, mcpInstructions, nil)
+}
+
+// systemPromptCatalog adds the MCP tool catalog summary when MCP tools load on demand.
+func systemPromptCatalog(workspace string, tools []ToolDef, instructions string, plan bool, mcpInstructions string, catalog []ToolGroup) string {
 	names := make(map[string]bool, len(tools))
 	for _, tool := range tools {
 		names[tool.Name] = true
@@ -68,6 +74,22 @@ func systemPromptWith(workspace string, tools []ToolDef, instructions string, pl
 		if strings.HasPrefix(name, "mcp__") {
 			b.WriteString("- Tools named `mcp__<server>__<tool>` come from MCP servers the user configured; use them when they fit the task.\n")
 			break
+		}
+	}
+	if len(catalog) > 0 {
+		b.WriteString("\n# MCP tool catalog\n")
+		b.WriteString("MCP tools load on demand and are not listed as direct tools until found. Before calling an MCP tool that is not already in your tool list, use the tool_search tool to find and load it; matching tools become callable directly on the next step. Do not guess MCP tool names.\n")
+		for _, group := range catalog {
+			if group.Count == 1 {
+				fmt.Fprintf(&b, "- %s (1 tool)", group.Name)
+			} else {
+				fmt.Fprintf(&b, "- %s (%d tools)", group.Name, group.Count)
+			}
+			if group.Description != "" {
+				b.WriteString(" // ")
+				b.WriteString(group.Description)
+			}
+			b.WriteString("\n")
 		}
 	}
 	b.WriteString("\n# Communication\n")

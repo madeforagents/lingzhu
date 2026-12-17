@@ -300,6 +300,31 @@ func (c InstructionChange) Empty() bool {
 	return len(c.Added) == 0 && len(c.Changed) == 0 && len(c.Removed) == 0
 }
 
+// ToolGroup names a set of searchable deferred tools, such as one MCP server's tools.
+type ToolGroup struct {
+	Name        string
+	Description string
+	Count       int
+}
+
+// ToolCatalogSnapshot lists the deferred tool groups a step sees and the digest of each deferred tool definition.
+type ToolCatalogSnapshot struct {
+	Groups  []ToolGroup
+	Digests map[string]string
+}
+
+// ToolCatalogChange names deferred tools that appeared, changed or went away since a conversation last saw them.
+type ToolCatalogChange struct {
+	Added   []string
+	Changed []string
+	Removed []string
+}
+
+// Empty reports whether the deferred tool catalog is the same.
+func (c ToolCatalogChange) Empty() bool {
+	return len(c.Added) == 0 && len(c.Changed) == 0 && len(c.Removed) == 0
+}
+
 // MessageRequest names the model call a turn makes, as the conversation asked for it, so each reply keeps the answer it got.
 type MessageRequest struct {
 	Provider        string
@@ -324,6 +349,10 @@ type SendOptions struct {
 	Instructions func() InstructionSnapshot
 	// InstructionsNotice says a change in the interface's language. The loop adds it to the timeline after the first step that sees it.
 	InstructionsNotice func(InstructionChange) string
+	// ToolCatalog returns the current deferred-tool catalog before every step, or nil when none is tracked.
+	ToolCatalog func() ToolCatalogSnapshot
+	// ToolCatalogNotice says a deferred-tool change in the interface's language. The loop adds it to the timeline after the step that sees it.
+	ToolCatalogNotice func(ToolCatalogChange) string
 	// Notice, when set, draws the wake's quiet row as a card.
 	Notice *NoticeCard
 	// ContextWindow and MaxOutput size the request budget; zero leaves the model's window unknown and skips compaction.

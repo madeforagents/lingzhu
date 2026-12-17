@@ -7,6 +7,7 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/viewmodel"
+	"lingzhu/internal/workspace/tool"
 )
 
 // newChat adds a temporary conversation and shows it. It becomes a saved conversation when its first message is sent.
@@ -186,9 +187,13 @@ func (a *App) wake(conv *agent.Conversation, text string, card *agent.NoticeCard
 // sendOptions says what answers conv and how its progress reaches the view.
 func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.SendOptions {
 	catalog := a.skillsCatalog(conv.Workspace)
+	var runtime *tool.Runtime
 	var tools agent.ToolExecutor
 	if a.modelSupportsTools(conv) {
-		tools = a.toolRuntimeWith(conv, catalog)
+		runtime = a.toolRuntimeWith(conv, catalog)
+		if runtime != nil {
+			tools = runtime
+		}
 	}
 	skillsList := ""
 	if tools != nil {
@@ -196,7 +201,7 @@ func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.Sen
 	}
 	contextWindow, maxOutput := a.modelLimits(conv)
 	ref := a.modelRef(conv)
-	return agent.SendOptions{
+	options := agent.SendOptions{
 		Post:            post,
 		Model:           a.modelFor(conv),
 		Tools:           tools,
@@ -225,10 +230,20 @@ func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.Sen
 		},
 		OnMessage: func(position int, message *agent.Message) { a.saveMessage(conv.ID, position, message) },
 		OnStep:    func(step *agent.Step) { a.saveStep(conv.ID, step) },
-		OnFinish:  func() { a.finishTurn(conv, post != nil) },
+		OnFinish: func() {
+			if runtime != nil {
+				conv.ActiveTools = runtime.ActiveTools()
+			}
+			a.finishTurn(conv, post != nil)
+		},
 		// NativeCompactor: provider-side compaction for capable models, local summary otherwise.
 		NativeCompactor: a.nativeCompactorFor(conv),
 	}
+	if runtime != nil {
+		options.ToolCatalog = func() agent.ToolCatalogSnapshot { return runtime.Catalog() }
+		options.ToolCatalogNotice = func(change agent.ToolCatalogChange) string { return a.toolCatalogNotice(change) }
+	}
+	return options
 }
 
 // renameChat sets a conversation's title to the user's words and keeps it against later derivation.

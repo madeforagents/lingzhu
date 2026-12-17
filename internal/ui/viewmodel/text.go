@@ -100,6 +100,8 @@ func ToolLabel(name string, text locales.Messages) string {
 		return text.ToolSubagent()
 	case "question":
 		return text.ToolQuestion()
+	case "tool_search":
+		return text.ToolSearch()
 	case "":
 		return text.ToolOther()
 	}

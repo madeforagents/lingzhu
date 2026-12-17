@@ -138,6 +138,34 @@
       "files": { "type": "String", "example": "AGENTS.md" }
     }
   },
+  "toolCatalogUpdated": "MCP 工具已更新：{changes}",
+  "@toolCatalogUpdated": {
+    "description": "A timeline notice naming how the MCP tool catalog changed.",
+    "placeholders": {
+      "changes": { "type": "String", "example": "新增 mcp__files__read" }
+    }
+  },
+  "toolCatalogAdded": "新增 {tools}",
+  "@toolCatalogAdded": {
+    "description": "The added part of an MCP tool catalog change notice.",
+    "placeholders": {
+      "tools": { "type": "String", "example": "mcp__files__read" }
+    }
+  },
+  "toolCatalogChanged": "变更 {tools}",
+  "@toolCatalogChanged": {
+    "description": "The changed part of an MCP tool catalog change notice.",
+    "placeholders": {
+      "tools": { "type": "String", "example": "mcp__files__read" }
+    }
+  },
+  "toolCatalogRemoved": "移除 {tools}",
+  "@toolCatalogRemoved": {
+    "description": "The removed part of an MCP tool catalog change notice.",
+    "placeholders": {
+      "tools": { "type": "String", "example": "mcp__files__read" }
+    }
+  },
   "workspaceFrom": "从",
   "workspaceStart": "开始",
   "addWorkspace": "添加工作区…",
@@ -224,6 +252,7 @@
   "webSearch": "网络搜索",
   "webSearchAuto": "自动",
   "toolQuestion": "提问",
+  "toolSearch": "查找工具",
   "toolOther": "工具",
   "toolExit": "退出码 {code}",
   "@toolExit": {

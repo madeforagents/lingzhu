@@ -29,18 +29,31 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	}
 	model := opts.Model
 	var defs []ToolDef
-	if opts.Tools != nil {
-		defs = opts.Tools.Tools()
-	}
-	addNotice := func(change InstructionChange) {
-		if opts.InstructionsNotice == nil {
+	refreshDefs := func() {
+		if opts.Tools == nil {
+			defs = nil
 			return
 		}
-		if text := opts.InstructionsNotice(change); text != "" {
-			position := len(conv.Messages)
-			notice := conv.add(RoleNotice, text, true)
-			emitMessage(opts, position, notice)
-			postView()
+		defs = opts.Tools.Tools()
+	}
+	refreshDefs()
+	addNotice := func(text string) {
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+		position := len(conv.Messages)
+		notice := conv.add(RoleNotice, text, true)
+		emitMessage(opts, position, notice)
+		postView()
+	}
+	noteInstructions := func(change InstructionChange) {
+		if opts.InstructionsNotice != nil {
+			addNotice(opts.InstructionsNotice(change))
+		}
+	}
+	noteToolCatalog := func(change ToolCatalogChange) {
+		if opts.ToolCatalogNotice != nil {
+			addNotice(opts.ToolCatalogNotice(change))
 		}
 	}
 	var instructions InstructionSnapshot
@@ -59,7 +72,14 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		}
 	}
 	if change, changed := conv.observeInstructions(instructions); changed {
-		addNotice(change)
+		noteInstructions(change)
+	}
+	var catalog ToolCatalogSnapshot
+	if opts.ToolCatalog != nil {
+		catalog = opts.ToolCatalog()
+	}
+	if change, changed := conv.observeToolCatalog(catalog); changed {
+		noteToolCatalog(change)
 	}
 	if !conv.skillsSeeded {
 		if conv.SkillsBase != "" || conv.SkillsText != "" {
@@ -72,18 +92,27 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	} else {
 		conv.SkillsText = opts.Skills
 	}
-	prompt := withSkills(systemPromptWith(conv.Workspace, defs, conv.InstructionsBase, opts.Plan, opts.MCPInstructions), conv.SkillsBase)
+	prompt := withSkills(systemPromptCatalog(conv.Workspace, defs, conv.InstructionsBase, opts.Plan, opts.MCPInstructions, catalog.Groups), conv.SkillsBase)
 	for step := 0; ; step++ {
 		if ctx.Err() != nil {
 			return
 		}
-		if step > 0 && opts.Instructions != nil {
-			next := opts.Instructions()
-			if next.Digests != nil {
-				instructions = next
-				conv.InstructionsText = next.Text
-				if change, changed := conv.observeInstructions(next); changed {
-					addNotice(change)
+		if step > 0 {
+			refreshDefs()
+			if opts.Instructions != nil {
+				next := opts.Instructions()
+				if next.Digests != nil {
+					instructions = next
+					conv.InstructionsText = next.Text
+					if change, changed := conv.observeInstructions(next); changed {
+						noteInstructions(change)
+					}
+				}
+			}
+			if opts.ToolCatalog != nil {
+				next := opts.ToolCatalog()
+				if change, changed := conv.observeToolCatalog(next); changed {
+					noteToolCatalog(change)
 				}
 			}
 		}

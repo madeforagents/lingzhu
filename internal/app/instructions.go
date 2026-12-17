@@ -60,3 +60,21 @@ func (a *App) instructionNotice(workspace string, change agent.InstructionChange
 	}
 	return a.text.InstructionsUpdated(strings.Join(labels, ", "))
 }
+
+// toolCatalogNotice names deferred MCP tools that appeared, changed or went away since the last step.
+func (a *App) toolCatalogNotice(change agent.ToolCatalogChange) string {
+	var parts []string
+	if len(change.Added) > 0 {
+		parts = append(parts, a.text.ToolCatalogAdded(strings.Join(change.Added, ", ")))
+	}
+	if len(change.Changed) > 0 {
+		parts = append(parts, a.text.ToolCatalogChanged(strings.Join(change.Changed, ", ")))
+	}
+	if len(change.Removed) > 0 {
+		parts = append(parts, a.text.ToolCatalogRemoved(strings.Join(change.Removed, ", ")))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return a.text.ToolCatalogUpdated(strings.Join(parts, "; "))
+}

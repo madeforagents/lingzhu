@@ -77,6 +77,8 @@ type Runtime struct {
 	mcp            *mcp.Manager
 	mu             sync.Mutex
 	nestedSeen     map[string]bool
+	activeMu       sync.Mutex
+	active         map[string]bool
 }
 
 // NewRuntime makes the tools for a workspace. authorize is called for every request; nil allows everything, as tests do.
@@ -98,6 +100,7 @@ func NewRuntime(workspace, sessionID string, authorize func(context.Context, per
 		},
 		authorize:  authorize,
 		nestedSeen: map[string]bool{},
+		active:     map[string]bool{},
 	}
 }
 
@@ -187,8 +190,15 @@ func (r *Runtime) Tools() []agent.ToolDef {
 	}
 	out = append(out, batchDefinition())
 	if r.mcp != nil && !r.plan {
-		for _, ref := range r.mcp.Tools() {
-			out = append(out, NewMCPTool(r.mcp, ref).Definition())
+		entries := r.mcpCatalog()
+		if len(entries) > 0 {
+			out = append(out, toolSearchDefinition())
+			active := r.activeSnapshot()
+			for _, entry := range entries {
+				if active[entry.def.Name] {
+					out = append(out, entry.def)
+				}
+			}
 		}
 	}
 	return out
@@ -196,8 +206,11 @@ func (r *Runtime) Tools() []agent.ToolDef {
 
 // Execute checks the call's permissions and runs it.
 func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
-	if call.Name == "batch" {
+	switch call.Name {
+	case "batch":
 		return r.executeBatch(ctx, call)
+	case "tool_search":
+		return r.executeToolSearch(ctx, call)
 	}
 	return r.runCall(ctx, call, r.envFor(call.ID))
 }
@@ -254,6 +267,9 @@ func (r *Runtime) tool(name string) (Tool, error) {
 		}
 		if r.plan {
 			return nil, fmt.Errorf("the %s tool is not available in plan mode", name)
+		}
+		if !r.isActiveTool(name) {
+			return nil, fmt.Errorf("MCP tool %q is not loaded; use tool_search to find and load it", name)
 		}
 		return mt, nil
 	}

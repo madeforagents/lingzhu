@@ -27,7 +27,9 @@ var schema = []string{
 		title_custom INTEGER NOT NULL DEFAULT 0,
 		native_window TEXT NOT NULL DEFAULT '',
 		native_provider TEXT NOT NULL DEFAULT '',
-		native_model TEXT NOT NULL DEFAULT ''
+		native_model TEXT NOT NULL DEFAULT '',
+		active_tools_json TEXT NOT NULL DEFAULT '[]',
+		tool_digests_json TEXT NOT NULL DEFAULT ''
 	)`,
 	`CREATE TABLE IF NOT EXISTS messages (
 		conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,

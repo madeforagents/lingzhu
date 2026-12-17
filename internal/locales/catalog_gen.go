@@ -1172,6 +1172,70 @@ func (msgs Messages) InstructionsUpdated(files string) string {
 	return Catalog.Format(msgs.locale, "instructionsUpdated", map[string]any{"files": files})
 }
 
+// ToolCatalogUpdated says "MCP 工具已更新：{changes}"
+// in the language the app shows.
+//
+// A timeline notice naming how the MCP tool catalog changed.
+func ToolCatalogUpdated(changes string) string {
+	return i18n.Say(func(l string) string { return In(l).ToolCatalogUpdated(changes) })
+}
+
+// ToolCatalogUpdated says "MCP 工具已更新：{changes}"
+// in the language of msgs.
+//
+// A timeline notice naming how the MCP tool catalog changed.
+func (msgs Messages) ToolCatalogUpdated(changes string) string {
+	return Catalog.Format(msgs.locale, "toolCatalogUpdated", map[string]any{"changes": changes})
+}
+
+// ToolCatalogAdded says "新增 {tools}"
+// in the language the app shows.
+//
+// The added part of an MCP tool catalog change notice.
+func ToolCatalogAdded(tools string) string {
+	return i18n.Say(func(l string) string { return In(l).ToolCatalogAdded(tools) })
+}
+
+// ToolCatalogAdded says "新增 {tools}"
+// in the language of msgs.
+//
+// The added part of an MCP tool catalog change notice.
+func (msgs Messages) ToolCatalogAdded(tools string) string {
+	return Catalog.Format(msgs.locale, "toolCatalogAdded", map[string]any{"tools": tools})
+}
+
+// ToolCatalogChanged says "变更 {tools}"
+// in the language the app shows.
+//
+// The changed part of an MCP tool catalog change notice.
+func ToolCatalogChanged(tools string) string {
+	return i18n.Say(func(l string) string { return In(l).ToolCatalogChanged(tools) })
+}
+
+// ToolCatalogChanged says "变更 {tools}"
+// in the language of msgs.
+//
+// The changed part of an MCP tool catalog change notice.
+func (msgs Messages) ToolCatalogChanged(tools string) string {
+	return Catalog.Format(msgs.locale, "toolCatalogChanged", map[string]any{"tools": tools})
+}
+
+// ToolCatalogRemoved says "移除 {tools}"
+// in the language the app shows.
+//
+// The removed part of an MCP tool catalog change notice.
+func ToolCatalogRemoved(tools string) string {
+	return i18n.Say(func(l string) string { return In(l).ToolCatalogRemoved(tools) })
+}
+
+// ToolCatalogRemoved says "移除 {tools}"
+// in the language of msgs.
+//
+// The removed part of an MCP tool catalog change notice.
+func (msgs Messages) ToolCatalogRemoved(tools string) string {
+	return Catalog.Format(msgs.locale, "toolCatalogRemoved", map[string]any{"tools": tools})
+}
+
 // WorkspaceFrom says "从"
 // in the language the app shows.
 func WorkspaceFrom() string {
@@ -1930,6 +1994,18 @@ func ToolQuestion() string {
 // in the language of msgs.
 func (msgs Messages) ToolQuestion() string {
 	return Catalog.Format(msgs.locale, "toolQuestion", nil)
+}
+
+// ToolSearch says "查找工具"
+// in the language the app shows.
+func ToolSearch() string {
+	return i18n.Say(func(l string) string { return In(l).ToolSearch() })
+}
+
+// ToolSearch says "查找工具"
+// in the language of msgs.
+func (msgs Messages) ToolSearch() string {
+	return Catalog.Format(msgs.locale, "toolSearch", nil)
 }
 
 // ToolOther says "工具"

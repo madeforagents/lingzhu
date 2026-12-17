@@ -25,8 +25,8 @@ type batchCall struct {
 	Input json.RawMessage `json:"input"`
 }
 
-// batchBlocked are tools a batch call cannot contain: itself, one waiting on the user, and a nested model turn.
-var batchBlocked = map[string]bool{"batch": true, "question": true, "subagent": true}
+// batchBlocked are tools a batch call cannot contain: itself, one waiting on the user, one loading tools, and a nested model turn.
+var batchBlocked = map[string]bool{"batch": true, "question": true, "subagent": true, "tool_search": true}
 
 // batchDefinition is the schema and guidance for running a sequence of tool calls in one call.
 func batchDefinition() agent.ToolDef {

@@ -68,6 +68,10 @@ type Conversation struct {
 	// SkillsBase is the skills list baked into the conversation's system prompt, and SkillsText is the latest list.
 	SkillsBase string
 	SkillsText string
+	// ActiveTools lists the deferred MCP tools loaded by tool_search, so later turns can call them directly.
+	ActiveTools []string
+	// ToolDigests is the digest of each deferred tool the conversation last ran under, so a catalog change can be named once.
+	ToolDigests map[string]string
 	// Compacting reports that the old history is being summarized.
 	Compacting bool
 	// ContextTokens is the estimated size of the last request.
@@ -114,6 +118,8 @@ func (conv *Conversation) PublishView() {
 		InstructionsText:   conv.InstructionsText,
 		SkillsBase:         conv.SkillsBase,
 		SkillsText:         conv.SkillsText,
+		ActiveTools:        append([]string(nil), conv.ActiveTools...),
+		ToolDigests:        cloneDigests(conv.ToolDigests),
 		Compacting:         conv.Compacting,
 		ContextTokens:      conv.ContextTokens,
 		isView:             true,
@@ -193,6 +199,8 @@ func (conv *Conversation) ForkAt(id uint64, newID uint64) *Conversation {
 		InstructionsText:   conv.InstructionsText,
 		SkillsBase:         conv.SkillsBase,
 		SkillsText:         conv.SkillsText,
+		ActiveTools:        append([]string(nil), conv.ActiveTools...),
+		ToolDigests:        cloneDigests(conv.ToolDigests),
 		skillsSeeded:       true,
 	}
 	for _, m := range conv.Messages[:idx+1] {

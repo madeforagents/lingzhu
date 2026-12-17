@@ -123,6 +123,34 @@
       "files": { "type": "String", "example": "AGENTS.md" }
     }
   },
+  "toolCatalogUpdated": "MCP tools updated: {changes}",
+  "@toolCatalogUpdated": {
+    "description": "A timeline notice naming how the MCP tool catalog changed.",
+    "placeholders": {
+      "changes": { "type": "String", "example": "added mcp__files__read" }
+    }
+  },
+  "toolCatalogAdded": "added {tools}",
+  "@toolCatalogAdded": {
+    "description": "The added part of an MCP tool catalog change notice.",
+    "placeholders": {
+      "tools": { "type": "String", "example": "mcp__files__read" }
+    }
+  },
+  "toolCatalogChanged": "changed {tools}",
+  "@toolCatalogChanged": {
+    "description": "The changed part of an MCP tool catalog change notice.",
+    "placeholders": {
+      "tools": { "type": "String", "example": "mcp__files__read" }
+    }
+  },
+  "toolCatalogRemoved": "removed {tools}",
+  "@toolCatalogRemoved": {
+    "description": "The removed part of an MCP tool catalog change notice.",
+    "placeholders": {
+      "tools": { "type": "String", "example": "mcp__files__read" }
+    }
+  },
   "workspaceFrom": "Start in",
   "workspaceStart": "",
   "addWorkspace": "Add workspace…",
@@ -209,6 +237,7 @@
   "webSearch": "Web search",
   "webSearchAuto": "Automatic",
   "toolQuestion": "Ask",
+  "toolSearch": "Find tools",
   "toolOther": "Tool",
   "toolExit": "exit {code}",
   "@toolExit": {

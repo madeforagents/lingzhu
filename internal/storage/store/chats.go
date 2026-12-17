@@ -15,7 +15,7 @@ func (s *Store) LoadChats() (Chats, error) {
 		model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary,
 		queued_json, summary, summary_cutoff, instructions_json,
 		instructions_base, instructions_text, skills_base, skills_text, mode, title_custom,
-		native_window, native_provider, native_model
+		native_window, native_provider, native_model, active_tools_json, tool_digests_json
 		FROM conversations ORDER BY position`)
 	if err != nil {
 		return Chats{}, err
@@ -48,8 +48,10 @@ func (s *Store) LoadChats() (Chats, error) {
 			nativeWindow     string
 			nativeProvider   string
 			nativeModel      string
+			activeTools      string
+			toolDigests      string
 		)
-		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff, &instructions, &instructionsBase, &instructionsText, &skillsBase, &skillsText, &mode, &titleCustom, &nativeWindow, &nativeProvider, &nativeModel); err != nil {
+		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff, &instructions, &instructionsBase, &instructionsText, &skillsBase, &skillsText, &mode, &titleCustom, &nativeWindow, &nativeProvider, &nativeModel, &activeTools, &toolDigests); err != nil {
 			rows.Close()
 			return Chats{}, err
 		}
@@ -81,6 +83,8 @@ func (s *Store) LoadChats() (Chats, error) {
 			NativeWindow:       nativeWindowItems(nativeWindow),
 			NativeProvider:     nativeProvider,
 			NativeModel:        nativeModel,
+			ActiveTools:        stringList(activeTools),
+			ToolDigests:        digestMap(toolDigests),
 		}
 		out.Conversations = append(out.Conversations, conv)
 		byID[id] = conv
@@ -261,10 +265,18 @@ func saveConversationMeta(tx *sql.Tx, conv *agent.Conversation, pos int) error {
 	if err != nil {
 		return err
 	}
+	activeTools, err := json.Marshal(conv.ActiveTools)
+	if err != nil {
+		return err
+	}
+	toolDigests, err := json.Marshal(conv.ToolDigests)
+	if err != nil {
+		return err
+	}
 	_, err = tx.Exec(
 		`INSERT INTO conversations
-		(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff, instructions_json, instructions_base, instructions_text, skills_base, skills_text, mode, title_custom, native_window, native_provider, native_model)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff, instructions_json, instructions_base, instructions_text, skills_base, skills_text, mode, title_custom, native_window, native_provider, native_model, active_tools_json, tool_digests_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			position = excluded.position,
 			title = excluded.title,
@@ -289,12 +301,15 @@ func saveConversationMeta(tx *sql.Tx, conv *agent.Conversation, pos int) error {
 			title_custom = excluded.title_custom,
 			native_window = excluded.native_window,
 			native_provider = excluded.native_provider,
-			native_model = excluded.native_model`,
+			native_model = excluded.native_model,
+			active_tools_json = excluded.active_tools_json,
+			tool_digests_json = excluded.tool_digests_json`,
 		conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
 		conv.ModelProvider, conv.ModelID, conv.ReasoningEffort, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
 		string(queued), conv.Summary, conv.SummaryCutoff, string(instructions),
 		conv.InstructionsBase, conv.InstructionsText, conv.SkillsBase, conv.SkillsText,
 		conv.Mode, boolInt(conv.TitleCustom), nativeWindowText(conv.NativeWindow), conv.NativeProvider, conv.NativeModel,
+		string(activeTools), string(toolDigests),
 	)
 	return err
 }

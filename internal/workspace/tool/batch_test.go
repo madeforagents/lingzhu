@@ -131,13 +131,14 @@ func TestBatchBlockedTools(t *testing.T) {
 		batchItem("batch", map[string]any{}),
 		batchItem("question", map[string]any{}),
 		batchItem("subagent", map[string]any{"task": "look"}),
+		batchItem("tool_search", map[string]any{}),
 	)
 	result, err := runtime.Execute(context.Background(), agent.ToolCall{ID: "call_batch", Name: "batch", Arguments: args})
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := result.Output
-	for _, name := range []string{"batch", "question", "subagent"} {
+	for _, name := range []string{"batch", "question", "subagent", "tool_search"} {
 		if !strings.Contains(out, name+" cannot run inside batch") {
 			t.Errorf("batch output lacks blocked %s:\n%s", name, out)
 		}
