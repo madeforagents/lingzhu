@@ -34,6 +34,8 @@ var descriptors = map[string]Descriptor{
 	"websearch": {Kind: KindSearch, Summary: []string{"query"}},
 	"skill":     {Kind: KindOther, Summary: []string{"id"}},
 	"subagent":  {Kind: KindOther, Summary: []string{"description", "task"}},
+	"patch":     {Kind: KindEdit},
+	"cancel":    {Kind: KindOther},
 }
 
 // Describe returns how a tool reads in the interface. A tool the app does not ship reads as any other, with the keys a generic call is likely to carry.

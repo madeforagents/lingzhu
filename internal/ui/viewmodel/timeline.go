@@ -612,7 +612,7 @@ func partActivity(part agent.Part) ActivityKind {
 	switch part.Tool {
 	case "read":
 		return ActivityRead
-	case "edit", "write":
+	case "edit", "write", "patch":
 		return ActivityFile
 	}
 	return ActivityContext

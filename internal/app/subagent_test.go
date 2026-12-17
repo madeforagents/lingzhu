@@ -75,6 +75,42 @@ func TestSubagentActivityLine(t *testing.T) {
 	}
 }
 
+// Cancelling a background subagent stops it quietly; afterwards its id reads as finished, and strangers' as missing.
+func TestCancelBackgroundSubagent(t *testing.T) {
+	a := newTestApp(t)
+	parent := a.current()
+	cancelled := false
+	rec := &backgroundSubagent{
+		id: "sub_quiet", parentID: parent.ID, description: "look", task: "look around",
+		cancel: func() { cancelled = true },
+	}
+	a.subagentMu.Lock()
+	a.subagents = map[string]*backgroundSubagent{rec.id: rec}
+	a.subagentMu.Unlock()
+	if got := a.cancelSubagent(parent, rec.id); got != tool.OutcomeCancelled {
+		t.Fatalf("cancel outcome %v", got)
+	}
+	if !cancelled || !rec.quiet {
+		t.Fatalf("cancelled %v quiet %v", cancelled, rec.quiet)
+	}
+	a.subagentDone(rec, "", context.Canceled)
+	for _, m := range parent.Messages {
+		if m.Role == agent.RoleNotice {
+			t.Errorf("quiet cancel still reported a notice %q", m.Text)
+		}
+	}
+	if got := a.cancelSubagent(parent, rec.id); got != tool.OutcomeFinished {
+		t.Errorf("second cancel outcome %v, want finished", got)
+	}
+	other := &agent.Conversation{ID: parent.ID + 1}
+	if got := a.cancelSubagent(other, rec.id); got != tool.OutcomeMissing {
+		t.Errorf("foreign cancel outcome %v, want missing", got)
+	}
+	if got := a.cancelSubagent(parent, "sub_unknown"); got != tool.OutcomeMissing {
+		t.Errorf("unknown cancel outcome %v, want missing", got)
+	}
+}
+
 // The handler refuses cleanly when no model answers the parent.
 func TestRunSubagentWithoutModel(t *testing.T) {
 	a := New()

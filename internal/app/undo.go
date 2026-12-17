@@ -34,7 +34,7 @@ func (a *App) undoFrom(convID, messageID uint64) {
 				continue
 			}
 			callIDs = append(callIDs, part.ToolCallID)
-			if part.Status == agent.PartDone && (part.Tool == "edit" || part.Tool == "write") {
+			if part.Status == agent.PartDone && (part.Tool == "edit" || part.Tool == "write" || part.Tool == "patch") {
 				changed[part.ToolCallID] = true
 			}
 		}

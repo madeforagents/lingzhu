@@ -26,6 +26,7 @@ type backgroundSubagent struct {
 	task        string
 	callID      string
 	cancel      context.CancelFunc
+	quiet       bool
 }
 
 // subagentHandler runs a task in a fresh read-only conversation under parent.
@@ -178,8 +179,10 @@ func (a *App) subagentDone(rec *backgroundSubagent, report string, err error) {
 	a.update(func() {
 		a.subagentMu.Lock()
 		delete(a.subagents, rec.id)
+		quiet := rec.quiet
+		a.rememberFinishedSubagentLocked(rec)
 		a.subagentMu.Unlock()
-		if a.closed {
+		if a.closed || quiet {
 			return
 		}
 		conv := a.conversation(rec.parentID)
@@ -261,6 +264,35 @@ func (a *App) subagentNotice(rec *backgroundSubagent, report string, err error, 
 
 func isCanceledErr(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// rememberFinishedSubagentLocked records a reported subagent under the mu, forgetting an old one past a bound.
+func (a *App) rememberFinishedSubagentLocked(rec *backgroundSubagent) {
+	if a.finishedSubagents == nil {
+		a.finishedSubagents = map[string]uint64{}
+	}
+	if len(a.finishedSubagents) >= 256 {
+		for id := range a.finishedSubagents {
+			delete(a.finishedSubagents, id)
+			break
+		}
+	}
+	a.finishedSubagents[rec.id] = rec.parentID
+}
+
+// cancelSubagent stops one of conv's background subagents by id and says how it ended.
+func (a *App) cancelSubagent(conv *agent.Conversation, id string) tool.CancelOutcome {
+	a.subagentMu.Lock()
+	defer a.subagentMu.Unlock()
+	if rec := a.subagents[id]; rec != nil && rec.parentID == conv.ID {
+		rec.quiet = true
+		rec.cancel()
+		return tool.OutcomeCancelled
+	}
+	if parentID, ok := a.finishedSubagents[id]; ok && parentID == conv.ID {
+		return tool.OutcomeFinished
+	}
+	return tool.OutcomeMissing
 }
 
 // stopBackgroundSubagents cancels every detached run, as the app closes.

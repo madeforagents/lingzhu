@@ -24,6 +24,7 @@ func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog)
 	})
 	runtime.SetSkillLoader(func(id string) (string, bool) { return skillText(catalog, id) })
 	runtime.SetSubagentHandler(a.subagentHandler(conv))
+	runtime.SetCancelSubagentHandler(func(id string) tool.CancelOutcome { return a.cancelSubagent(conv, id) })
 	if a.mcp != nil {
 		runtime.SetMCP(a.mcp)
 	}

@@ -60,7 +60,7 @@ func TestPlanModeFiltersTools(t *testing.T) {
 	for _, def := range runtime.Tools() {
 		names[def.Name] = true
 	}
-	for _, denied := range []string{"edit", "write", "shell"} {
+	for _, denied := range []string{"edit", "write", "shell", "patch"} {
 		if names[denied] {
 			t.Errorf("plan mode offers %s", denied)
 		}

@@ -166,6 +166,8 @@
   "toolGlob": "查找",
   "toolGrep": "搜索",
   "toolEdit": "编辑",
+  "toolPatch": "补丁",
+  "toolCancel": "取消",
   "toolWrite": "写入",
   "toolShell": "运行",
   "toolWebFetch": "获取网页",

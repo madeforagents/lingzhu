@@ -116,6 +116,7 @@ type active struct {
 	record    Record
 	cmd       *exec.Cmd
 	notify    bool
+	quiet     bool
 	stop      Status
 	stopError string
 	timer     *time.Timer
@@ -221,11 +222,12 @@ func (m *Manager) wait(id string, run *Run, done <-chan error) {
 	item.record = record
 	item.finished = true
 	closed := m.closed
+	notify := item.notify && !item.quiet
 	m.mu.Unlock()
 	if m.store != nil && !closed {
 		_ = m.store.FinishJob(record)
 	}
-	if !closed && item.notify && m.onDone != nil {
+	if !closed && notify && m.onDone != nil {
 		m.onDone(record)
 	}
 }
@@ -254,6 +256,44 @@ func (m *Manager) stop(id string, status Status, reason string) {
 // Stop asks a running command to stop, then kills it after the grace period.
 func (m *Manager) Stop(id, reason string) {
 	m.stop(id, Canceled, reason)
+}
+
+// CancelOutcome is how a request to cancel one background command ends.
+type CancelOutcome uint8
+
+// The outcomes a cancellation request can report.
+const (
+	CancelMissing CancelOutcome = iota
+	CancelFinished
+	CancelStopped
+)
+
+// StopQuiet asks one of a conversation's running commands to stop without reporting it afterwards, and says how the request ended.
+func (m *Manager) StopQuiet(id string, conversationID uint64, reason string) CancelOutcome {
+	m.mu.Lock()
+	item := m.jobs[id]
+	if item == nil || item.record.ConversationID != conversationID {
+		m.mu.Unlock()
+		return CancelMissing
+	}
+	if item.finished || item.stop != "" {
+		m.mu.Unlock()
+		return CancelFinished
+	}
+	item.quiet = true
+	item.stop = Canceled
+	item.stopError = reason
+	item.record.Stopping = true
+	if item.timer != nil {
+		item.timer.Stop()
+	}
+	cmd := item.cmd
+	item.killTimer = time.AfterFunc(stopGrace, func() {
+		kill(cmd)
+	})
+	m.mu.Unlock()
+	terminate(cmd)
+	return CancelStopped
 }
 
 // Running returns the commands a conversation still runs, oldest first.

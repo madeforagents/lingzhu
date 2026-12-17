@@ -151,6 +151,8 @@
   "toolGlob": "Glob",
   "toolGrep": "Grep",
   "toolEdit": "Edit",
+  "toolPatch": "Patch",
+  "toolCancel": "Cancel",
   "toolWrite": "Write",
   "toolShell": "Shell",
   "toolWebFetch": "Fetch",

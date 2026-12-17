@@ -49,6 +49,8 @@ type App struct {
 	// subagents tracks background subagents by session id.
 	subagentMu sync.Mutex
 	subagents  map[string]*backgroundSubagent
+	// finishedSubagents remembers reported background subagents by parent, so cancel can tell finished from unknown.
+	finishedSubagents map[string]uint64
 	// permission and question hold the requests waiting for the user, one at a time.
 	permission pending.Queue[permissionPrompt]
 	question   pending.Queue[questionPrompt]

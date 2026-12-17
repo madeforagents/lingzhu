@@ -82,6 +82,10 @@ func ToolLabel(name string, text locales.Messages) string {
 		return text.ToolEdit()
 	case "write":
 		return text.ToolWrite()
+	case "patch":
+		return text.ToolPatch()
+	case "cancel":
+		return text.ToolCancel()
 	case "shell":
 		return text.ToolShell()
 	case "webfetch":

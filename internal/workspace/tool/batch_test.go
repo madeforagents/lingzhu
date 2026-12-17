@@ -237,19 +237,19 @@ func TestBatchCancellation(t *testing.T) {
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	runtime.tools = append(runtime.tools, fakeBatchTool{name: "cancel", run: func(context.Context, json.RawMessage, Env) (agent.ToolResult, error) {
+	runtime.tools = append(runtime.tools, fakeBatchTool{name: "halt", run: func(context.Context, json.RawMessage, Env) (agent.ToolResult, error) {
 		cancel()
 		return agent.ToolResult{Output: "cancelled next"}, nil
 	}})
 	args := batchArguments(t,
-		batchItem("cancel", map[string]any{}),
+		batchItem("halt", map[string]any{}),
 		batchItem("read", map[string]any{"path": "main.go"}),
 	)
 	result, err := runtime.Execute(ctx, agent.ToolCall{ID: "call_batch", Name: "batch", Arguments: args})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error %v, want context.Canceled", err)
 	}
-	if !strings.Contains(result.Output, "[1/2] cancel: ok") || !strings.Contains(result.Output, "cancelled next") {
+	if !strings.Contains(result.Output, "[1/2] halt: ok") || !strings.Contains(result.Output, "cancelled next") {
 		t.Errorf("partial output %q", result.Output)
 	}
 	if strings.Contains(result.Output, "[2/2]") {

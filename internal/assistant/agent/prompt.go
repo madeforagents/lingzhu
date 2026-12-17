@@ -37,6 +37,12 @@ func systemPromptWith(workspace string, tools []ToolDef, instructions string, pl
 	if names["edit"] {
 		b.WriteString("- Use the edit tool for targeted changes to existing text files. It replaces the exact text in `oldString` with `newString`, and the values must differ. By default, `oldString` must occur exactly once. If it occurs multiple times, include more surrounding context to make it unique or set `replaceAll` to true to replace every occurrence.\n")
 	}
+	if names["patch"] {
+		b.WriteString("- Use the patch tool for one multi-file change, add, delete or rename in a single call; for a single targeted change, the edit tool is simpler.\n")
+	}
+	if names["cancel"] {
+		b.WriteString("- Use the cancel tool to stop background work you no longer need, by the shell ID or sessionID it was started under; a cancelled unit sends no later background result.\n")
+	}
 	if names["question"] {
 		b.WriteString("- Use the question tool when a choice would change the work and the answer cannot be inferred from the code or the user's request. Do not use it for trivial confirmations.\n")
 	}

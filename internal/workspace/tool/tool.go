@@ -40,6 +40,8 @@ type Env struct {
 	Skill func(id string) (string, bool)
 	// Subagent runs a task in a fresh read-only conversation and returns its report.
 	Subagent func(ctx context.Context, req SubagentRequest) (string, error)
+	// CancelSubagent cancels one background subagent of this conversation by id.
+	CancelSubagent func(id string) CancelOutcome
 }
 
 // backupFile records a file's pre-change state when the app keeps backups; a failure stops the change, since it could not be undone.
@@ -61,19 +63,20 @@ type Tool interface {
 
 // Runtime offers a workspace's tools and checks their permissions.
 type Runtime struct {
-	env        Env
-	tools      []Tool
-	saveOutput func(string) (string, error)
-	authorize  func(context.Context, permission.Request) error
-	plan       bool
-	nested     func(path string) string
-	backup     func(conversationID uint64, toolCallID, path string, existed bool, mode os.FileMode, body string) error
-	search     SearchProvider
-	skill      func(id string) (string, bool)
-	subagent   func(ctx context.Context, req SubagentRequest) (string, error)
-	mcp        *mcp.Manager
-	mu         sync.Mutex
-	nestedSeen map[string]bool
+	env            Env
+	tools          []Tool
+	saveOutput     func(string) (string, error)
+	authorize      func(context.Context, permission.Request) error
+	plan           bool
+	nested         func(path string) string
+	backup         func(conversationID uint64, toolCallID, path string, existed bool, mode os.FileMode, body string) error
+	search         SearchProvider
+	skill          func(id string) (string, bool)
+	subagent       func(ctx context.Context, req SubagentRequest) (string, error)
+	cancelSubagent func(id string) CancelOutcome
+	mcp            *mcp.Manager
+	mu             sync.Mutex
+	nestedSeen     map[string]bool
 }
 
 // NewRuntime makes the tools for a workspace. authorize is called for every request; nil allows everything, as tests do.
@@ -90,8 +93,8 @@ func NewRuntime(workspace, sessionID string, authorize func(context.Context, per
 	return &Runtime{
 		env: Env{Workspace: workspace, SessionID: sessionID},
 		tools: []Tool{
-			Read{}, Glob{}, Grep{}, Edit{}, Write{}, Shell{},
-			WebFetch{}, Ask{}, Git{}, WebSearch{}, Skill{}, Subagent{},
+			Read{}, Glob{}, Grep{}, Edit{}, Write{}, Shell{}, Patch{},
+			WebFetch{}, Ask{}, Git{}, WebSearch{}, Skill{}, Subagent{}, Cancel{},
 		},
 		authorize:  authorize,
 		nestedSeen: map[string]bool{},
@@ -117,6 +120,11 @@ func (r *Runtime) SetPlanMode(plan bool) {
 // SetSubagentHandler lets the subagent tool delegate to a fresh conversation. A runtime without one neither offers nor runs subagents, so nesting stops at one level.
 func (r *Runtime) SetSubagentHandler(fn func(ctx context.Context, req SubagentRequest) (string, error)) {
 	r.subagent = fn
+}
+
+// SetCancelSubagentHandler lets the cancel tool stop a background subagent of this conversation.
+func (r *Runtime) SetCancelSubagentHandler(fn func(id string) CancelOutcome) {
+	r.cancelSubagent = fn
 }
 
 // SetMCP lets the runtime offer tools from MCP servers; plan runs never offer them.
@@ -157,7 +165,7 @@ func (r *Runtime) markNested(path string) bool {
 }
 
 // planDenied are the tools a plan run never offers or runs.
-var planDenied = map[string]bool{"edit": true, "write": true, "shell": true}
+var planDenied = map[string]bool{"edit": true, "write": true, "shell": true, "patch": true}
 
 // Tools returns the definitions sent to the model.
 func (r *Runtime) Tools() []agent.ToolDef {
@@ -170,6 +178,9 @@ func (r *Runtime) Tools() []agent.ToolDef {
 			continue
 		}
 		if item.Name() == "question" && r.env.Ask == nil {
+			continue
+		}
+		if item.Name() == "cancel" && r.env.Jobs == nil && r.cancelSubagent == nil {
 			continue
 		}
 		out = append(out, item.Definition())
@@ -259,6 +270,7 @@ func (r *Runtime) envFor(callID string) Env {
 	env.Search = r.search
 	env.Skill = r.skill
 	env.Subagent = r.subagent
+	env.CancelSubagent = r.cancelSubagent
 	if r.backup != nil {
 		backup := r.backup
 		conversationID := r.env.ConversationID

@@ -342,7 +342,7 @@ func TestToolSchemas(t *testing.T) {
 	env := testEnv(t)
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	defs := runtime.Tools()
-	if len(defs) != 11 {
+	if len(defs) != 12 {
 		t.Fatalf("%d tools", len(defs))
 	}
 	names := map[string]bool{}
@@ -352,7 +352,7 @@ func TestToolSchemas(t *testing.T) {
 			t.Errorf("tool %q schema: %s", def.Name, def.Parameters)
 		}
 	}
-	if !names["webfetch"] || !names["batch"] {
+	if !names["webfetch"] || !names["batch"] || !names["patch"] {
 		t.Errorf("tools %v", names)
 	}
 	if names["question"] {
@@ -361,13 +361,17 @@ func TestToolSchemas(t *testing.T) {
 	if names["subagent"] {
 		t.Error("subagent offered without a handler")
 	}
+	if names["cancel"] {
+		t.Error("cancel offered without background work")
+	}
 	runtime.SetQuestionHandler(func(context.Context, []QuestionPrompt) ([][]string, error) { return nil, nil })
 	runtime.SetSubagentHandler(func(context.Context, SubagentRequest) (string, error) { return "", nil })
+	runtime.SetCancelSubagentHandler(func(string) CancelOutcome { return OutcomeMissing })
 	found := map[string]bool{}
 	for _, def := range runtime.Tools() {
 		found[def.Name] = true
 	}
-	if !found["question"] || !found["subagent"] {
+	if !found["question"] || !found["subagent"] || !found["cancel"] {
 		t.Errorf("handlers did not add tools %v", found)
 	}
 }

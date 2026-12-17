@@ -1440,6 +1440,30 @@ func (msgs Messages) ToolEdit() string {
 	return Catalog.Format(msgs.locale, "toolEdit", nil)
 }
 
+// ToolPatch says "补丁"
+// in the language the app shows.
+func ToolPatch() string {
+	return i18n.Say(func(l string) string { return In(l).ToolPatch() })
+}
+
+// ToolPatch says "补丁"
+// in the language of msgs.
+func (msgs Messages) ToolPatch() string {
+	return Catalog.Format(msgs.locale, "toolPatch", nil)
+}
+
+// ToolCancel says "取消"
+// in the language the app shows.
+func ToolCancel() string {
+	return i18n.Say(func(l string) string { return In(l).ToolCancel() })
+}
+
+// ToolCancel says "取消"
+// in the language of msgs.
+func (msgs Messages) ToolCancel() string {
+	return Catalog.Format(msgs.locale, "toolCancel", nil)
+}
+
 // ToolWrite says "写入"
 // in the language the app shows.
 func ToolWrite() string {
