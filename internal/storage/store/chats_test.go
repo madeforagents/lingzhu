@@ -1,6 +1,8 @@
 package store
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,6 +121,9 @@ func TestQueueAndSummaryRoundTrip(t *testing.T) {
 	conv.Queued = []string{"接着改测试", "再看一眼 README"}
 	conv.Summary = "Earlier: fixed the store schema."
 	conv.SummaryCutoff = 12
+	conv.NativeWindow = []json.RawMessage{json.RawMessage(`{"type":"compaction","id":"cmp_1","encrypted_content":"sekrit"}`)}
+	conv.NativeProvider = "openai"
+	conv.NativeModel = "gpt-5-mini"
 	conv.Messages = []*agent.Message{
 		{ID: 12, Role: agent.RoleUser, Text: "old", Done: true},
 		{ID: 13, Role: agent.RoleUser, Text: "new", Done: true},
@@ -145,6 +150,10 @@ func TestQueueAndSummaryRoundTrip(t *testing.T) {
 	}
 	if back.Summary != conv.Summary || back.SummaryCutoff != conv.SummaryCutoff {
 		t.Errorf("summary %q cutoff %d", back.Summary, back.SummaryCutoff)
+	}
+	if len(back.NativeWindow) != 1 || !strings.Contains(string(back.NativeWindow[0]), "sekrit") ||
+		back.NativeProvider != "openai" || back.NativeModel != "gpt-5-mini" {
+		t.Errorf("native window %s %q %q", back.NativeWindow, back.NativeProvider, back.NativeModel)
 	}
 }
 

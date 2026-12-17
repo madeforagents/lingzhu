@@ -105,6 +105,8 @@ const (
 	NoticeBackground = "background"
 	// NoticeSubagent is a background subagent that ended.
 	NoticeSubagent = "subagent"
+	// NoticeGoal is a goal loop event.
+	NoticeGoal = "goal"
 )
 
 // Notice outcomes.
@@ -223,6 +225,8 @@ type Message struct {
 	ToolCallID string
 	Meta       *MessageMeta
 	Images     []string
+	// NativeItems carries a provider-made compaction window verbatim in a history copy; transports that cannot replay it skip it.
+	NativeItems []json.RawMessage
 }
 
 // NoticeCard is what a quiet notice row draws: a status line, the command it ran, and the call it came from.
@@ -271,6 +275,11 @@ type Chunk struct {
 // Model answers a conversation's messages, streaming its reply.
 type Model interface {
 	Stream(ctx context.Context, messages []Message, tools []ToolDef) (<-chan Chunk, error)
+}
+
+// NativeCompactor summarizes a window on the provider itself and returns the replacement window to replay.
+type NativeCompactor interface {
+	CompactNative(ctx context.Context, messages []Message, tools []ToolDef, keepTokens int) ([]json.RawMessage, *TokenUsage, error)
 }
 
 // InstructionSnapshot is the instructions a step runs under and the digest of each file they came from.
@@ -338,4 +347,6 @@ type SendOptions struct {
 	MCPInstructions string
 	// OnFinish runs once when the reply is over, however it ended, so the app can save it without saving every step in between.
 	OnFinish func()
+	// NativeCompactor, when the model supports provider-side compaction, summarizes natively instead of with a local prompt.
+	NativeCompactor NativeCompactor
 }

@@ -116,7 +116,7 @@ func TestCompactClearsMediaCap(t *testing.T) {
 	conv.mediaCapped = true
 	conv.mediaImages = 1
 	conv.mediaBytes = 1
-	if compacted, possible := conv.compact(t.Context(), SendOptions{Model: &compactModel{summary: "summary"}}, 100_000, 30); !compacted || !possible {
+	if compacted, possible := conv.compact(t.Context(), SendOptions{Model: &compactModel{summary: "summary"}}, 100_000, 30, nil); !compacted || !possible {
 		t.Fatalf("compacted %v possible %v", compacted, possible)
 	}
 	if conv.mediaCapped {

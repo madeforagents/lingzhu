@@ -9,13 +9,18 @@ import (
 // The tool forwards its task to the handler and reports the reply; without a handler it refuses.
 func TestSubagentTool(t *testing.T) {
 	env := testEnv(t)
+	var seen SubagentRequest
 	handler := func(_ context.Context, req SubagentRequest) (string, error) {
+		seen = req
 		return "report on " + req.Task, nil
 	}
 	env.Subagent = handler
-	out := runTool(t, Subagent{}, env, subagentInput{Task: "the layout", Description: "layout"}).Output
+	out := runTool(t, Subagent{}, env, subagentInput{Task: "the layout", Description: "layout", SessionID: "sub_kept"}).Output
 	if out != "report on the layout" {
 		t.Errorf("output %q", out)
+	}
+	if seen.SessionID != "sub_kept" {
+		t.Errorf("handler sessionID %q", seen.SessionID)
 	}
 	requests, err := (Subagent{}).Requests([]byte(`{"task":"the layout"}`), env)
 	if err != nil || len(requests) != 1 || requests[0].Action != "subagent" {

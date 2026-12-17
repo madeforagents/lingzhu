@@ -2388,6 +2388,150 @@ func (msgs Messages) QuestionSkip() string {
 	return Catalog.Format(msgs.locale, "questionSkip", nil)
 }
 
+// GoalCommand says "持续工作直到目标完成 [pause|resume|clear]"
+// in the language the app shows.
+func GoalCommand() string {
+	return i18n.Say(func(l string) string { return In(l).GoalCommand() })
+}
+
+// GoalCommand says "持续工作直到目标完成 [pause|resume|clear]"
+// in the language of msgs.
+func (msgs Messages) GoalCommand() string {
+	return Catalog.Format(msgs.locale, "goalCommand", nil)
+}
+
+// GoalUsage says "用法：/goal <目标> | pause | resume | clear"
+// in the language the app shows.
+func GoalUsage() string {
+	return i18n.Say(func(l string) string { return In(l).GoalUsage() })
+}
+
+// GoalUsage says "用法：/goal <目标> | pause | resume | clear"
+// in the language of msgs.
+func (msgs Messages) GoalUsage() string {
+	return Catalog.Format(msgs.locale, "goalUsage", nil)
+}
+
+// GoalNone says "尚未设置目标。"
+// in the language the app shows.
+func GoalNone() string {
+	return i18n.Say(func(l string) string { return In(l).GoalNone() })
+}
+
+// GoalNone says "尚未设置目标。"
+// in the language of msgs.
+func (msgs Messages) GoalNone() string {
+	return Catalog.Format(msgs.locale, "goalNone", nil)
+}
+
+// GoalNoActive says "没有进行中的目标可以暂停。"
+// in the language the app shows.
+func GoalNoActive() string {
+	return i18n.Say(func(l string) string { return In(l).GoalNoActive() })
+}
+
+// GoalNoActive says "没有进行中的目标可以暂停。"
+// in the language of msgs.
+func (msgs Messages) GoalNoActive() string {
+	return Catalog.Format(msgs.locale, "goalNoActive", nil)
+}
+
+// GoalNoPaused says "没有已暂停的目标可以恢复。"
+// in the language the app shows.
+func GoalNoPaused() string {
+	return i18n.Say(func(l string) string { return In(l).GoalNoPaused() })
+}
+
+// GoalNoPaused says "没有已暂停的目标可以恢复。"
+// in the language of msgs.
+func (msgs Messages) GoalNoPaused() string {
+	return Catalog.Format(msgs.locale, "goalNoPaused", nil)
+}
+
+// GoalTooLong says "目标太长了。"
+// in the language the app shows.
+func GoalTooLong() string {
+	return i18n.Say(func(l string) string { return In(l).GoalTooLong() })
+}
+
+// GoalTooLong says "目标太长了。"
+// in the language of msgs.
+func (msgs Messages) GoalTooLong() string {
+	return Catalog.Format(msgs.locale, "goalTooLong", nil)
+}
+
+// GoalActive says "目标进行中"
+// in the language the app shows.
+func GoalActive() string {
+	return i18n.Say(func(l string) string { return In(l).GoalActive() })
+}
+
+// GoalActive says "目标进行中"
+// in the language of msgs.
+func (msgs Messages) GoalActive() string {
+	return Catalog.Format(msgs.locale, "goalActive", nil)
+}
+
+// GoalPaused says "目标已暂停"
+// in the language the app shows.
+func GoalPaused() string {
+	return i18n.Say(func(l string) string { return In(l).GoalPaused() })
+}
+
+// GoalPaused says "目标已暂停"
+// in the language of msgs.
+func (msgs Messages) GoalPaused() string {
+	return Catalog.Format(msgs.locale, "goalPaused", nil)
+}
+
+// GoalAchieved says "目标已完成"
+// in the language the app shows.
+func GoalAchieved() string {
+	return i18n.Say(func(l string) string { return In(l).GoalAchieved() })
+}
+
+// GoalAchieved says "目标已完成"
+// in the language of msgs.
+func (msgs Messages) GoalAchieved() string {
+	return Catalog.Format(msgs.locale, "goalAchieved", nil)
+}
+
+// CompactCommand says "压缩对话历史"
+// in the language the app shows.
+func CompactCommand() string {
+	return i18n.Say(func(l string) string { return In(l).CompactCommand() })
+}
+
+// CompactCommand says "压缩对话历史"
+// in the language of msgs.
+func (msgs Messages) CompactCommand() string {
+	return Catalog.Format(msgs.locale, "compactCommand", nil)
+}
+
+// CompactBusy says "回复进行中，结束后才能压缩。"
+// in the language the app shows.
+func CompactBusy() string {
+	return i18n.Say(func(l string) string { return In(l).CompactBusy() })
+}
+
+// CompactBusy says "回复进行中，结束后才能压缩。"
+// in the language of msgs.
+func (msgs Messages) CompactBusy() string {
+	return Catalog.Format(msgs.locale, "compactBusy", nil)
+}
+
+// CompactNothing says "暂时没有可压缩的内容。"
+// in the language the app shows.
+func CompactNothing() string {
+	return i18n.Say(func(l string) string { return In(l).CompactNothing() })
+}
+
+// CompactNothing says "暂时没有可压缩的内容。"
+// in the language of msgs.
+func (msgs Messages) CompactNothing() string {
+	return Catalog.Format(msgs.locale, "compactNothing", nil)
+}
+
 // CompactionDone says "上下文已压缩"
 // in the language the app shows.
 func CompactionDone() string {

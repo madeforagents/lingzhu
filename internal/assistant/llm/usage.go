@@ -21,6 +21,12 @@ type usagePayload struct {
 	CompletionTokensDetails *struct {
 		ReasoningTokens int `json:"reasoning_tokens"`
 	} `json:"completion_tokens_details"`
+	InputTokensDetails *struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"input_tokens_details"`
+	OutputTokensDetails *struct {
+		ReasoningTokens int `json:"reasoning_tokens"`
+	} `json:"output_tokens_details"`
 }
 
 // tokenUsage maps a provider's usage object to the counts the app keeps.
@@ -39,9 +45,15 @@ func tokenUsage(raw *usagePayload) *agent.TokenUsage {
 	if raw.CompletionTokensDetails != nil && raw.CompletionTokensDetails.ReasoningTokens != 0 {
 		usage.Reasoning = raw.CompletionTokensDetails.ReasoningTokens
 	}
+	if raw.OutputTokensDetails != nil && raw.OutputTokensDetails.ReasoningTokens != 0 {
+		usage.Reasoning = raw.OutputTokensDetails.ReasoningTokens
+	}
 	usage.CacheRead = firstCount(raw.CacheReadInputTokens, raw.PromptCacheHitTokens, raw.CachedTokens)
 	if raw.PromptTokensDetails != nil && raw.PromptTokensDetails.CachedTokens != 0 {
 		usage.CacheRead = raw.PromptTokensDetails.CachedTokens
+	}
+	if raw.InputTokensDetails != nil && raw.InputTokensDetails.CachedTokens != 0 {
+		usage.CacheRead = raw.InputTokensDetails.CachedTokens
 	}
 	usage.CacheWrite = firstCount(raw.CacheCreationInputTokens, raw.CacheWriteInputTokens)
 	return usage

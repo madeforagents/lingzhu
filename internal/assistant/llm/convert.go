@@ -112,6 +112,9 @@ func (c *Client) requestBody(messages []agent.Message, tools []agent.ToolDef) (c
 		}
 	}
 	for _, m := range messages {
+		if len(m.NativeItems) > 0 {
+			continue
+		}
 		role := "user"
 		switch m.Role {
 		case agent.RoleAssistant:

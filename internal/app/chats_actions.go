@@ -226,6 +226,8 @@ func (a *App) sendOptions(conv *agent.Conversation, post func(func())) agent.Sen
 		OnMessage: func(position int, message *agent.Message) { a.saveMessage(conv.ID, position, message) },
 		OnStep:    func(step *agent.Step) { a.saveStep(conv.ID, step) },
 		OnFinish:  func() { a.finishTurn(conv, post != nil) },
+		// NativeCompactor: provider-side compaction for capable models, local summary otherwise.
+		NativeCompactor: a.nativeCompactorFor(conv),
 	}
 }
 
@@ -260,6 +262,8 @@ func (a *App) deleteChatForever(id uint64) {
 	}
 	target := a.chats[idx]
 	target.Stop()
+	a.clearGoal(id)
+	a.dropSubagentChildren(id)
 	a.queues.Clear(id)
 	a.dropDraftSave(id)
 	a.forgetAttention(id)
@@ -368,6 +372,7 @@ func (a *App) finishTurn(conv *agent.Conversation, async bool) {
 		}
 		if !conv.Busy() {
 			a.turnFinished(conv)
+			a.goalIdle(conv)
 		}
 	})
 }

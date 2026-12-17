@@ -100,6 +100,9 @@ func (s *Store) upgrade() error {
 		{"instructions_text", `ALTER TABLE conversations ADD COLUMN instructions_text TEXT NOT NULL DEFAULT ''`},
 		{"skills_base", `ALTER TABLE conversations ADD COLUMN skills_base TEXT NOT NULL DEFAULT ''`},
 		{"skills_text", `ALTER TABLE conversations ADD COLUMN skills_text TEXT NOT NULL DEFAULT ''`},
+		{"native_window", `ALTER TABLE conversations ADD COLUMN native_window TEXT NOT NULL DEFAULT ''`},
+		{"native_provider", `ALTER TABLE conversations ADD COLUMN native_provider TEXT NOT NULL DEFAULT ''`},
+		{"native_model", `ALTER TABLE conversations ADD COLUMN native_model TEXT NOT NULL DEFAULT ''`},
 	} {
 		var have int
 		if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('conversations') WHERE name = ?`, column.name).Scan(&have); err != nil {

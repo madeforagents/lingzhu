@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -43,7 +45,7 @@ func TestCompact(t *testing.T) {
 		)
 	}
 	model := &compactModel{summary: "The first question was answered."}
-	if compacted, possible := conv.compact(context.Background(), SendOptions{Model: model}, 100_000, 30); !compacted || !possible {
+	if compacted, possible := conv.compact(context.Background(), SendOptions{Model: model}, 100_000, 30, nil); !compacted || !possible {
 		t.Fatalf("compacted %v possible %v", compacted, possible)
 	}
 	if conv.Summary != model.summary || conv.SummaryCutoff != 2 {
@@ -253,6 +255,138 @@ func TestCompactIfNeededUsesTargetWithoutWindow(t *testing.T) {
 	}
 	if conv.Summary == "" {
 		t.Error("no summary")
+	}
+}
+
+// fakeNativeCompactor records its window and answers with a canned provider window.
+type fakeNativeCompactor struct {
+	err   error
+	calls int
+	seen  []Message
+}
+
+func (f *fakeNativeCompactor) CompactNative(_ context.Context, messages []Message, _ []ToolDef, _ int) ([]json.RawMessage, *TokenUsage, error) {
+	f.calls++
+	f.seen = messages
+	if f.err != nil {
+		return nil, nil, f.err
+	}
+	return []json.RawMessage{
+		json.RawMessage(`{"type":"message","role":"user","content":[{"type":"input_text","text":"question 3"}]}`),
+		json.RawMessage(`{"type":"compaction","id":"cmp_1","encrypted_content":"sekrit"}`),
+	}, &TokenUsage{Input: 10, Output: 2}, nil
+}
+
+// compactedConversation is the three-exchange conversation the compaction tests share.
+func compactedConversation() *Conversation {
+	conv := NewConversation(1)
+	for i := 1; i <= 3; i++ {
+		conv.Messages = append(conv.Messages,
+			&Message{ID: uint64(i*2 - 1), Role: RoleUser, Text: "question " + string(rune('0'+i)), Done: true},
+			&Message{ID: uint64(i * 2), Role: RoleAssistant, Text: "answer " + string(rune('0'+i)), Done: true},
+		)
+	}
+	return conv
+}
+
+// A manual compact summarizes on demand even with no budget pressure, and refuses while busy.
+func TestCompactNow(t *testing.T) {
+	conv := compactedConversation()
+	model := &compactModel{summary: "The first question was answered."}
+	if !conv.CompactNow(context.Background(), SendOptions{Model: model}) {
+		t.Fatal("manual compact did not run")
+	}
+	if conv.Summary != model.summary || conv.SummaryCutoff != 2 {
+		t.Errorf("summary %q cutoff %d", conv.Summary, conv.SummaryCutoff)
+	}
+	if conv.Compacting {
+		t.Error("still compacting after manual compact")
+	}
+	busy := compactedConversation()
+	busy.Compacting = true
+	if busy.CompactNow(context.Background(), SendOptions{Model: model}) {
+		t.Error("manual compact ran while busy")
+	}
+}
+
+// A native compaction keeps the provider window and replays it in place of the folded turns.
+func TestCompactNative(t *testing.T) {
+	conv := compactedConversation()
+	conv.ModelProvider = "openai"
+	conv.ModelID = "gpt-5-mini"
+	model := &compactModel{summary: "must not be used"}
+	native := &fakeNativeCompactor{}
+	opts := SendOptions{
+		Model:           model,
+		NativeCompactor: native,
+		Request:         MessageRequest{Provider: "openai", Model: "gpt-5-mini"},
+	}
+	if !conv.CompactNow(context.Background(), opts) {
+		t.Fatal("native compact did not run")
+	}
+	if len(model.requests) != 0 {
+		t.Errorf("local summarizer ran %d times", len(model.requests))
+	}
+	if conv.Summary != "" || len(conv.NativeWindow) != 2 || conv.NativeModel != "gpt-5-mini" {
+		t.Errorf("summary %q window %d model %q", conv.Summary, len(conv.NativeWindow), conv.NativeModel)
+	}
+	if native.calls != 1 || len(native.seen) == 0 || native.seen[0].Text != "question 1" {
+		t.Errorf("native saw %+v", native.seen)
+	}
+	var carrier *Message
+	joined := ""
+	for i, message := range conv.history("system") {
+		if len(message.NativeItems) > 0 {
+			carrier = &conv.history("system")[i]
+		}
+		joined += message.Text + "\n"
+	}
+	if carrier == nil || len(carrier.NativeItems) != 2 {
+		t.Fatal("history carries no native window")
+	}
+	if strings.Contains(joined, "question 1") || !strings.Contains(joined, "question 3") {
+		t.Errorf("history %q", joined)
+	}
+}
+
+// A native window made by another model is ignored, and the full history returns.
+func TestNativeWindowIgnoredOnOtherModel(t *testing.T) {
+	conv := compactedConversation()
+	conv.ModelProvider = "openai"
+	conv.ModelID = "gpt-5-mini"
+	conv.NativeWindow = []json.RawMessage{json.RawMessage(`{"type":"compaction","id":"cmp_1","encrypted_content":"sekrit"}`)}
+	conv.NativeProvider = "openai"
+	conv.NativeModel = "gpt-5-mini"
+	conv.SummaryCutoff = 2
+	conv.ModelID = "gpt-5"
+	joined := ""
+	for _, message := range conv.history("system") {
+		if len(message.NativeItems) > 0 {
+			t.Fatalf("foreign window replayed: %+v", message.NativeItems)
+		}
+		joined += message.Text + "\n"
+	}
+	if !strings.Contains(joined, "question 1") {
+		t.Errorf("history lost the folded turns: %q", joined)
+	}
+}
+
+// A provider that cannot compact natively falls back to a local summary in the same call.
+func TestCompactNativeFallsBack(t *testing.T) {
+	conv := compactedConversation()
+	conv.ModelProvider = "openai"
+	conv.ModelID = "gpt-5-mini"
+	model := &compactModel{summary: "local summary"}
+	opts := SendOptions{
+		Model:           model,
+		NativeCompactor: &fakeNativeCompactor{err: errors.New("unsupported")},
+		Request:         MessageRequest{Provider: "openai", Model: "gpt-5-mini"},
+	}
+	if !conv.CompactNow(context.Background(), opts) {
+		t.Fatal("fallback compact did not run")
+	}
+	if conv.Summary != "local summary" || len(conv.NativeWindow) != 0 {
+		t.Errorf("summary %q window %d", conv.Summary, len(conv.NativeWindow))
 	}
 }
 

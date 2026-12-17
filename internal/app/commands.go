@@ -44,6 +44,8 @@ var builtinCommands = []builtinCommand{
 	{Name: "mcp", Description: func(t locales.Messages) string { return t.McpServers() }, Run: func(a *App, _ *agent.Conversation) { a.openMCPSettings() }},
 	{Name: "preferences", Description: func(t locales.Messages) string { return t.Preferences() }, Run: func(a *App, _ *agent.Conversation) { a.openPreferences() }},
 	{Name: "stop", Description: func(t locales.Messages) string { return t.Stop() }, Run: func(a *App, conv *agent.Conversation) { a.stop(conv) }},
+	{Name: "compact", Description: func(t locales.Messages) string { return t.CompactCommand() }, Run: func(a *App, conv *agent.Conversation) { a.compactNow(conv) }},
+	{Name: "goal", Description: func(t locales.Messages) string { return t.GoalCommand() }, Run: func(a *App, conv *agent.Conversation) { a.goalCommand(conv, "") }},
 }
 
 // commandSuggestion is one slash command the composer offers.
@@ -104,14 +106,19 @@ func (a *App) commandSuggestions(conv *agent.Conversation, query string) []comma
 		}
 		out = append(out, commandSuggestion{Name: name, Description: custom[name].Description})
 	}
-	if len(out) > 10 {
-		out = out[:10]
+	if len(out) > 16 {
+		out = out[:16]
 	}
 	return out
 }
 
 // runBuiltinCommand runs a prompt that is exactly one app action and reports whether it was one.
 func (a *App) runBuiltinCommand(conv *agent.Conversation, text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if strings.HasPrefix(trimmed, "/goal") && (len(trimmed) == len("/goal") || trimmed[len("/goal")] == ' ' || trimmed[len("/goal")] == '\t') {
+		a.goalCommand(conv, strings.TrimSpace(trimmed[len("/goal"):]))
+		return true
+	}
 	name, ok := commandName(text)
 	if !ok {
 		return false

@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -207,7 +209,7 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 	keep := compactKeepTokens(budget)
 	for attempt := range 3 {
 		use := max(keep>>attempt, 500)
-		compacted, possible := conv.compact(ctx, opts, budget, use)
+		compacted, possible := conv.compact(ctx, opts, budget, use, tools)
 		if !possible {
 			continue
 		}
@@ -226,11 +228,51 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 	return changed
 }
 
+// CompactNow summarizes older turns on demand, ahead of any budget pressure.
+func (conv *Conversation) CompactNow(ctx context.Context, opts SendOptions) bool {
+	if conv.Busy() || opts.Model == nil {
+		return false
+	}
+	budget := conv.contextBudget(opts)
+	if budget <= 0 {
+		budget = 32_000
+	}
+	conv.Compacting = true
+	if opts.Post != nil {
+		opts.Post(func() {})
+	}
+	defer func() {
+		conv.Compacting = false
+		if opts.Post != nil {
+			opts.Post(func() {})
+		}
+	}()
+	var tools []ToolDef
+	if opts.Tools != nil {
+		tools = opts.Tools.Tools()
+	}
+	keep := compactKeepTokens(budget)
+	for attempt := range 3 {
+		compacted, possible := conv.compact(ctx, opts, budget, max(keep>>attempt, 500), tools)
+		if compacted {
+			conv.ContextTokens = conv.requestTokens(conv.historyFor("", opts.MediaBudget), tools, opts)
+			return true
+		}
+		if possible {
+			return false
+		}
+	}
+	return false
+}
+
 // compact summarizes the messages before the recent tail. possible is false when there is nothing old enough to summarize.
-func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget, keep int) (compacted, possible bool) {
+func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget, keep int, tools []ToolDef) (compacted, possible bool) {
 	cutoff := cutoffForBudget(conv.Messages, conv.SummaryCutoff, keep)
 	if cutoff <= conv.SummaryCutoff {
 		return false, false
+	}
+	if opts.NativeCompactor != nil && conv.compactNative(ctx, opts, cutoff, keep, tools) {
+		return true, true
 	}
 	transcript := conv.compactionTranscript(cutoff, budget)
 	if strings.TrimSpace(transcript) == "" {
@@ -281,9 +323,83 @@ func (conv *Conversation) compact(ctx context.Context, opts SendOptions, budget,
 	}
 	conv.Summary = clipRunes(text, compactMaxSummaryChars)
 	conv.SummaryCutoff = cutoff
+	conv.NativeWindow = nil
+	conv.NativeProvider = ""
+	conv.NativeModel = ""
 	conv.clearMediaCap()
 	conv.UpdatedAt = time.Now()
 	return true, true
+}
+
+// compactNative asks the provider to compact natively and keeps its window. It reports false so a local summary can still run.
+func (conv *Conversation) compactNative(ctx context.Context, opts SendOptions, cutoff uint64, keep int, tools []ToolDef) bool {
+	modelStep := NewStep(StepCompaction, 0, opts.Request)
+	emitStep(opts, modelStep)
+	window, usage, err := opts.NativeCompactor.CompactNative(ctx, conv.windowMessages(), tools, keep)
+	if err == nil && len(window) == 0 {
+		err = errors.New("provider returned no compaction window")
+	}
+	if err != nil {
+		modelStep.Fail(err)
+		emitStep(opts, modelStep)
+		return false
+	}
+	if usage != nil {
+		modelStep.MergeResponse(&ResponseMeta{Tokens: usage})
+	}
+	modelStep.Complete()
+	priceStep(opts, modelStep)
+	emitStep(opts, modelStep)
+	conv.NativeWindow = window
+	conv.NativeProvider = opts.Request.Provider
+	conv.NativeModel = opts.Request.Model
+	conv.Summary = ""
+	conv.SummaryCutoff = cutoff
+	conv.clearMediaCap()
+	conv.UpdatedAt = time.Now()
+	return true
+}
+
+// windowMessages copies the conversation as a provider sees it, with any earlier compaction in place and no system prompt.
+func (conv *Conversation) windowMessages() []Message {
+	out := make([]Message, 0, len(conv.Messages)+1)
+	native := conv.nativeUsable()
+	if native {
+		out = append(out, Message{Role: RoleSystem, NativeItems: append([]json.RawMessage(nil), conv.NativeWindow...)})
+	} else if conv.Summary != "" {
+		out = append(out, Message{Role: RoleSystem, Text: "# Previous conversation summary\n" + conv.Summary})
+	}
+	compacted := native || conv.Summary != ""
+	for _, m := range conv.Messages {
+		if compacted && m.ID <= conv.SummaryCutoff {
+			continue
+		}
+		if m.Role == RoleAssistant && !m.Done {
+			continue
+		}
+		copied := *m
+		copied.SyncParts()
+		if copied.Role == RoleNotice {
+			copied.Role = RoleSystem
+			copied.Parts = nil
+			copied.ToolCalls = nil
+		}
+		out = append(out, copied)
+		if copied.Role != RoleAssistant || len(copied.ToolCalls) == 0 {
+			continue
+		}
+		for _, call := range copied.ToolCalls {
+			out = append(out, Message{
+				Role:       RoleTool,
+				ToolCallID: call.ID,
+				Text:       copied.toolOutput(call.ID),
+			})
+			if images := copied.toolImages(call.ID); len(images) > 0 {
+				out = append(out, Message{Role: RoleUser, Images: images})
+			}
+		}
+	}
+	return out
 }
 
 // cutoffForBudget returns the ID of the last message summarized, keeping the newest tail within keep tokens.

@@ -29,21 +29,47 @@ type backgroundSubagent struct {
 	quiet       bool
 }
 
-// subagentHandler runs a task in a fresh read-only conversation under parent.
+// subChild is one subagent conversation kept by session id so a later call can continue it.
+type subChild struct {
+	conv     *agent.Conversation
+	parentID uint64
+	busy     bool
+}
+
+// subagentHandler runs a task in a read-only conversation under parent, continuing the session when one is named.
 func (a *App) subagentHandler(parent *agent.Conversation) func(context.Context, tool.SubagentRequest) (string, error) {
 	return func(ctx context.Context, req tool.SubagentRequest) (string, error) {
-		if req.Background {
-			return a.startBackgroundSubagent(parent, req)
-		}
-		return a.runSubagent(ctx, parent, req.Task, func(line string) {
+		report := func(line string) {
 			agent.ReportToolProgress(ctx, agent.ToolProgress{Output: line})
-		})
+		}
+		if req.SessionID != "" {
+			child, err := a.takeSubagent(parent, req.SessionID)
+			if err != nil {
+				return "", err
+			}
+			return a.runSubagentCall(ctx, parent, req, child, req.SessionID, report)
+		}
+		id := newSubagentID()
+		child := a.registerSubagent(parent, id)
+		return a.runSubagentCall(ctx, parent, req, child, id, report)
 	}
 }
 
-// startBackgroundSubagent registers a detached run and returns at once.
-func (a *App) startBackgroundSubagent(parent *agent.Conversation, req tool.SubagentRequest) (string, error) {
-	id := newSubagentID()
+// runSubagentCall runs one delegation on a registered child, in the foreground or detached.
+func (a *App) runSubagentCall(ctx context.Context, parent *agent.Conversation, req tool.SubagentRequest, child *agent.Conversation, id string, report func(string)) (string, error) {
+	if req.Background {
+		return a.startBackgroundRun(parent, req, child, id)
+	}
+	text, err := a.continueSubagent(ctx, parent, req.Task, report, child)
+	a.finishSubagentRun(id)
+	if err != nil {
+		return "", err
+	}
+	return text + "\n(sessionID: " + id + ")", nil
+}
+
+// startBackgroundRun registers a detached run on child and returns at once.
+func (a *App) startBackgroundRun(parent *agent.Conversation, req tool.SubagentRequest, child *agent.Conversation, id string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	rec := &backgroundSubagent{
 		id: id, parentID: parent.ID, description: req.Description,
@@ -56,16 +82,80 @@ func (a *App) startBackgroundSubagent(parent *agent.Conversation, req tool.Subag
 	a.subagents[id] = rec
 	a.subagentMu.Unlock()
 	go func() {
-		report, err := a.runSubagent(ctx, parent, req.Task, nil)
+		report, err := a.continueSubagent(ctx, parent, req.Task, nil, child)
 		cancel()
+		a.finishSubagentRun(id)
 		a.subagentDone(rec, report, err)
 	}()
 	return fmt.Sprintf("The subagent is working in the background (sessionID: %s). You will receive its report as a background result when it finishes. Do not poll or duplicate its work.", id), nil
 }
 
-// runSubagent sends one task to a child conversation that can only read, and waits for its last reply.
-func (a *App) runSubagent(parentCtx context.Context, parent *agent.Conversation, task string, report func(string)) (string, error) {
+// registerSubagent keeps a fresh child conversation under id, busy until its first run ends.
+func (a *App) registerSubagent(parent *agent.Conversation, id string) *agent.Conversation {
 	child := agent.NewConversation(0)
+	a.subagentMu.Lock()
+	defer a.subagentMu.Unlock()
+	if a.children == nil {
+		a.children = map[string]*subChild{}
+	}
+	if len(a.children) >= 256 {
+		for other, entry := range a.children {
+			if !entry.busy {
+				delete(a.children, other)
+				break
+			}
+		}
+	}
+	a.children[id] = &subChild{conv: child, parentID: parent.ID, busy: true}
+	return child
+}
+
+// takeSubagent claims an idle child for its next run, or says why it cannot run.
+func (a *App) takeSubagent(parent *agent.Conversation, id string) (*agent.Conversation, error) {
+	a.subagentMu.Lock()
+	defer a.subagentMu.Unlock()
+	entry, ok := a.children[id]
+	if !ok || entry.parentID != parent.ID {
+		return nil, fmt.Errorf("unknown subagent session %q", id)
+	}
+	if entry.busy {
+		return nil, fmt.Errorf("subagent %s is still running", id)
+	}
+	entry.busy = true
+	return entry.conv, nil
+}
+
+// finishSubagentRun marks a child idle again once its run ends, keeping it for follow-ups.
+func (a *App) finishSubagentRun(id string) {
+	a.subagentMu.Lock()
+	defer a.subagentMu.Unlock()
+	if entry := a.children[id]; entry != nil {
+		entry.busy = false
+	}
+}
+
+// dropSubagentChildren forgets every subagent a deleted conversation spawned.
+func (a *App) dropSubagentChildren(parentID uint64) {
+	a.subagentMu.Lock()
+	defer a.subagentMu.Unlock()
+	for id, entry := range a.children {
+		if entry.parentID == parentID {
+			delete(a.children, id)
+		}
+	}
+}
+
+// runSubagent sends one task to a fresh child conversation that can only read, and waits for its last reply.
+func (a *App) runSubagent(parentCtx context.Context, parent *agent.Conversation, task string, report func(string)) (string, error) {
+	id := newSubagentID()
+	child := a.registerSubagent(parent, id)
+	text, err := a.continueSubagent(parentCtx, parent, task, report, child)
+	a.finishSubagentRun(id)
+	return text, err
+}
+
+// continueSubagent sends one task to child, which can only read, and waits for its last reply.
+func (a *App) continueSubagent(parentCtx context.Context, parent *agent.Conversation, task string, report func(string), child *agent.Conversation) (string, error) {
 	child.Workspace = parent.Workspace
 	ref := a.modelRef(parent)
 	child.ModelProvider = ref.Provider
@@ -288,6 +378,9 @@ func (a *App) cancelSubagent(conv *agent.Conversation, id string) tool.CancelOut
 		rec.quiet = true
 		rec.cancel()
 		return tool.OutcomeCancelled
+	}
+	if entry, ok := a.children[id]; ok && entry.parentID == conv.ID {
+		return tool.OutcomeFinished
 	}
 	if parentID, ok := a.finishedSubagents[id]; ok && parentID == conv.ID {
 		return tool.OutcomeFinished

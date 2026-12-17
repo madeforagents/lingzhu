@@ -204,6 +204,16 @@ func (c Config) ChatURL() string {
 	return base + slash(path)
 }
 
+// ResponsesURL is where Responses API requests go, derived from the base URL.
+func (c Config) ResponsesURL() string {
+	base := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
+	if base == "" {
+		return ""
+	}
+	base = strings.TrimSuffix(base, "/chat/completions")
+	return base + "/responses"
+}
+
 // ModelsURL is where the model list comes from, or empty when the provider has no model list.
 func (c Config) ModelsURL() string {
 	base := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")

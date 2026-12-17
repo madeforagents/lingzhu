@@ -51,6 +51,15 @@ type App struct {
 	subagents  map[string]*backgroundSubagent
 	// finishedSubagents remembers reported background subagents by parent, so cancel can tell finished from unknown.
 	finishedSubagents map[string]uint64
+	// children keeps subagent conversations by session id so a task can continue the same subagent.
+	children map[string]*subChild
+	// nativeUnsupported remembers provider and model pairs that refused native compaction.
+	nativeMu          sync.Mutex
+	nativeUnsupported map[string]bool
+	// goals holds each conversation's goal loop state; goalTimers holds its wait timers.
+	goalsMu    sync.Mutex
+	goals      map[uint64]*goalState
+	goalTimers map[uint64]*time.Timer
 	// permission and question hold the requests waiting for the user, one at a time.
 	permission pending.Queue[permissionPrompt]
 	question   pending.Queue[questionPrompt]
@@ -176,6 +185,7 @@ func (a *App) Load() {
 	a.loadCatalog()
 	a.cleanToolOutput()
 	a.loadChats()
+	a.loadGoals()
 	a.loadAttachments()
 	a.initDefaultWorkspace()
 	a.preloadInstructions()

@@ -111,6 +111,45 @@ func TestCancelBackgroundSubagent(t *testing.T) {
 	}
 }
 
+// A foreground subagent names its session, and passing that session continues the same conversation.
+func TestSubagentFollowUp(t *testing.T) {
+	a := newTestApp(t)
+	parent := a.current()
+	parent.Workspace = t.TempDir()
+	handler := a.subagentHandler(parent)
+	out, err := handler(context.Background(), tool.SubagentRequest{Task: "first look"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(out, "sessionID: ")
+	if !ok {
+		t.Fatalf("reply %q names no session", out)
+	}
+	id, _, _ := strings.Cut(rest, ")")
+	child := a.children[id]
+	if child == nil {
+		t.Fatalf("no child kept under %s", id)
+	}
+	before := len(child.conv.Messages)
+	out, err = handler(context.Background(), tool.SubagentRequest{Task: "and then?", SessionID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "sessionID: "+id) {
+		t.Errorf("follow-up reply %q", out)
+	}
+	if len(child.conv.Messages) <= before {
+		t.Error("follow-up did not continue the same conversation")
+	}
+	other := &agent.Conversation{ID: parent.ID + 1}
+	if _, err := a.subagentHandler(other)(context.Background(), tool.SubagentRequest{Task: "borrowed", SessionID: id}); err == nil {
+		t.Error("another conversation continued the subagent")
+	}
+	if _, err := handler(context.Background(), tool.SubagentRequest{Task: "lost", SessionID: "sub_missing"}); err == nil {
+		t.Error("unknown session continued")
+	}
+}
+
 // The handler refuses cleanly when no model answers the parent.
 func TestRunSubagentWithoutModel(t *testing.T) {
 	a := New()

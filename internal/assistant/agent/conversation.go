@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -55,6 +56,10 @@ type Conversation struct {
 	// Summary compacts the messages up to SummaryCutoff, which stays in the history so long conversations do not exceed the model's window.
 	Summary       string
 	SummaryCutoff uint64
+	// NativeWindow is a provider-made replacement window for the messages up to SummaryCutoff, stamped with the provider and model that made it; it replays only there.
+	NativeWindow   []json.RawMessage
+	NativeProvider string
+	NativeModel    string
 	// InstructionDigests is the digest of each instruction file the conversation last ran under, so a change can be named once.
 	InstructionDigests map[string]string
 	// InstructionsBase is the project instructions baked into the conversation's system prompt, and InstructionsText is the latest snapshot.
@@ -101,6 +106,9 @@ func (conv *Conversation) PublishView() {
 		Queued:             append([]string(nil), conv.Queued...),
 		Summary:            conv.Summary,
 		SummaryCutoff:      conv.SummaryCutoff,
+		NativeWindow:       append([]json.RawMessage(nil), conv.NativeWindow...),
+		NativeProvider:     conv.NativeProvider,
+		NativeModel:        conv.NativeModel,
 		InstructionDigests: cloneDigests(conv.InstructionDigests),
 		InstructionsBase:   conv.InstructionsBase,
 		InstructionsText:   conv.InstructionsText,
@@ -194,6 +202,12 @@ func (conv *Conversation) ForkAt(id uint64, newID uint64) *Conversation {
 	}
 	if conv.Summary != "" && conv.SummaryCutoff < conv.Messages[idx].ID {
 		forked.Summary = conv.Summary
+		forked.SummaryCutoff = conv.SummaryCutoff
+	}
+	if len(conv.NativeWindow) > 0 && conv.SummaryCutoff < conv.Messages[idx].ID {
+		forked.NativeWindow = append([]json.RawMessage(nil), conv.NativeWindow...)
+		forked.NativeProvider = conv.NativeProvider
+		forked.NativeModel = conv.NativeModel
 		forked.SummaryCutoff = conv.SummaryCutoff
 	}
 	return forked
@@ -376,11 +390,19 @@ func (conv *Conversation) historyFor(prompt string, base MediaBudget) []Message 
 	return conv.historyWithMedia(prompt, conv.effectiveMediaBudget(base))
 }
 
+// nativeUsable reports whether the native window was made by this conversation's current model.
+func (conv *Conversation) nativeUsable() bool {
+	return len(conv.NativeWindow) > 0 && conv.NativeProvider != "" &&
+		conv.NativeProvider == conv.ModelProvider && conv.NativeModel == conv.ModelID
+}
+
 // historyWithMedia copies the messages to send: what a model reads, without what it is about to write. Tool results follow the assistant message that asked for them.
 func (conv *Conversation) historyWithMedia(prompt string, budget MediaBudget) []Message {
 	out := make([]Message, 0, len(conv.Messages)+4)
+	native := conv.nativeUsable()
+	compacted := native || conv.Summary != ""
 	system := prompt
-	if conv.Summary != "" {
+	if conv.Summary != "" && !native {
 		system = strings.TrimSpace(system + "\n\n# Previous conversation summary\n" + conv.Summary)
 	}
 	if system != "" {
@@ -400,6 +422,9 @@ func (conv *Conversation) historyWithMedia(prompt string, budget MediaBudget) []
 		}
 		out = append(out, Message{Role: RoleSystem, Text: "# Skills update\nLoad a skill's full instructions with the skill tool when a task matches one:\n" + text})
 	}
+	if native {
+		out = append(out, Message{Role: RoleSystem, NativeItems: append([]json.RawMessage(nil), conv.NativeWindow...)})
+	}
 	lastUser := -1
 	for i, m := range slices.Backward(conv.Messages) {
 		if m.Role == RoleUser {
@@ -408,8 +433,8 @@ func (conv *Conversation) historyWithMedia(prompt string, budget MediaBudget) []
 		}
 	}
 	for i, m := range conv.Messages {
-		if conv.Summary != "" && m.ID <= conv.SummaryCutoff {
-			if i == lastUser {
+		if compacted && m.ID <= conv.SummaryCutoff {
+			if !native && i == lastUser {
 				out = append(out, Message{Role: RoleUser, Text: summaryContinuation})
 			}
 			continue

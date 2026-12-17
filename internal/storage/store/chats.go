@@ -14,7 +14,8 @@ func (s *Store) LoadChats() (Chats, error) {
 	rows, err := s.db.Query(`SELECT id, title, draft, updated_at,
 		model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary,
 		queued_json, summary, summary_cutoff, instructions_json,
-		instructions_base, instructions_text, skills_base, skills_text, mode, title_custom
+		instructions_base, instructions_text, skills_base, skills_text, mode, title_custom,
+		native_window, native_provider, native_model
 		FROM conversations ORDER BY position`)
 	if err != nil {
 		return Chats{}, err
@@ -44,8 +45,11 @@ func (s *Store) LoadChats() (Chats, error) {
 			skillsText       string
 			mode             string
 			titleCustom      int
+			nativeWindow     string
+			nativeProvider   string
+			nativeModel      string
 		)
-		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff, &instructions, &instructionsBase, &instructionsText, &skillsBase, &skillsText, &mode, &titleCustom); err != nil {
+		if err := rows.Scan(&id, &title, &draft, &updated, &provider, &model, &effort, &sessionID, &workspace, &closed, &temporary, &queued, &summary, &cutoff, &instructions, &instructionsBase, &instructionsText, &skillsBase, &skillsText, &mode, &titleCustom, &nativeWindow, &nativeProvider, &nativeModel); err != nil {
 			rows.Close()
 			return Chats{}, err
 		}
@@ -74,6 +78,9 @@ func (s *Store) LoadChats() (Chats, error) {
 			SkillsText:         skillsText,
 			Mode:               mode,
 			TitleCustom:        titleCustom != 0,
+			NativeWindow:       nativeWindowItems(nativeWindow),
+			NativeProvider:     nativeProvider,
+			NativeModel:        nativeModel,
 		}
 		out.Conversations = append(out.Conversations, conv)
 		byID[id] = conv
@@ -256,8 +263,8 @@ func saveConversationMeta(tx *sql.Tx, conv *agent.Conversation, pos int) error {
 	}
 	_, err = tx.Exec(
 		`INSERT INTO conversations
-		(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff, instructions_json, instructions_base, instructions_text, skills_base, skills_text, mode, title_custom)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, position, title, draft, updated_at, model_provider, model_id, reasoning_effort, session_id, workspace, closed, temporary, queued_json, summary, summary_cutoff, instructions_json, instructions_base, instructions_text, skills_base, skills_text, mode, title_custom, native_window, native_provider, native_model)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			position = excluded.position,
 			title = excluded.title,
@@ -279,14 +286,41 @@ func saveConversationMeta(tx *sql.Tx, conv *agent.Conversation, pos int) error {
 			skills_base = excluded.skills_base,
 			skills_text = excluded.skills_text,
 			mode = excluded.mode,
-			title_custom = excluded.title_custom`,
+			title_custom = excluded.title_custom,
+			native_window = excluded.native_window,
+			native_provider = excluded.native_provider,
+			native_model = excluded.native_model`,
 		conv.ID, pos, conv.Title, conv.Draft, unixNano(conv.UpdatedAt),
 		conv.ModelProvider, conv.ModelID, conv.ReasoningEffort, sessionID, conv.Workspace, boolInt(conv.Closed), boolInt(conv.Temporary),
 		string(queued), conv.Summary, conv.SummaryCutoff, string(instructions),
 		conv.InstructionsBase, conv.InstructionsText, conv.SkillsBase, conv.SkillsText,
-		conv.Mode, boolInt(conv.TitleCustom),
+		conv.Mode, boolInt(conv.TitleCustom), nativeWindowText(conv.NativeWindow), conv.NativeProvider, conv.NativeModel,
 	)
 	return err
+}
+
+// nativeWindowText encodes a compaction window for storage, empty when there is none.
+func nativeWindowText(window []json.RawMessage) string {
+	if len(window) == 0 {
+		return ""
+	}
+	data, err := json.Marshal(window)
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
+// nativeWindowItems decodes a stored compaction window.
+func nativeWindowItems(text string) []json.RawMessage {
+	if text == "" {
+		return nil
+	}
+	var window []json.RawMessage
+	if err := json.Unmarshal([]byte(text), &window); err != nil {
+		return nil
+	}
+	return window
 }
 
 // saveSelected remembers the selected conversation id.

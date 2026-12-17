@@ -50,6 +50,11 @@ func (a *App) modelFor(conv *agent.Conversation) agent.Model {
 	}
 	_, maxOutput := a.modelLimits(conv)
 	client.MaxOutput = maxOutput
+	if conv != nil && len(conv.NativeWindow) > 0 && conv.NativeProvider == ref.Provider && conv.NativeModel == ref.Model {
+		if responses := a.nativeCompactionClient(conv); responses != nil {
+			return responses
+		}
+	}
 	return client
 }
 
