@@ -161,7 +161,7 @@
   "errLoadWorkspaces": "Could not read recent workspaces: ",
   "errSaveWorkspaces": "Could not save recent workspaces: ",
   "working": "Working",
-  "thinking": "Thinking…",
+  "thinking": "Thinking",
   "retrying": "Retrying ({n})…",
   "@retrying": {
     "description": "The timeline status while a refused request is compacted and tried again.",
@@ -170,10 +170,39 @@
     }
   },
   "compacting": "Compacting context…",
+  "waitingApproval": "Waiting for approval",
+  "waitingAnswer": "Waiting for your answer",
+  "waitingShell": "Waiting for shell",
+  "waitingBackground": "Waiting for background work",
+  "waitingSubagent": "Waiting for subagent",
+  "waitingSubagents": "Waiting for subagents",
+  "retryAttempt": "Attempt {n}",
+  "@retryAttempt": {
+    "description": "Which attempt a retry is on, beside the status line.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "retryAttemptWaiting": "Attempt {n} · retrying in {s}s",
+  "@retryAttemptWaiting": {
+    "description": "A retry's attempt number and seconds until the next try.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" },
+      "s": { "type": "int", "example": "5" }
+    }
+  },
+  "retryAttemptNow": "Attempt {n} · retrying",
+  "@retryAttemptNow": {
+    "description": "A retry's attempt number while it tries now.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
   "toolStreaming": "writing",
   "toolRunning": "running",
   "toolFailed": "Failed",
   "toolCanceled": "Stopped",
+  "interrupted": "Interrupted",
   "toolDenied": "Denied",
   "toolDismissed": "Dismissed",
   "toolRead": "Read",
@@ -417,6 +446,8 @@
       "n": { "type": "int", "example": "3" }
     }
   },
+  "toolGroupFilesNounOne": "file",
+  "toolGroupFilesNounOther": "files",
   "toolGroupCommandsOne": "{n} command",
   "@toolGroupCommandsOne": {
     "description": "The number of commands in a tool group label.",
@@ -431,6 +462,8 @@
       "n": { "type": "int", "example": "2" }
     }
   },
+  "toolGroupCommandsNounOne": "command",
+  "toolGroupCommandsNounOther": "commands",
   "toolGroupTimesOne": "{n} time",
   "@toolGroupTimesOne": {
     "description": "The number of searches in a tool group label.",
@@ -445,6 +478,8 @@
       "n": { "type": "int", "example": "2" }
     }
   },
+  "toolGroupTimesNounOne": "time",
+  "toolGroupTimesNounOther": "times",
   "toolGroupToolsOne": "{n} tool",
   "@toolGroupToolsOne": {
     "description": "The number of other tools in a tool group label.",
@@ -459,6 +494,8 @@
       "n": { "type": "int", "example": "2" }
     }
   },
+  "toolGroupToolsNounOne": "tool",
+  "toolGroupToolsNounOther": "tools",
   "toolLimit": "The tool call limit was reached, so the reply stopped.",
   "permissionTitle": "Approval needed",
   "permissionRead": "Read a file",

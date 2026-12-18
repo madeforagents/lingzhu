@@ -1356,13 +1356,13 @@ func (msgs Messages) Working() string {
 	return Catalog.Format(msgs.locale, "working", nil)
 }
 
-// Thinking says "思考中…"
+// Thinking says "思考中"
 // in the language the app shows.
 func Thinking() string {
 	return Catalog.Say("thinking", nil)
 }
 
-// Thinking says "思考中…"
+// Thinking says "思考中"
 // in the language of msgs.
 func (msgs Messages) Thinking() string {
 	return Catalog.Format(msgs.locale, "thinking", nil)
@@ -1394,6 +1394,126 @@ func Compacting() string {
 // in the language of msgs.
 func (msgs Messages) Compacting() string {
 	return Catalog.Format(msgs.locale, "compacting", nil)
+}
+
+// WaitingApproval says "等待批准"
+// in the language the app shows.
+func WaitingApproval() string {
+	return Catalog.Say("waitingApproval", nil)
+}
+
+// WaitingApproval says "等待批准"
+// in the language of msgs.
+func (msgs Messages) WaitingApproval() string {
+	return Catalog.Format(msgs.locale, "waitingApproval", nil)
+}
+
+// WaitingAnswer says "等待你的回答"
+// in the language the app shows.
+func WaitingAnswer() string {
+	return Catalog.Say("waitingAnswer", nil)
+}
+
+// WaitingAnswer says "等待你的回答"
+// in the language of msgs.
+func (msgs Messages) WaitingAnswer() string {
+	return Catalog.Format(msgs.locale, "waitingAnswer", nil)
+}
+
+// WaitingShell says "等待 Shell"
+// in the language the app shows.
+func WaitingShell() string {
+	return Catalog.Say("waitingShell", nil)
+}
+
+// WaitingShell says "等待 Shell"
+// in the language of msgs.
+func (msgs Messages) WaitingShell() string {
+	return Catalog.Format(msgs.locale, "waitingShell", nil)
+}
+
+// WaitingBackground says "正在等待后台任务完成"
+// in the language the app shows.
+func WaitingBackground() string {
+	return Catalog.Say("waitingBackground", nil)
+}
+
+// WaitingBackground says "正在等待后台任务完成"
+// in the language of msgs.
+func (msgs Messages) WaitingBackground() string {
+	return Catalog.Format(msgs.locale, "waitingBackground", nil)
+}
+
+// WaitingSubagent says "正在等待子智能体"
+// in the language the app shows.
+func WaitingSubagent() string {
+	return Catalog.Say("waitingSubagent", nil)
+}
+
+// WaitingSubagent says "正在等待子智能体"
+// in the language of msgs.
+func (msgs Messages) WaitingSubagent() string {
+	return Catalog.Format(msgs.locale, "waitingSubagent", nil)
+}
+
+// WaitingSubagents says "正在等待子智能体"
+// in the language the app shows.
+func WaitingSubagents() string {
+	return Catalog.Say("waitingSubagents", nil)
+}
+
+// WaitingSubagents says "正在等待子智能体"
+// in the language of msgs.
+func (msgs Messages) WaitingSubagents() string {
+	return Catalog.Format(msgs.locale, "waitingSubagents", nil)
+}
+
+// RetryAttempt says "第 {n} 次尝试"
+// in the language the app shows.
+//
+// Which attempt a retry is on, beside the status line.
+func RetryAttempt(n int) string {
+	return Catalog.Say("retryAttempt", map[string]any{"n": n})
+}
+
+// RetryAttempt says "第 {n} 次尝试"
+// in the language of msgs.
+//
+// Which attempt a retry is on, beside the status line.
+func (msgs Messages) RetryAttempt(n int) string {
+	return Catalog.Format(msgs.locale, "retryAttempt", map[string]any{"n": n})
+}
+
+// RetryAttemptWaiting says "第 {n} 次尝试 · {s} 秒后重试"
+// in the language the app shows.
+//
+// A retry's attempt number and seconds until the next try.
+func RetryAttemptWaiting(n int, s int) string {
+	return Catalog.Say("retryAttemptWaiting", map[string]any{"n": n, "s": s})
+}
+
+// RetryAttemptWaiting says "第 {n} 次尝试 · {s} 秒后重试"
+// in the language of msgs.
+//
+// A retry's attempt number and seconds until the next try.
+func (msgs Messages) RetryAttemptWaiting(n int, s int) string {
+	return Catalog.Format(msgs.locale, "retryAttemptWaiting", map[string]any{"n": n, "s": s})
+}
+
+// RetryAttemptNow says "第 {n} 次尝试 · 正在重试"
+// in the language the app shows.
+//
+// A retry's attempt number while it tries now.
+func RetryAttemptNow(n int) string {
+	return Catalog.Say("retryAttemptNow", map[string]any{"n": n})
+}
+
+// RetryAttemptNow says "第 {n} 次尝试 · 正在重试"
+// in the language of msgs.
+//
+// A retry's attempt number while it tries now.
+func (msgs Messages) RetryAttemptNow(n int) string {
+	return Catalog.Format(msgs.locale, "retryAttemptNow", map[string]any{"n": n})
 }
 
 // ToolStreaming says "输入中"
@@ -1442,6 +1562,18 @@ func ToolCanceled() string {
 // in the language of msgs.
 func (msgs Messages) ToolCanceled() string {
 	return Catalog.Format(msgs.locale, "toolCanceled", nil)
+}
+
+// Interrupted says "已中断"
+// in the language the app shows.
+func Interrupted() string {
+	return Catalog.Say("interrupted", nil)
+}
+
+// Interrupted says "已中断"
+// in the language of msgs.
+func (msgs Messages) Interrupted() string {
+	return Catalog.Format(msgs.locale, "interrupted", nil)
 }
 
 // ToolDenied says "已拒绝"
@@ -3028,6 +3160,30 @@ func (msgs Messages) ToolGroupFilesOther(n int) string {
 	return Catalog.Format(msgs.locale, "toolGroupFilesOther", map[string]any{"n": n})
 }
 
+// ToolGroupFilesNounOne says "个文件"
+// in the language the app shows.
+func ToolGroupFilesNounOne() string {
+	return Catalog.Say("toolGroupFilesNounOne", nil)
+}
+
+// ToolGroupFilesNounOne says "个文件"
+// in the language of msgs.
+func (msgs Messages) ToolGroupFilesNounOne() string {
+	return Catalog.Format(msgs.locale, "toolGroupFilesNounOne", nil)
+}
+
+// ToolGroupFilesNounOther says "个文件"
+// in the language the app shows.
+func ToolGroupFilesNounOther() string {
+	return Catalog.Say("toolGroupFilesNounOther", nil)
+}
+
+// ToolGroupFilesNounOther says "个文件"
+// in the language of msgs.
+func (msgs Messages) ToolGroupFilesNounOther() string {
+	return Catalog.Format(msgs.locale, "toolGroupFilesNounOther", nil)
+}
+
 // ToolGroupCommandsOne says "{n} 个命令"
 // in the language the app shows.
 //
@@ -3058,6 +3214,30 @@ func ToolGroupCommandsOther(n int) string {
 // The number of commands in a tool group label.
 func (msgs Messages) ToolGroupCommandsOther(n int) string {
 	return Catalog.Format(msgs.locale, "toolGroupCommandsOther", map[string]any{"n": n})
+}
+
+// ToolGroupCommandsNounOne says "个命令"
+// in the language the app shows.
+func ToolGroupCommandsNounOne() string {
+	return Catalog.Say("toolGroupCommandsNounOne", nil)
+}
+
+// ToolGroupCommandsNounOne says "个命令"
+// in the language of msgs.
+func (msgs Messages) ToolGroupCommandsNounOne() string {
+	return Catalog.Format(msgs.locale, "toolGroupCommandsNounOne", nil)
+}
+
+// ToolGroupCommandsNounOther says "个命令"
+// in the language the app shows.
+func ToolGroupCommandsNounOther() string {
+	return Catalog.Say("toolGroupCommandsNounOther", nil)
+}
+
+// ToolGroupCommandsNounOther says "个命令"
+// in the language of msgs.
+func (msgs Messages) ToolGroupCommandsNounOther() string {
+	return Catalog.Format(msgs.locale, "toolGroupCommandsNounOther", nil)
 }
 
 // ToolGroupTimesOne says "{n} 次"
@@ -3092,6 +3272,30 @@ func (msgs Messages) ToolGroupTimesOther(n int) string {
 	return Catalog.Format(msgs.locale, "toolGroupTimesOther", map[string]any{"n": n})
 }
 
+// ToolGroupTimesNounOne says "次"
+// in the language the app shows.
+func ToolGroupTimesNounOne() string {
+	return Catalog.Say("toolGroupTimesNounOne", nil)
+}
+
+// ToolGroupTimesNounOne says "次"
+// in the language of msgs.
+func (msgs Messages) ToolGroupTimesNounOne() string {
+	return Catalog.Format(msgs.locale, "toolGroupTimesNounOne", nil)
+}
+
+// ToolGroupTimesNounOther says "次"
+// in the language the app shows.
+func ToolGroupTimesNounOther() string {
+	return Catalog.Say("toolGroupTimesNounOther", nil)
+}
+
+// ToolGroupTimesNounOther says "次"
+// in the language of msgs.
+func (msgs Messages) ToolGroupTimesNounOther() string {
+	return Catalog.Format(msgs.locale, "toolGroupTimesNounOther", nil)
+}
+
 // ToolGroupToolsOne says "{n} 个工具"
 // in the language the app shows.
 //
@@ -3122,6 +3326,30 @@ func ToolGroupToolsOther(n int) string {
 // The number of other tools in a tool group label.
 func (msgs Messages) ToolGroupToolsOther(n int) string {
 	return Catalog.Format(msgs.locale, "toolGroupToolsOther", map[string]any{"n": n})
+}
+
+// ToolGroupToolsNounOne says "个工具"
+// in the language the app shows.
+func ToolGroupToolsNounOne() string {
+	return Catalog.Say("toolGroupToolsNounOne", nil)
+}
+
+// ToolGroupToolsNounOne says "个工具"
+// in the language of msgs.
+func (msgs Messages) ToolGroupToolsNounOne() string {
+	return Catalog.Format(msgs.locale, "toolGroupToolsNounOne", nil)
+}
+
+// ToolGroupToolsNounOther says "个工具"
+// in the language the app shows.
+func ToolGroupToolsNounOther() string {
+	return Catalog.Say("toolGroupToolsNounOther", nil)
+}
+
+// ToolGroupToolsNounOther says "个工具"
+// in the language of msgs.
+func (msgs Messages) ToolGroupToolsNounOther() string {
+	return Catalog.Format(msgs.locale, "toolGroupToolsNounOther", nil)
 }
 
 // ToolLimit says "工具调用次数已达上限，回复已停止。"

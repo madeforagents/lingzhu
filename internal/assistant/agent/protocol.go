@@ -177,6 +177,8 @@ type MessageError struct {
 type MessageRetry struct {
 	Attempt int    `json:"attempt,omitempty"`
 	Message string `json:"message,omitempty"`
+	// At is when the next attempt runs, in Unix milliseconds; zero when it runs at once.
+	At int64 `json:"at,omitempty"`
 }
 
 // ReasoningNative is provider-owned reasoning data kept for replay: the scalar field it arrived in, structured details and opaque state.

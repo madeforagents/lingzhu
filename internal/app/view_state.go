@@ -6,6 +6,7 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/viewmodel"
+	"lingzhu/internal/ui/views"
 	"lingzhu/internal/workspace/openapp"
 
 	"github.com/egoist/mygo/ui"
@@ -64,6 +65,8 @@ type viewState struct {
 	drafts map[uint64]*ui.Signal[string]
 
 	md markdown.Options
+	// mdReasoning is the Markdown look of a thought body, in quiet ink.
+	mdReasoning markdown.Options
 
 	// openParts keeps which tool calls are open, by conversation, message and part.
 	openParts map[string]*ui.Signal[bool]
@@ -77,7 +80,18 @@ type viewState struct {
 	messageRevs map[messageKey]*ui.Signal[uint64]
 
 	// chatList is the message list the last chat view made.
-	chatList *ui.ListElement[viewmodel.Row, any]
+	chatList *ui.ListElement[*views.ChatRow, any]
+	// arrivalSeen counts the messages a conversation's timeline has shown.
+	arrivalSeen   map[uint64]int
+	arrivalLoaded map[uint64]bool
+	// arrival holds the user messages whose arrival glow is still running.
+	arrival map[messageKey]bool
+	// flightEpoch is the next send identity a conversation's draft flies with.
+	flightEpoch map[uint64]uint64
+	// flight records the sent message that may fly in from the composer.
+	flight map[uint64]flightRecord
+	// launch holds the conversations whose newest send opens a turn whose status waits to show.
+	launch map[uint64]bool
 	// chatScrolls keeps each conversation's timeline place, so switching back lands where it was left.
 	chatScrolls map[uint64]*ui.ScrollState
 	// find holds the in-chat find bar's state.
@@ -195,6 +209,13 @@ type messageKey struct {
 	messageID uint64
 }
 
+// flightRecord names the sent message that may fly from the composer.
+type flightRecord struct {
+	epoch     uint64
+	messageID uint64
+	taken     bool
+}
+
 // rowsCache is a conversation's incremental timeline projection.
 type rowsCache struct {
 	projection viewmodel.Projection
@@ -224,6 +245,12 @@ func newViewState() viewState {
 		background:      map[uint64]*ui.Signal[bool]{},
 		openApp:         openAppView{current: openapp.VSCode, menu: ui.NewSignal(false)},
 		chatScrolls:     map[uint64]*ui.ScrollState{},
+		arrivalSeen:     map[uint64]int{},
+		arrivalLoaded:   map[uint64]bool{},
+		arrival:         map[messageKey]bool{},
+		flightEpoch:     map[uint64]uint64{},
+		flight:          map[uint64]flightRecord{},
+		launch:          map[uint64]bool{},
 		findOpen:        ui.NewSignal(false),
 		findQuery:       ui.NewSignal(""),
 		findIndex:       ui.NewSignal(0),
@@ -243,6 +270,82 @@ func newViewState() viewState {
 		settings:        newSettingsView(),
 		mcp:             newMCPView(),
 	}
+}
+
+// noteArrivals marks user messages appended since the last check; first sight counts them.
+func (v *viewState) noteArrivals(conv *agent.Conversation) {
+	seen := v.arrivalSeen[conv.ID]
+	if !v.arrivalLoaded[conv.ID] {
+		v.arrivalLoaded[conv.ID] = true
+		v.arrivalSeen[conv.ID] = len(conv.Messages)
+		return
+	}
+	for i := seen; i < len(conv.Messages); i++ {
+		m := conv.Messages[i]
+		if m.Role == agent.RoleUser {
+			v.arrival[messageKey{convID: conv.ID, messageID: m.ID}] = true
+		}
+	}
+	v.arrivalSeen[conv.ID] = len(conv.Messages)
+}
+
+// freshArrival reports whether a user message arrived while the timeline showed.
+func (v *viewState) freshArrival(convID, messageID uint64) bool {
+	return v.arrival[messageKey{convID: convID, messageID: messageID}]
+}
+
+// arrivalDone drops an arrival whose glow has finished.
+func (v *viewState) arrivalDone(convID, messageID uint64) {
+	delete(v.arrival, messageKey{convID: convID, messageID: messageID})
+}
+
+// flightEpochFor returns a conversation's next send flight identity.
+func (v *viewState) flightEpochFor(convID uint64) uint64 {
+	if v.flightEpoch == nil {
+		v.flightEpoch = map[uint64]uint64{}
+	}
+	epoch := v.flightEpoch[convID]
+	if epoch == 0 {
+		epoch = 1
+		v.flightEpoch[convID] = epoch
+	}
+	return epoch
+}
+
+// noteSend records a sent message's flight and advances the conversation's epoch.
+func (v *viewState) noteSend(convID, messageID uint64) {
+	epoch := v.flightEpochFor(convID)
+	if v.flight == nil {
+		v.flight = map[uint64]flightRecord{}
+	}
+	v.flight[convID] = flightRecord{epoch: epoch, messageID: messageID}
+	v.flightEpoch[convID] = epoch + 1
+	if v.launch == nil {
+		v.launch = map[uint64]bool{}
+	}
+	v.launch[convID] = true
+	delete(v.arrival, messageKey{convID: convID, messageID: messageID})
+}
+
+// launchPending reports whether a conversation's newest send still waits for its prompt to land.
+func (v *viewState) launchPending(convID uint64) bool {
+	return v.launch[convID]
+}
+
+// launchDone releases a conversation's status lane once its prompt has landed.
+func (v *viewState) launchDone(convID uint64) {
+	delete(v.launch, convID)
+}
+
+// takeFlight returns a sent message's flight identity once.
+func (v *viewState) takeFlight(convID, messageID uint64) (uint64, bool) {
+	rec := v.flight[convID]
+	if rec.messageID != messageID || rec.taken {
+		return 0, false
+	}
+	rec.taken = true
+	v.flight[convID] = rec
+	return rec.epoch, true
 }
 
 // forgetView drops what the view kept for a conversation that is closed or gone.
@@ -267,6 +370,16 @@ func (v *viewState) forget(id uint64) {
 		}
 	}
 	delete(v.chatScrolls, id)
+	delete(v.arrivalSeen, id)
+	delete(v.arrivalLoaded, id)
+	delete(v.flightEpoch, id)
+	delete(v.flight, id)
+	delete(v.launch, id)
+	for key := range v.arrival {
+		if key.convID == id {
+			delete(v.arrival, key)
+		}
+	}
 }
 
 // chatScroll returns a conversation's timeline scroll state.
@@ -338,6 +451,21 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 	for id := range v.chatScrolls {
 		if !live[id] {
 			delete(v.chatScrolls, id)
+		}
+	}
+	for id := range v.flightEpoch {
+		if !live[id] {
+			delete(v.flightEpoch, id)
+		}
+	}
+	for id := range v.flight {
+		if !live[id] {
+			delete(v.flight, id)
+		}
+	}
+	for id := range v.launch {
+		if !live[id] {
+			delete(v.launch, id)
 		}
 	}
 }

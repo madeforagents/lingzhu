@@ -4,6 +4,7 @@ package viewmodel
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"lingzhu/internal/assistant/agent"
@@ -17,7 +18,7 @@ const (
 	TimelineSeparate = "separate"
 )
 
-// RowKind says what a row holds: a whole message, one text part, a run of activity, the summary divider, or a model error.
+// RowKind says what a row holds: a whole message, one text part, a run of activity, the summary divider, a model error, or a turn tail.
 type RowKind uint8
 
 const (
@@ -26,6 +27,7 @@ const (
 	RowActivity
 	RowCompaction
 	RowError
+	RowTail
 )
 
 // ActivityKind says what a run of activity holds: calls and thoughts folded together, reads alone, or file changes alone.
@@ -44,24 +46,38 @@ type PartRef struct {
 	Part    *Part
 }
 
-// Vertical rhythm of the message list, shared with the chat layout.
+// Vertical rhythm of the message list, shared with the chat layout: siblings sit 16 apart, activity 20, user turns and events 32.
 const (
 	GapInline float32 = 16
-	GapBlock  float32 = 24
+	GapBlock  float32 = 20
 	GapTurn   float32 = 32
+	// GapTail places a live status lane under its prompt without touching the prompt's hover actions.
+	GapTail float32 = 22
 )
 
-// Row is one row of the message list: a message, one text part of a reply, a run of the agent's thoughts and calls, or a summary divider.
+// Tail is a turn's status line or settled footer: its copy source, cost and interrupted mark.
+type Tail struct {
+	Last        bool
+	Copy        bool
+	Interrupted bool
+	Reserve     bool
+	Cost        string
+	Message     *Message
+	Part        *Part
+}
+
+// Row is one row of the message list: a message, one text part of a reply, a run of the agent's thoughts and calls, a summary divider, or a turn tail.
 type Row struct {
 	Key      any
 	Kind     RowKind
 	Activity ActivityKind
 	Gap      float32
 	Spacer   float32
-	Copy     bool
-	Footer   bool
-	Message  *Message
-	Parts    []PartRef
+	// Running marks a compaction divider whose summary is still being written.
+	Running bool
+	Message *Message
+	Parts   []PartRef
+	Tail    Tail
 	// Shape changes when fixed row content or layout changes, so the list remakes the row; streamed text updates in place.
 	Shape uint64
 }
@@ -89,6 +105,9 @@ func Signature(conv *agent.Conversation, separate bool) uint64 {
 	}
 	if conv.Busy() {
 		mix(6)
+	}
+	if conv.Compacting {
+		mix(5)
 	}
 	mixString(conv.Summary)
 	mix(conv.SummaryCutoff)
@@ -248,19 +267,155 @@ func buildRows(conv *agent.Conversation, separate bool, views []*Message) []Row 
 	}
 	flush()
 	insertCompaction()
+	if conv.Compacting {
+		rows = append(rows, Row{
+			Key:     fmt.Sprintf("%d:compaction:running", conv.ID),
+			Kind:    RowCompaction,
+			Running: true,
+		})
+	}
+	rows = withTails(conv, rows)
 	for i := 0; i+1 < len(rows); i++ {
+		if rows[i].Kind == RowTail {
+			continue
+		}
 		rows[i].Gap = gapAfter(rows[i], rows[i+1])
 	}
 	running := conv.Busy()
 	settleLast(rows, running)
-	markCopy(rows, running)
 	return rows
+}
+
+// withTails appends each turn's tail row after its content.
+func withTails(conv *agent.Conversation, rows []Row) []Row {
+	if len(rows) == 0 {
+		if conv.Busy() && !conv.Compacting && len(conv.Messages) > 0 {
+			id := conv.Messages[len(conv.Messages)-1].ID
+			return []Row{{
+				Key:  fmt.Sprintf("%d:tail:%d", conv.ID, id),
+				Kind: RowTail,
+				Tail: Tail{Last: true},
+			}}
+		}
+		return rows
+	}
+	var starts []int
+	for i, row := range rows {
+		if userRow(row) {
+			starts = append(starts, i)
+		}
+	}
+	type span struct{ start, end int }
+	var spans []span
+	if len(starts) == 0 {
+		spans = append(spans, span{0, len(rows)})
+	} else {
+		if starts[0] > 0 {
+			spans = append(spans, span{0, starts[0]})
+		}
+		for k, start := range starts {
+			end := len(rows)
+			if k+1 < len(starts) {
+				end = starts[k+1]
+			}
+			spans = append(spans, span{start, end})
+		}
+	}
+	out := make([]Row, 0, len(rows)+len(spans))
+	for _, sp := range spans {
+		out = append(out, rows[sp.start:sp.end]...)
+		seg := rows[sp.start:sp.end]
+		tail, ok := tailForTurn(conv, seg, sp.end == len(rows))
+		if !ok {
+			continue
+		}
+		tail.Key = fmt.Sprintf("%d:tail:%d", conv.ID, turnID(seg))
+		out = append(out, tail)
+	}
+	return out
+}
+
+// tailForTurn builds the tail row of one turn, when it has a status, copy control or interruption to show.
+func tailForTurn(conv *agent.Conversation, rows []Row, last bool) (Row, bool) {
+	if len(rows) == 0 {
+		return Row{}, false
+	}
+	running := conv.Busy()
+	lastText := -1
+	for i, row := range rows {
+		if Text(row) != "" {
+			lastText = i
+		}
+	}
+	copyable := lastText >= 0
+	for i := lastText + 1; copyable && i < len(rows); i++ {
+		if rows[i].Kind != RowError {
+			copyable = false
+		}
+	}
+	if last && running {
+		copyable = false
+	}
+	interrupted := false
+	for i := range slices.Backward(rows) {
+		m := messageOfRow(rows[i])
+		if m != nil && m.Role == RoleAssistant {
+			interrupted = m.Interrupted
+			break
+		}
+	}
+	live := last && running && !conv.Compacting
+	hasText := lastText >= 0
+	if !copyable && !interrupted && !live && !(last && hasText) {
+		return Row{}, false
+	}
+	tail := Tail{Last: last, Copy: copyable, Interrupted: interrupted}
+	if live && proseRow(rows[len(rows)-1]) {
+		tail.Reserve = true
+	}
+	if copyable && lastText >= 0 {
+		row := rows[lastText]
+		if row.Kind == RowText && len(row.Parts) > 0 {
+			tail.Message = row.Parts[0].Message
+			tail.Part = row.Parts[0].Part
+		} else {
+			tail.Message = row.Message
+		}
+		if tail.Message != nil {
+			tail.Cost = tail.Message.CostLabel
+		}
+	}
+	return Row{Kind: RowTail, Tail: tail}, true
+}
+
+// turnID names a turn by its first message.
+func turnID(rows []Row) uint64 {
+	for _, row := range rows {
+		if m := messageOfRow(row); m != nil {
+			return m.ID
+		}
+	}
+	return 0
+}
+
+// messageOfRow returns the message a row draws from.
+func messageOfRow(row Row) *Message {
+	if row.Message != nil {
+		return row.Message
+	}
+	if len(row.Parts) > 0 {
+		return row.Parts[0].Message
+	}
+	return nil
 }
 
 // settleLast keeps the last row's prose gap while the turn may still add a call below it, so the call takes that room instead of moving the text.
 func settleLast(rows []Row, running bool) {
 	n := len(rows)
 	if n == 0 {
+		return
+	}
+	if rows[n-1].Kind == RowTail {
 		return
 	}
 	if rows[n-1].Kind != RowActivity && (userRow(rows[n-1]) || running) {
@@ -420,6 +575,71 @@ func toolGroupHasKind(tools []PartRef, kind toolpkg.Kind) bool {
 	return false
 }
 
+// LabelForTools models a run of tool calls as self-verbed cars, matching ToolGroupLabel's order.
+func LabelForTools(tools []PartRef, text locales.Messages) LabelModel {
+	edits, reads, searches, shells, others := ToolGroupCounts(tools)
+	var cars []LabelCar
+	if edits > 0 {
+		cars = append(cars, LabelCar{ID: "edit", Verb: text.ToolGroupEdit(), Clauses: []LabelClause{countClause("edit", edits, GroupNounFiles(edits, text))}})
+	} else if toolGroupHasKind(tools, toolpkg.KindEdit) {
+		cars = append(cars, LabelCar{ID: "edit", Verb: text.ToolGroupEdit()})
+	}
+	if shells > 0 {
+		cars = append(cars, LabelCar{ID: "shell", Verb: text.ToolGroupShell(), Clauses: []LabelClause{countClause("shell", shells, GroupNounCommands(shells, text))}})
+	}
+	if others > 0 {
+		cars = append(cars, LabelCar{ID: "other", Verb: text.ToolGroupUse(), Clauses: []LabelClause{countClause("other", others, GroupNounTools(others, text))}})
+	}
+	if reads > 0 {
+		cars = append(cars, LabelCar{ID: "read", Verb: text.ToolGroupRead(), Clauses: []LabelClause{countClause("read", reads, GroupNounFiles(reads, text))}})
+	} else if toolGroupHasKind(tools, toolpkg.KindRead) {
+		cars = append(cars, LabelCar{ID: "read", Verb: text.ToolGroupRead()})
+	}
+	if searches > 0 {
+		cars = append(cars, LabelCar{ID: "search", Verb: text.ToolGroupSearch(), Clauses: []LabelClause{countClause("search", searches, GroupNounTimes(searches, text))}})
+	}
+	return LabelModel{Cars: cars, Text: ToolGroupLabel(tools, text)}
+}
+
+// countClause names one count of the car, with the noun it rolls beside it.
+func countClause(id string, count int, noun string) LabelClause {
+	return LabelClause{ID: id, Count: count, Noun: noun}
+}
+
+// LabelForReads models a run of reads by their files, falling back to a count.
+func LabelForReads(names []string, text locales.Messages) LabelModel {
+	car := LabelCar{ID: "read", Verb: text.ToolGroupRead()}
+	if len(names) > 3 {
+		car.Clauses = []LabelClause{countClause("files", len(names), GroupNounFiles(len(names), text))}
+	} else {
+		car.Clauses = nameClauses(names)
+	}
+	return LabelModel{Cars: []LabelCar{car}, Text: ReadGroupLabel(names, text)}
+}
+
+// LabelForFiles models a run of file changes by their files, falling back to a count.
+func LabelForFiles(names []string, text locales.Messages) LabelModel {
+	car := LabelCar{ID: "file", Verb: text.ToolGroupEdit()}
+	if len(names) > 3 {
+		car.Clauses = []LabelClause{countClause("files", len(names), GroupNounFiles(len(names), text))}
+	} else {
+		car.Clauses = nameClauses(names)
+	}
+	return LabelModel{Cars: []LabelCar{car}, Text: FileGroupLabel(names, text)}
+}
+
+// nameClauses names the files of a run in the punctuation the full label uses.
+func nameClauses(names []string) []LabelClause {
+	clauses := make([]LabelClause, len(names))
+	for i, name := range names {
+		if i > 0 {
+			name = ", " + name
+		}
+		clauses[i] = LabelClause{ID: fmt.Sprintf("name-%d", i), Text: name}
+	}
+	return clauses
+}
+
 // GroupFiles, GroupCommands, GroupTimes and GroupTools pick the singular or plural noun of a group label.
 func GroupFiles(n int, text locales.Messages) string {
 	if n == 1 {
@@ -447,6 +667,59 @@ func GroupTools(n int, text locales.Messages) string {
 		return text.ToolGroupToolsOne(n)
 	}
 	return text.ToolGroupToolsOther(n)
+}
+
+// GroupNounFiles picks the file noun alone, for the count to roll beside it.
+func GroupNounFiles(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupFilesNounOne()
+	}
+	return text.ToolGroupFilesNounOther()
+}
+
+// GroupNounCommands picks the command noun alone.
+func GroupNounCommands(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupCommandsNounOne()
+	}
+	return text.ToolGroupCommandsNounOther()
+}
+
+// GroupNounTimes picks the search noun alone.
+func GroupNounTimes(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupTimesNounOne()
+	}
+	return text.ToolGroupTimesNounOther()
+}
+
+// GroupNounTools picks the other-tool noun alone.
+func GroupNounTools(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupToolsNounOne()
+	}
+	return text.ToolGroupToolsNounOther()
+}
+
+// LabelClause is one count or name a label car carries.
+type LabelClause struct {
+	ID    string
+	Count int
+	Noun  string
+	Text  string
+}
+
+// LabelCar is one self-verbed train car of an activity label.
+type LabelCar struct {
+	ID      string
+	Verb    string
+	Clauses []LabelClause
+}
+
+// LabelModel is an activity label broken into cars, with the whole line alongside.
+type LabelModel struct {
+	Cars []LabelCar
+	Text string
 }
 
 // Text is the text a row shows, which a copy control copies, or empty for a row that shows none.
@@ -535,39 +808,34 @@ func MessageVisible(m *agent.Message) bool {
 	return false
 }
 
-// markCopy marks the text a turn ends on, which carries the turn's copy control once the turn is done.
-func markCopy(rows []Row, running bool) {
-	last := -1
-	mark := func(end int, settled bool) {
-		if last < 0 || !settled {
-			return
+// gapAfter keeps siblings close, gives activity room, and sets user turns and session events apart.
+func gapAfter(above, next Row) float32 {
+	if next.Kind == RowTail {
+		if userRow(above) {
+			return GapTail
 		}
-		for i := last + 1; i < end; i++ {
-			if rows[i].Kind != RowError {
-				return
-			}
-		}
-		rows[last].Footer = true
-		rows[last].Copy = true
+		return 0
 	}
-	for i := range rows {
-		if userRow(rows[i]) {
-			mark(i, true)
-			last = -1
-		}
-		if Text(rows[i]) != "" {
-			last = i
-		}
-	}
-	mark(len(rows), !running)
-}
-
-// gapAfter keeps assistant rows evenly spaced, with a wider boundary before a user's turn.
-func gapAfter(_ Row, next Row) float32 {
-	if userRow(next) {
+	if userRow(above) || userRow(next) || eventRow(above) || eventRow(next) {
 		return GapTurn
 	}
+	if proseRow(above) == proseRow(next) {
+		return GapInline
+	}
 	return GapBlock
+}
+
+// proseRow reports whether a row holds the assistant's words; user prompts and events space separately.
+func proseRow(row Row) bool {
+	if row.Kind == RowText {
+		return true
+	}
+	return row.Kind == RowMessage && row.Message != nil && row.Message.Role == RoleAssistant
+}
+
+// eventRow reports whether a row marks a session event rather than a reply.
+func eventRow(row Row) bool {
+	return row.Kind == RowCompaction || row.Kind == RowMessage && row.Message != nil && row.Message.Role == RoleNotice
 }
 
 // partKind numbers a part type, so the signature mixes a stable value.

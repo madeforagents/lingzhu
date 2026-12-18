@@ -135,8 +135,11 @@ func (h *chatHost) SetDraft(id uint64, text string) {
 // Markdown returns the timeline's Markdown options.
 func (h *chatHost) Markdown() *markdown.Options { return &h.a.view.md }
 
+// ReasoningMarkdown returns the Markdown options of a thought body.
+func (h *chatHost) ReasoningMarkdown() *markdown.Options { return &h.a.view.mdReasoning }
+
 // SetList records the message list the chat view made.
-func (h *chatHost) SetList(list *ui.ListElement[viewmodel.Row, any]) { h.a.view.chatList = list }
+func (h *chatHost) SetList(list *ui.ListElement[*views.ChatRow, any]) { h.a.view.chatList = list }
 
 // ChatScroll returns a conversation's timeline scroll state, keeping its reading place across switches.
 func (h *chatHost) ChatScroll(id uint64) *ui.ScrollState { return h.a.view.chatScroll(id) }
@@ -253,10 +256,21 @@ func (h *chatHost) HasModel(id uint64) bool {
 
 // Send sends text to the conversation.
 func (h *chatHost) Send(id uint64, text string) bool {
-	if conv := h.conversation(id); conv != nil {
-		return h.a.send(conv, text)
+	conv := h.conversation(id)
+	if conv == nil {
+		return false
 	}
-	return false
+	before := len(conv.Messages)
+	if !h.a.send(conv, text) {
+		return false
+	}
+	if len(conv.Messages) > before {
+		if m := conv.Messages[len(conv.Messages)-1]; m.Role == agent.RoleUser {
+			h.a.view.noteSend(id, m.ID)
+			bumpSignal(h.a.view.chatRev)
+		}
+	}
+	return true
 }
 
 // Queue queues text until the reply ends.
@@ -273,6 +287,30 @@ func (h *chatHost) Stop(id uint64) {
 		h.a.stop(conv)
 	}
 }
+
+// FlightEpoch returns the identity the conversation's composer tags its draft with.
+func (h *chatHost) FlightEpoch(id uint64) uint64 { return h.a.view.flightEpochFor(id) }
+
+// TakeFlight returns the identity a sent message flies from, once.
+func (h *chatHost) TakeFlight(convID, messageID uint64) (uint64, bool) {
+	return h.a.view.takeFlight(convID, messageID)
+}
+
+// FreshArrival reports whether a user message arrived while the timeline showed.
+func (h *chatHost) FreshArrival(convID, messageID uint64) bool {
+	return h.a.view.freshArrival(convID, messageID)
+}
+
+// ArrivalDone drops an arrival whose glow has finished.
+func (h *chatHost) ArrivalDone(convID, messageID uint64) {
+	h.a.view.arrivalDone(convID, messageID)
+}
+
+// LaunchPending reports whether a sent prompt is still landing before the status shows.
+func (h *chatHost) LaunchPending(id uint64) bool { return h.a.view.launchPending(id) }
+
+// LaunchDone releases the status lane once a sent prompt has landed.
+func (h *chatHost) LaunchDone(id uint64) { h.a.view.launchDone(id) }
 
 // OpenModelPicker shows the conversation's model choices.
 func (h *chatHost) OpenModelPicker(id uint64) {

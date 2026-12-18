@@ -11,7 +11,7 @@ import (
 )
 
 // noticeLine draws a background result as one quiet line, which reveals the call that started it.
-func noticeLine(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, list *ui.ListElement[viewmodel.Row, any]) {
+func noticeLine(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, list *ui.ListElement[*ChatRow, any]) {
 	key := fmt.Sprintf("%d:notice:%d", convID, m.ID)
 	open := host.OpenPart(key)
 	color := s.Palette.Text
@@ -24,7 +24,7 @@ func noticeLine(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmo
 	clickable := part.ToolCallID != "" || part.Output != ""
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
 		row := activityRow(ui.Row().Style(s.Width(s.Fill)), false).
-			Style(s.Align(s.Center), s.Gap(8), s.Radius(6))
+			Style(s.Align(s.Center), s.Gap(8), s.Radius(6), ui.Animate(&ui.Transition{Animation: fadeAnimation, Opacity: true}), s.Enter(s.Opacity(0)))
 		if clickable {
 			row.Style(
 				s.Hover(s.Background(components.OverlayHover())),
@@ -38,7 +38,7 @@ func noticeLine(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmo
 			})
 		}
 		row.Children(func() {
-			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(color), s.NoShrink(true))
+			components.MarkIcon(part.Outcome).Style(s.NoShrink(true))
 			ui.Text(part.Text).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(color), s.NoShrink(true))
 			ui.Text("·").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Text(part.Input).

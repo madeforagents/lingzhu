@@ -13,6 +13,9 @@ func (a *App) View() {
 	if a.view.md.Theme == nil {
 		a.view.md.Theme = components.MarkdownTheme()
 	}
+	if a.view.mdReasoning.Theme == nil {
+		a.view.mdReasoning.Theme = components.MutedMarkdownTheme()
+	}
 	ui.Shortcut(ui.Ctrl, ui.KeyK, a.openSearch)
 	ui.Shortcut(ui.Cmd, ui.KeyK, a.openSearch)
 	ui.Shortcut(ui.Ctrl, ui.KeyF, a.openFind)

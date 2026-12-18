@@ -48,6 +48,14 @@ func MarkdownTheme() *markdown.Theme {
 	}
 }
 
+// MutedMarkdownTheme is the reply prose theme in muted ink for thought bodies.
+func MutedMarkdownTheme() *markdown.Theme {
+	th := MarkdownTheme()
+	th.Text = s.Palette.TextMuted
+	th.Muted = s.Palette.TextMuted
+	return th
+}
+
 // CodeColors returns OpenCode's colors for the tokens of code: pink keywords, green strings, orange properties, purple types and teal constants.
 func CodeColors() *markdown.CodeColors {
 	cc := &markdown.CodeColors{Text: s.Palette.Text}

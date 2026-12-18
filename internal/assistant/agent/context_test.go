@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ASCII text is estimated at four characters a token, while other runes count one each.
@@ -136,6 +137,67 @@ func TestSendCompactsBeforeRequest(t *testing.T) {
 	if len(last) == 0 || !strings.Contains(last[0].Text, model.summary) {
 		t.Errorf("request misses the summary: %+v", last)
 	}
+}
+
+// Automatic compaction publishes its running state so the timeline can show the divider while it summarizes.
+func TestCompactIfNeededPublishesRunningView(t *testing.T) {
+	conv := NewConversation(1)
+	long := strings.Repeat("x", 2000)
+	conv.Messages = []*Message{
+		{ID: 1, Role: RoleUser, Text: long, Done: true},
+		{ID: 2, Role: RoleAssistant, Text: long, Done: true},
+	}
+	model := &blockingCompactModel{started: make(chan struct{}), release: make(chan struct{})}
+	finished := make(chan struct{})
+	if !conv.Send("next", SendOptions{
+		Model:         model,
+		Tools:         &loopTools{},
+		ContextWindow: 2000,
+		MaxOutput:     200,
+		Post:          func(f func()) { f() },
+		OnFinish:      func() { close(finished) },
+	}) {
+		t.Fatal("send refused")
+	}
+	select {
+	case <-model.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("compaction did not start")
+	}
+	if view := conv.View(); !view.Compacting {
+		t.Error("published view does not show the running compaction")
+	}
+	close(model.release)
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("send did not finish")
+	}
+	if conv.Summary != "summary" {
+		t.Errorf("summary %q", conv.Summary)
+	}
+}
+
+type blockingCompactModel struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (m *blockingCompactModel) Stream(ctx context.Context, _ []Message, tools []ToolDef) (<-chan Chunk, error) {
+	ch := make(chan Chunk, 1)
+	if len(tools) == 0 {
+		close(m.started)
+		select {
+		case <-m.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		ch <- Chunk{Text: "summary"}
+	} else {
+		ch <- Chunk{Text: "done"}
+	}
+	close(ch)
+	return ch, nil
 }
 
 type sendCompactionModel struct {

@@ -71,6 +71,8 @@ type ComposerProps struct {
 	// OnDropFiles takes files dropped on the composer; OnPaste takes a clipboard picture on Ctrl/Cmd+V.
 	OnDropFiles func([]string)
 	OnPaste     func() bool
+	// SourceFlight tags the draft field as the source a sent message flies from.
+	SourceFlight func() *ui.Transition
 }
 
 // Composer draws the floating message card: attachments, a borderless field, and below it the quiet controls and the contrast send or stop button. It fills the column its caller gives it.
@@ -100,62 +102,79 @@ func Composer(p ComposerProps) {
 
 // composerEditor draws the borderless field that grows with the draft.
 func composerEditor(p ComposerProps) {
-	in := ui.TextAreaBase(p.Text).
-		Lines(1, 8).
-		Placeholder(func() string {
-			if p.Busy != nil && p.Busy() && p.QueuePlaceholder != "" {
-				return p.QueuePlaceholder
-			}
-			return p.Placeholder
-		})
-	in.AutoFocus()
-	in.OnTextKey(func(k ui.TextKey) bool {
-		if p.OnPaste != nil && k.Key == ui.KeyV && k.Mods&(ui.Ctrl|ui.Cmd) != 0 && p.OnPaste() {
-			return true
-		}
-		if p.OnMentionKey != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyTab || k.Key == ui.KeyEnter) && p.OnMentionKey(k.Key) {
-			return true
-		}
-		if p.OnCommandKey != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyTab || k.Key == ui.KeyEnter) && p.OnCommandKey(k.Key) {
-			return true
-		}
-		if p.OnHistory != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
-			if text, ok := p.OnHistory(k.Key == ui.KeyUp); ok {
-				k.SetText(text)
+	editor := func() {
+		in := ui.TextAreaBase(p.Text).
+			Lines(1, 8).
+			Placeholder(func() string {
+				if p.Busy != nil && p.Busy() && p.QueuePlaceholder != "" {
+					return p.QueuePlaceholder
+				}
+				return p.Placeholder
+			})
+		in.AutoFocus()
+		in.OnTextKey(func(k ui.TextKey) bool {
+			if p.OnPaste != nil && k.Key == ui.KeyV && k.Mods&(ui.Ctrl|ui.Cmd) != 0 && p.OnPaste() {
 				return true
 			}
-		}
-		if k.Key == ui.KeyEnter && k.Mods == ui.Alt {
-			if p.Busy != nil && p.Busy() && p.OnQueueFirst != nil && p.OnQueueFirst(k.Text()) {
+			if p.OnMentionKey != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyTab || k.Key == ui.KeyEnter) && p.OnMentionKey(k.Key) {
+				return true
+			}
+			if p.OnCommandKey != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyTab || k.Key == ui.KeyEnter) && p.OnCommandKey(k.Key) {
+				return true
+			}
+			if p.OnHistory != nil && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
+				if text, ok := p.OnHistory(k.Key == ui.KeyUp); ok {
+					k.SetText(text)
+					return true
+				}
+			}
+			if k.Key == ui.KeyEnter && k.Mods == ui.Alt {
+				if p.Busy != nil && p.Busy() && p.OnQueueFirst != nil && p.OnQueueFirst(k.Text()) {
+					k.SetText("")
+				}
+				return true
+			}
+			if k.Key != ui.KeyEnter || k.Mods != 0 {
+				return false
+			}
+			if p.Busy != nil && p.Busy() {
+				if p.OnQueue != nil && p.OnQueue(k.Text()) {
+					k.SetText("")
+				}
+				return true
+			}
+			if p.OnSend != nil && p.OnSend(k.Text()) {
 				k.SetText("")
 			}
 			return true
-		}
-		if k.Key != ui.KeyEnter || k.Mods != 0 {
-			return false
-		}
-		if p.Busy != nil && p.Busy() {
-			if p.OnQueue != nil && p.OnQueue(k.Text()) {
-				k.SetText("")
+		})
+		in.OnChange(func() {
+			if p.OnChange != nil && p.Text != nil {
+				p.OnChange(p.Text.Peek())
 			}
-			return true
-		}
-		if p.OnSend != nil && p.OnSend(k.Text()) {
-			k.SetText("")
-		}
-		return true
-	})
-	in.OnChange(func() {
-		if p.OnChange != nil && p.Text != nil {
-			p.OnChange(p.Text.Peek())
-		}
-	})
-	in.FocusRing(false)
-	in.Style(
-		s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(180), s.Padding(16, 16, 8, 16),
-		s.FontSize(13), s.FontWeight(440), s.LineHeight(1.55),
-		s.PlaceholderColor(s.Palette.Text.Alpha(0.45)),
-	)
+		})
+		in.FocusRing(false)
+		in.Style(
+			s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(180), s.Padding(16, 16, 8, 16),
+			s.FontSize(13), s.FontWeight(440), s.LineHeight(1.55),
+			s.PlaceholderColor(s.Palette.Text.Alpha(0.45)),
+		)
+	}
+	if p.SourceFlight == nil {
+		editor()
+		return
+	}
+	ui.Column().
+		Style(
+			s.Width(s.Fill),
+			s.Dynamic(func() s.Attr {
+				if tr := p.SourceFlight(); tr != nil {
+					return ui.Animate(tr)
+				}
+				return s.Attr{}
+			}),
+		).
+		Children(editor)
 }
 
 // composerToolbar draws the add button, the model controls and the submit actions under the field.

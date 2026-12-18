@@ -37,6 +37,8 @@ func Badge(p BadgeProps) {
 			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		).
 		Children(func() {
-			ui.Text(p.Label).Style(s.FontSize(11), s.FontWeight(530), s.TextColor(ink), s.MaxLines(1))
+			ui.Text(p.Label).
+				ContentTransition(ui.ContentTransition{Morph: true}).
+				Style(s.FontSize(11), s.FontWeight(530), s.TextColor(ink), s.MaxLines(1))
 		})
 }

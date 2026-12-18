@@ -1,8 +1,10 @@
 package views
 
 import (
+	"strconv"
 	"strings"
 
+	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 
@@ -17,6 +19,165 @@ func holdOnToggle(host ChatHost, convID uint64, open *ui.Signal[bool]) {
 			host.HoldTimeline(convID)
 		}
 	})
+}
+
+// activityGroupView draws a tool group whose label rolls and slides as calls come.
+func activityGroupView(host ChatHost, convID uint64, identity, openKey string) {
+	rev := host.TimelineRevision()
+	open := host.OpenPart(openKey)
+	model := func() viewmodel.LabelModel {
+		rev.Get()
+		row, ok := findRow(host, convID, rev, identity)
+		if !ok {
+			return viewmodel.LabelModel{}
+		}
+		return labelModelFor(row, host.Text())
+	}
+	liveRow := func() (viewmodel.Row, bool) {
+		rev.Get()
+		return findRow(host, convID, rev, identity)
+	}
+	holdOnToggle(host, convID, open)
+	ui.Column().Key(identity).
+		Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center), s.NoShrink(true), s.Gap(0)).
+		Children(func() {
+			disclosure := ui.CollapsibleBase(open)
+			hovered := ui.NewSignal(false)
+			row := activityRow(disclosure.Trigger, false).
+				Style(s.Radius(6), s.Align(s.Center), s.Gap(8)).
+				OnHover(hovered.Set)
+			row.Label(func() string { return model().Text })
+			row.Children(func() {
+				ui.Row().
+					Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(0), s.Overflow(s.Clip)).
+					Children(func() {
+						ui.For(func() []string {
+							cars := model().Cars
+							ids := make([]string, len(cars))
+							for i, car := range cars {
+								ids[i] = car.ID
+							}
+							return ids
+						}, func(carID string) string { return carID }, func(carID string) {
+							activityCar(model, carID)
+						})
+					})
+				ui.Dynamic(func() {
+					if liveRow, ok := liveRow(); ok {
+						toolGroupStatus(host, liveRow.Parts)
+					}
+				})
+				toolArrow(open, hovered)
+			})
+			disclosure.Panel(func(panel ui.Element) {
+				panel.Style(s.Width(s.Fill))
+				ui.Dynamic(func() {
+					if row, ok := liveRow(); ok {
+						toolGroupDetails(host, convID, row.Parts)
+					}
+				})
+			})
+		})
+}
+
+// labelModelFor models a row's tool activity as ordered cars and clauses.
+func labelModelFor(row viewmodel.Row, text locales.Messages) viewmodel.LabelModel {
+	switch row.Activity {
+	case viewmodel.ActivityRead:
+		return viewmodel.LabelForReads(viewmodel.ToolFileNames(row.Parts), text)
+	case viewmodel.ActivityFile:
+		return viewmodel.LabelForFiles(viewmodel.ToolFileNames(row.Parts), text)
+	default:
+		return viewmodel.LabelForTools(row.Parts, text)
+	}
+}
+
+// activityCar renders one train car of an activity label.
+func activityCar(model func() viewmodel.LabelModel, carID string) {
+	carOf := func() viewmodel.LabelCar {
+		for _, car := range model().Cars {
+			if car.ID == carID {
+				return car
+			}
+		}
+		return viewmodel.LabelCar{}
+	}
+	ui.Row().
+		Key(carID).
+		Style(
+			s.Gap(0), s.Align(s.Center), s.NoShrink(true),
+			ui.Animate(&ui.Transition{Animation: slideAnimation, Position: true, ClipInset: true, Opacity: true}),
+			s.Enter(s.Opacity(0), s.ClipInset(s.Inset{Right: 100, Percent: true})),
+		).
+		Children(func() {
+			if carOf().Verb != "" {
+				ui.Text(func() string { return carOf().Verb + " " }).
+					Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+				if len(carOf().Clauses) > 0 {
+					labelGap()
+				}
+			}
+			ui.For(func() []string {
+				car := carOf()
+				ids := make([]string, len(car.Clauses))
+				for i, clause := range car.Clauses {
+					ids[i] = clause.ID
+				}
+				return ids
+			}, func(clauseID string) string { return clauseID }, func(clauseID string) {
+				clauseOf := func() viewmodel.LabelClause {
+					for _, clause := range carOf().Clauses {
+						if clause.ID == clauseID {
+							return clause
+						}
+					}
+					return viewmodel.LabelClause{}
+				}
+				clause := clauseOf()
+				ui.Row().
+					Key(clauseID).
+					Style(
+						s.Gap(0), s.Align(s.Center), s.NoShrink(true),
+						ui.Animate(&ui.Transition{Animation: slideAnimation, Position: true, ClipInset: true, Opacity: true}),
+						s.Enter(s.Opacity(0), s.ClipInset(s.Inset{Right: 100, Percent: true})),
+					).
+					Children(func() {
+						if clause.Count > 0 {
+							ui.Text(func() string { return strconv.Itoa(clauseOf().Count) }).
+								ContentTransition(ui.ContentTransition{Numeric: true, Animation: slideAnimation}).
+								Style(s.FontSize(13), s.FontWeight(440), s.FontFeatures("\"tnum\""), s.TextColor(s.Palette.Text), s.NoShrink(true))
+							labelGap()
+							ui.Text(func() string { return clauseOf().Noun }).
+								ContentTransition(ui.ContentTransition{Morph: true, Animation: slideAnimation}).
+								Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.NoShrink(true))
+							return
+						}
+						ui.Text(func() string { return clauseOf().Text }).
+							ContentTransition(ui.ContentTransition{Morph: true, Animation: slideAnimation}).
+							Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.NoShrink(true))
+					})
+			})
+			ui.Show(func() bool {
+				cars := model().Cars
+				return len(cars) > 1 && cars[len(cars)-1].ID != carID
+			}, func() {
+				ui.Row().
+					Style(
+						s.Gap(0), s.Align(s.Center),
+						ui.Animate(&ui.Transition{Animation: fadeAnimation, Opacity: true}), s.Enter(s.Opacity(0)),
+					).
+					Children(func() {
+						labelGap()
+						ui.Text("·").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+						labelGap()
+					})
+			})
+		})
+}
+
+// labelGap is the quiet room between a count and its noun, kept out of the text.
+func labelGap() ui.Element {
+	return ui.Box().Style(s.Width(4), s.Height(4)).AccessHidden(true)
 }
 
 // toolGroup draws thoughts and calls as one activity line; a lone question keeps its own row.
@@ -43,10 +204,7 @@ func activityGroup(host ChatHost, convID uint64, tools []viewmodel.PartRef, labe
 	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
 		disclosure := ui.CollapsibleBase(open)
 		row := activityRow(disclosure.Trigger, false).
-			Style(
-				s.Radius(6), s.Align(s.Center), s.Gap(8),
-				s.Hover(s.Background(components.OverlayHover())),
-			).
+			Style(s.Radius(6), s.Align(s.Center), s.Gap(8)).
 			OnHover(hovered.Set)
 		row.Label(label)
 		row.Children(func() {

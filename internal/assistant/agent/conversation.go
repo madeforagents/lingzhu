@@ -84,8 +84,9 @@ type Conversation struct {
 	// skillsSeeded marks that the conversation's baseline skills list has been chosen.
 	skillsSeeded bool
 
-	running atomic.Bool
-	cancel  context.CancelFunc
+	running  atomic.Bool
+	stopping atomic.Bool
+	cancel   context.CancelFunc
 	// toolActive says a tool call is executing, so a steer waits for the safe step boundary instead of stopping it.
 	toolActive atomic.Bool
 	steerMu    sync.Mutex
@@ -130,6 +131,7 @@ func (conv *Conversation) PublishView() {
 		isView:             true,
 	}
 	snapshot.running.Store(conv.running.Load())
+	snapshot.stopping.Store(conv.stopping.Load())
 	conv.viewRev++
 	snapshot.viewRev = conv.viewRev
 	snapshot.Messages = make([]*Message, len(conv.Messages))
@@ -277,6 +279,9 @@ func (conv *Conversation) Busy() bool {
 	return conv.running.Load() || conv.Streaming() || conv.Compacting
 }
 
+// Stopping reports whether the user stopped a running reply the loop has yet to finish.
+func (conv *Conversation) Stopping() bool { return conv.stopping.Load() }
+
 // Send appends text as the user's message and streams the reply from the model. It reports whether it sent anything; without a model it refuses.
 func (conv *Conversation) Send(text string, opts SendOptions) bool {
 	text = strings.TrimSpace(text)
@@ -394,6 +399,7 @@ func (conv *Conversation) Wake(text string, opts SendOptions) bool {
 // Stop ends the reply that is streaming; a running reply is left for its loop to finish, so only the loop writes it.
 func (conv *Conversation) Stop() {
 	if conv.running.Load() {
+		conv.stopping.Store(true)
 		if conv.cancel != nil {
 			conv.cancel()
 			conv.cancel = nil

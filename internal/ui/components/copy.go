@@ -15,7 +15,7 @@ type CopyProps struct {
 	OnCopy func(text string)
 }
 
-// CopyButton draws the clipboard glyph, or a check while Copied, in a fixed box so copying never moves what is around it.
+// CopyButton draws the clipboard glyph, or a check while Copied, in a fixed 20 DIP box so copying never moves what is around it.
 func CopyButton(p CopyProps) {
 	ui.Dynamic(func() {
 		copied := p.Copied != nil && p.Copied()
@@ -29,7 +29,7 @@ func CopyButton(p CopyProps) {
 		}
 		button := ui.ButtonBase().
 			Style(
-				s.Width(22), s.Height(22), s.Radius(4), s.Align(s.Center), s.Justify(s.Center),
+				s.Width(20), s.Height(20), s.Radius(4), s.Align(s.Center), s.Justify(s.Center),
 				s.Hover(s.Background(OverlayHover())),
 				s.Pressed(s.Background(OverlayPressed())),
 			).

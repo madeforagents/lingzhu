@@ -5,8 +5,9 @@ import (
 	"lingzhu/internal/ui/viewmodel"
 )
 
-// rowsFor projects the chosen conversation into list rows in the timeline style the user chose.
+// rowsFor projects the chosen conversation into list rows, counting the messages it shows.
 func (a *App) rowsFor(conv *agent.Conversation) []viewmodel.Row {
+	a.view.noteArrivals(conv)
 	return a.view.rowsFor(conv.View(), a.timelineStyle == viewmodel.TimelineSeparate)
 }
 
@@ -19,6 +20,7 @@ func (a *App) turnView(conv *agent.Conversation) viewmodel.TurnView {
 	if prompt := a.question.Current(); prompt != nil && prompt.convID == conv.ID {
 		signals.WaitingAnswer = true
 	}
+	signals.Stopping = conv.Stopping()
 	return viewmodel.DeriveTurnView(conv.View(), signals)
 }
 
@@ -51,6 +53,7 @@ func (a *App) syncTimeline() (content, structural bool) {
 	}
 	cache := a.view.projectionFor(conv.ID)
 	_, changed, rebuilt := cache.projection.Update(conv.View(), a.timelineStyle == viewmodel.TimelineSeparate)
+	a.view.noteArrivals(conv)
 	for _, id := range changed {
 		bumpSignal(a.view.messageRev(conv.ID, id))
 	}

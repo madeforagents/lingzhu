@@ -86,11 +86,12 @@ func NeutralButton(label string, onClick func()) {
 	})
 }
 
-// IconButtonProps is a quiet square button showing one icon: the icon's name, what it does, and its size in DIPs.
+// IconButtonProps is a quiet square button showing one icon: the icon's name, what it does, its size in DIPs, and an optional corner radius (6 when zero).
 type IconButtonProps struct {
 	Icon    string
 	Label   string
 	Size    float32
+	Radius  float32
 	OnClick func()
 }
 
@@ -100,10 +101,14 @@ func IconButton(p IconButtonProps) ui.Element {
 	if size == 0 {
 		size = 28
 	}
+	radius := p.Radius
+	if radius == 0 {
+		radius = 6
+	}
 	hovered := ui.NewSignal(false)
 	button := ui.ButtonBase().
 		Style(
-			s.Width(size), s.Height(size), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+			s.Width(size), s.Height(size), s.Radius(radius), s.Align(s.Center), s.Justify(s.Center),
 			s.Background(s.Transparent),
 			s.Hover(s.Background(OverlayHover())), s.Pressed(s.Background(OverlayPressed())),
 		).

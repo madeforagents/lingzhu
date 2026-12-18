@@ -19,7 +19,7 @@ func TestProjectionStreamsTextInPlace(t *testing.T) {
 	}}
 	var p Projection
 	rows, _, structural := p.Update(conv, false)
-	if !structural || len(rows) != 3 {
+	if !structural || len(rows) != 4 {
 		t.Fatalf("first update: rows %d structural %v", len(rows), structural)
 	}
 	firstView := rows[1].Message
@@ -83,7 +83,7 @@ func TestProjectionRebuildsOnShapeChange(t *testing.T) {
 	if !structural || len(changed) != 1 || changed[0] != 2 {
 		t.Fatalf("part append: changed %v structural %v", changed, structural)
 	}
-	if len(rows) != 3 || rows[2].Kind != RowActivity {
+	if len(rows) != 4 || rows[2].Kind != RowActivity || rows[3].Kind != RowTail {
 		t.Fatalf("rows after part append: %+v", rows)
 	}
 	if rows[0].Message != userView {

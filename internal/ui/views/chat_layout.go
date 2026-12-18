@@ -27,14 +27,22 @@ const (
 // The message list's padding, and where its content ends above its bottom edge.
 const (
 	chatListPadTop    float32 = 24
-	chatListPadBottom float32 = 6
+	chatListPadBottom float32 = 16
 )
 
-// chatCopyGap is the space between a block of text and the copy control under it.
-const chatCopyGap float32 = 6
+// userBubbleMax is the widest a user bubble grows, as OpenCode's 64ch bubble cap sits under its column width.
+const userBubbleMax float32 = 570
 
 // chatActivityHeight is the room an activity line takes in the list, after its hit area borrows back the row padding.
 const chatActivityHeight float32 = 28 + 2*chatRowInset
+
+// tailReserve keeps room for a call after a live reply's last text, so the call fills it instead of moving the text.
+func tailReserve(tail viewmodel.Tail) float32 {
+	if tail.Last && tail.Reserve {
+		return viewmodel.GapBlock + chatActivityHeight
+	}
+	return 0
+}
 
 // activityRow is the clickable line of a timeline row: it keeps its padding, and borrows it back from the gaps unless it sits inside an open group. Its height is fixed, so a row takes the same room whatever its text shows.
 func activityRow(row ui.Element, nested bool) ui.Element {

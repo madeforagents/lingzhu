@@ -202,7 +202,7 @@ func TestToolGroupRunning(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText(a.text.Working()) {
-		t.Errorf("no working status in %q", tt.Texts())
+	if !tt.HasText(a.text.WaitingShell()) {
+		t.Errorf("no shell wait status in %q", tt.Texts())
 	}
 }

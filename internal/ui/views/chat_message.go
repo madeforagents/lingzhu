@@ -3,6 +3,7 @@ package views
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
@@ -13,7 +14,7 @@ import (
 )
 
 // message builds one turn: the user's in a quiet bubble on the right, the assistant's as Markdown, streaming while it comes.
-func message(host ChatHost, convID uint64, m *viewmodel.Message, copyable, footer bool, list *ui.ListElement[viewmodel.Row, any]) {
+func message(host ChatHost, convID uint64, m *viewmodel.Message, list *ui.ListElement[*ChatRow, any]) {
 	if m == nil {
 		return
 	}
@@ -28,50 +29,115 @@ func message(host ChatHost, convID uint64, m *viewmodel.Message, copyable, foote
 		return
 	}
 	if m.Role == viewmodel.RoleUser {
+		fresh := host.FreshArrival(convID, m.ID)
+		flight, flying := uint64(0), false
+		if host.TurnView(convID).Live {
+			flight, flying = host.TakeFlight(convID, m.ID)
+		}
 		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
 			hovered := ui.NewSignal(false)
-			row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).OnHover(hovered.Set)
-			row.Children(func() {
-				ui.Spacer()
-				ui.Show(hovered, func() {
-					components.CopyButton(host.Copier(fmt.Sprintf("%d:%d:user", convID, m.ID), m.Text))
-					components.IconButton(components.IconButtonProps{
-						Icon:    "git-fork",
-						Label:   host.Text().ForkFromHere(),
-						Size:    22,
-						OnClick: func() { host.ForkMessage(convID, m.ID) },
-					})
+			bubble := ui.Column().
+				Style(s.Width(s.Fill), s.Margin(0, 0, -viewmodel.GapTurn, 0)).
+				OnHover(hovered.Set)
+			bubble.Children(func() {
+				row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center))
+				row.Children(func() {
+					ui.Spacer()
+					ui.Column().
+						Style(s.Position(s.Relative), s.MaxWidth(s.Percent(82)), s.NoShrink(true), s.Align(s.End)).
+						Children(func() {
+							if fresh {
+								arrivalGlow(host, convID, m.ID)
+							}
+							style := s.Of(
+								s.Padding(8, 12), s.Radius(10), s.Background(s.Palette.Surface),
+								s.MaxWidth(userBubbleMax), s.FontSize(14), s.FontWeight(440), s.LineHeight(1.5),
+							)
+							if flying {
+								style = s.Of(style, ui.Animate(&ui.Transition{
+									Animation: flightAnimation,
+									Match:     flightKey{convID: convID, epoch: flight},
+									Fly:       true,
+								}))
+							}
+							ui.Text(m.Text).Selectable().Style(style)
+							for _, part := range m.Parts {
+								if part.Type == viewmodel.PartImage {
+									ui.Text("["+host.Text().ImageLabel()+"] "+part.Input).
+										Style(
+											s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1),
+											s.Margin(4, 0, 0, 0), s.MaxWidth(userBubbleMax), s.AlignSelf(s.End),
+										)
+								}
+							}
+						})
 				})
-				ui.Text(m.Text).
-					Selectable().
-					Style(s.Padding(8, 12), s.Radius(10), s.Background(s.Palette.Surface), s.MaxWidth(s.Percent(82)))
-				for _, part := range m.Parts {
-					if part.Type == viewmodel.PartImage {
-						ui.Text("["+host.Text().ImageLabel()+"] "+part.Input).
-							Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
-					}
-				}
+				ui.Row().
+					Style(
+						s.Width(s.Fill), s.Height(viewmodel.GapTurn),
+						s.Align(s.Center), s.Justify(s.End), s.Gap(4),
+						ui.Animate(&ui.Transition{
+							Animation:    fadeAnimation,
+							Opacity:      true,
+							ExitDuration: 90 * time.Millisecond,
+							ExitEase:     ui.EaseIn,
+						}),
+						s.Opacity(func() float32 {
+							if hovered.Get() {
+								return 1
+							}
+							return 0
+						}),
+					).
+					IgnoreInput(func() bool { return !hovered.Get() }).
+					AccessHidden(func() bool { return !hovered.Get() }).
+					Children(func() {
+						components.CopyButton(host.Copier(fmt.Sprintf("%d:%d:user", convID, m.ID), m.Text))
+						components.IconButton(components.IconButtonProps{
+							Icon:    "git-fork",
+							Label:   host.Text().ForkFromHere(),
+							Size:    20,
+							Radius:  4,
+							OnClick: func() { host.ForkMessage(convID, m.ID) },
+						})
+					})
 			})
 		})
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center), s.Gap(chatGapInline)).Children(func() {
 		rev := host.MessageRevision(convID, m.ID)
-		var body *markdown.ViewElement
 		if m.Done {
-			body = markdown.View(func() string { rev.Get(); return m.Text }, host.Markdown())
+			markdown.View(func() string { rev.Get(); return m.Text }, host.Markdown())
 		} else {
-			body = markdown.Stream(
+			markdown.Stream(
 				func() string { rev.Get(); return m.Text },
 				func() bool { rev.Get(); return m.Done },
 				host.Markdown(),
 			)
 		}
-		if footer {
-			copyFooter(host, fmt.Sprintf("%d:%d:text", convID, m.ID), func() string { return m.Text }, func() bool {
-				return copyable && m.Done && body.Revealed().Get()
-			}, m.CostLabel)
+	})
+}
+
+// arrivalGlow washes a user message that just arrived in a fading ring of accent light.
+func arrivalGlow(host ChatHost, convID, messageID uint64) {
+	pulse := ui.Keyframes(arrivalFrames, ui.KeyframeOptions{NonMotion: true})
+	ui.Watch(pulse.Settled, func(rest, _ bool) {
+		if rest {
+			host.ArrivalDone(convID, messageID)
 		}
+	})
+	ui.OnCleanup(func() { host.ArrivalDone(convID, messageID) })
+	ui.Show(func() bool { return !pulse.Settled() }, func() {
+		ui.Box().
+			Style(
+				s.Position(s.Absolute), s.Left(-4), s.Right(-4), s.Top(-4), s.Bottom(-4),
+				s.Radius(14), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.65)),
+				s.Shadow(s.BoxShadow{Blur: 12, Spread: 1, Color: s.Palette.Accent.Alpha(0.45)}),
+				ui.LiveOpacity(pulse),
+			).
+			IgnoreInput(true).
+			AccessHidden(true)
 	})
 }
 
@@ -90,36 +156,17 @@ func messageError(host ChatHost, m *viewmodel.Message) {
 }
 
 // messagePart draws one text part as a row of its own, so text between calls breaks the run around it rather than joining it.
-func messagePart(host ChatHost, convID uint64, part viewmodel.PartRef, copyable, footer bool) {
-	key := fmt.Sprintf("%d:%d:%d", convID, part.Message.ID, part.Index)
+func messagePart(host ChatHost, convID uint64, part viewmodel.PartRef) {
 	rev := host.MessageRevision(convID, part.Message.ID)
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
-		var body *markdown.ViewElement
 		if part.Part.Status == viewmodel.PartStreaming {
-			body = markdown.Stream(
+			markdown.Stream(
 				func() string { rev.Get(); return part.Part.Text },
 				func() bool { rev.Get(); return part.Part.Status != viewmodel.PartStreaming },
 				host.Markdown(),
 			)
 		} else {
-			body = markdown.View(func() string { rev.Get(); return part.Part.Text }, host.Markdown())
-		}
-		if footer {
-			copyFooter(host, key, func() string { return part.Part.Text }, func() bool {
-				return copyable && part.Part.Status != viewmodel.PartStreaming && body.Revealed().Get()
-			}, part.Message.CostLabel)
-		}
-	})
-}
-
-// copyFooter is the quiet copy control under a block of text, which keeps its space while the text streams or the turn goes on. It also names what the block's model calls cost, when that is known.
-func copyFooter(host ChatHost, key string, text func() string, ready func() bool, cost string) {
-	ui.Row().Style(s.Width(s.Fill), s.Height(22), s.Margin(chatCopyGap, 0, 0, 0), s.Align(s.Center), s.Gap(8)).Children(func() {
-		ui.Show(ready, func() {
-			components.CopyButton(host.CopierFunc(key, text))
-		})
-		if cost != "" {
-			ui.Text(cost).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			markdown.View(func() string { rev.Get(); return part.Part.Text }, host.Markdown())
 		}
 	})
 }
@@ -139,14 +186,27 @@ func reasoningRow(host ChatHost, convID uint64, m *viewmodel.Message, part *view
 	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
 		disclosure := ui.CollapsibleBase(open)
 		row := activityRow(disclosure.Trigger, nested).
-			Style(
-				s.Radius(6), s.Align(s.Center), s.Gap(8),
-				s.Hover(s.Background(components.OverlayHover())),
-			).
+			Style(s.Radius(6), s.Align(s.Center), s.Gap(8)).
 			OnHover(hovered.Set)
 		row.Label(label)
 		row.Children(func() {
-			ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+			ui.Show(
+				func() bool {
+					return part.Status == viewmodel.PartStreaming || part.Status == viewmodel.PartRunning
+				},
+				func() {
+					components.Shimmer(components.ShimmerProps{
+						Text:       label,
+						Base:       s.Palette.TextMuted,
+						Peak:       s.Palette.Text,
+						FontSize:   13,
+						FontWeight: 440,
+					}).Style(s.Grow(1))
+				},
+				func() {
+					ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+				},
+			)
 			toolArrow(open, hovered)
 		})
 		disclosure.Panel(func(panel ui.Element) {
@@ -156,13 +216,37 @@ func reasoningRow(host ChatHost, convID uint64, m *viewmodel.Message, part *view
 	})
 }
 
+// reasoningStreaming reports whether a run of reasoning parts still streams.
+func reasoningStreaming(parts []viewmodel.PartRef) bool {
+	for _, part := range parts {
+		if part.Part.Status == viewmodel.PartStreaming || part.Part.Status == viewmodel.PartRunning {
+			return true
+		}
+	}
+	return false
+}
+
+// reasoningText shows one thought body, revealing streamed words as they come.
+func reasoningText(host ChatHost, rev *ui.Signal[uint64], text func() string, done func() bool) *markdown.ViewElement {
+	if done() {
+		return markdown.View(func() string { rev.Get(); return text() }, host.ReasoningMarkdown())
+	}
+	return markdown.Stream(
+		func() string { rev.Get(); return text() },
+		func() bool { rev.Get(); return done() },
+		host.ReasoningMarkdown(),
+	)
+}
+
 // reasoningDetails shows a step's thinking along the rail.
 func reasoningDetails(host ChatHost, convID, messageID uint64, part *viewmodel.Part, nested bool) {
 	rev := host.MessageRevision(convID, messageID)
 	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(nested), 0, 6, 0)).Children(func() {
 		railColumn(func() {
 			ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
-				ui.Text(func() string { rev.Get(); return part.Text }).Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).Selectable()
+				reasoningText(host, rev, func() string { return part.Text }, func() bool {
+					return part.Status != viewmodel.PartStreaming && part.Status != viewmodel.PartRunning
+				})
 			})
 		})
 	})
@@ -184,14 +268,25 @@ func reasoningGroup(host ChatHost, convID uint64, parts []viewmodel.PartRef) {
 	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {
 		disclosure := ui.CollapsibleBase(open)
 		row := activityRow(disclosure.Trigger, false).
-			Style(
-				s.Radius(6), s.Align(s.Center), s.Gap(8),
-				s.Hover(s.Background(components.OverlayHover())),
-			).
+			Style(s.Radius(6), s.Align(s.Center), s.Gap(8)).
 			OnHover(hovered.Set)
 		row.Label(label)
 		row.Children(func() {
-			ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+			ui.Show(
+				func() bool { return reasoningStreaming(parts) },
+				func() {
+					components.Shimmer(components.ShimmerProps{
+						Text:       label,
+						Base:       s.Palette.TextMuted,
+						Peak:       s.Palette.Text,
+						FontSize:   13,
+						FontWeight: 440,
+					}).Style(s.Grow(1))
+				},
+				func() {
+					ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.Grow(1))
+				},
+			)
 			toolArrow(open, hovered)
 		})
 		disclosure.Panel(func(panel ui.Element) {
@@ -211,7 +306,9 @@ func reasoningGroupDetails(host ChatHost, convID uint64, parts []viewmodel.PartR
 				}
 				rev := host.MessageRevision(convID, part.Message.ID)
 				ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
-					ui.Text(func() string { rev.Get(); return part.Part.Text }).Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).Selectable()
+					reasoningText(host, rev, func() string { return part.Part.Text }, func() bool {
+						return part.Part.Status != viewmodel.PartStreaming && part.Part.Status != viewmodel.PartRunning
+					})
 				})
 			}
 		})

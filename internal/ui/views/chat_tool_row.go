@@ -70,10 +70,7 @@ func toolRow(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel
 		}
 		disclosure := ui.CollapsibleBase(open)
 		row := activityRow(disclosure.Trigger, nested).
-			Style(
-				s.Radius(6), s.Align(s.Center), s.Gap(8),
-				s.Hover(s.Background(components.OverlayHover())),
-			).
+			Style(s.Radius(6), s.Align(s.Center), s.Gap(8)).
 			OnHover(hovered.Set)
 		row.Label(name)
 		row.Children(func() { toolRowText(host, part, label, summary, true, open, hovered) })
@@ -89,12 +86,12 @@ func toolRowText(host ChatHost, part *viewmodel.Part, label, summary string, exp
 	pending := part.Status == viewmodel.PartRunning || part.Status == viewmodel.PartStreaming
 	if pending {
 		ui.Spinner().Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.TextMuted))
-	}
-	if pending {
 		components.Shimmer(components.ShimmerProps{
-			Text: label,
-			Base: s.Palette.TextMuted,
-			Peak: s.Palette.Text,
+			Text:       label,
+			Base:       s.Palette.TextMuted,
+			Peak:       s.Palette.Text,
+			FontSize:   13,
+			FontWeight: 440,
 		}).Style(s.FontSize(13), s.FontWeight(440), s.NoShrink(true))
 	} else {
 		ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.NoShrink(true))
@@ -129,7 +126,9 @@ func toolDuration(host ChatHost, part *viewmodel.Part) {
 	if seconds <= 0 {
 		return
 	}
-	ui.Text(host.Text().ElapsedSeconds(seconds)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+	ui.Text(host.Text().ElapsedSeconds(seconds)).
+		ContentTransition(ui.ContentTransition{Numeric: true, Animation: slideAnimation}).
+		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 }
 
 // toolArrow draws the chevron that opens a tool row, which shows while the pointer is on the row or while it is open.
@@ -140,7 +139,7 @@ func toolArrow(open *ui.Signal[bool], hovered *ui.Signal[bool]) {
 			turn = s.Rotate(90)
 		}
 		return s.Of(turn, s.Invisible(func() bool { return !hovered.Get() && !open.Get() }))
-	}))
+	})).Style(ui.Animate(&ui.Transition{Animation: slideAnimation, Pose: true}))
 }
 
 // toolRowStatus says how a call ended, or counts a diff while it is closed.
@@ -177,10 +176,14 @@ func toolRowStatus(host ChatHost, part *viewmodel.Part, open *ui.Signal[bool]) {
 		func() bool { return !open.Get() },
 		func() {
 			if additions > 0 {
-				ui.Text("+"+strconv.Itoa(additions)).Style(s.FontSize(11), s.TextColor(s.Palette.Success), s.NoShrink(true))
+				ui.Text("+"+strconv.Itoa(additions)).
+					ContentTransition(ui.ContentTransition{Numeric: true, Animation: slideAnimation}).
+					Style(s.FontSize(11), s.TextColor(s.Palette.Success), s.NoShrink(true))
 			}
 			if deletions > 0 {
-				ui.Text("−"+strconv.Itoa(deletions)).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.NoShrink(true))
+				ui.Text("−"+strconv.Itoa(deletions)).
+					ContentTransition(ui.ContentTransition{Numeric: true, Animation: slideAnimation}).
+					Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.NoShrink(true))
 			}
 		},
 	)

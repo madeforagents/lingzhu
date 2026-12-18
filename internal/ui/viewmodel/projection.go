@@ -174,6 +174,10 @@ func syncMessage(view *Message, m *agent.Message) bool {
 		view.Err = m.Err
 		changed = true
 	}
+	if interrupted := messageInterrupted(m); view.Interrupted != interrupted {
+		view.Interrupted = interrupted
+		changed = true
+	}
 	if cost := MessageCostLabel(m); view.CostLabel != cost {
 		view.CostLabel = cost
 		changed = true

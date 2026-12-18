@@ -58,11 +58,11 @@ func TestRowsGroupActivity(t *testing.T) {
 		}},
 	}}
 	rows := Rows(conv, false)
-	if len(rows) != 3 {
+	if len(rows) != 4 {
 		t.Fatalf("rows %+v", rows)
 	}
-	if rows[0].Kind != RowMessage || rows[1].Kind != RowActivity || rows[2].Kind != RowText {
-		t.Errorf("kinds %d/%d/%d", rows[0].Kind, rows[1].Kind, rows[2].Kind)
+	if rows[0].Kind != RowMessage || rows[1].Kind != RowActivity || rows[2].Kind != RowText || rows[3].Kind != RowTail {
+		t.Errorf("kinds %d/%d/%d/%d", rows[0].Kind, rows[1].Kind, rows[2].Kind, rows[3].Kind)
 	}
 	if len(rows[1].Parts) != 2 {
 		t.Errorf("activity parts %d", len(rows[1].Parts))
@@ -70,9 +70,12 @@ func TestRowsGroupActivity(t *testing.T) {
 	if Text(rows[2]) != "done" {
 		t.Errorf("text row %q", Text(rows[2]))
 	}
+	if !rows[3].Tail.Copy || rows[3].Tail.Part == nil || rows[3].Tail.Part.Text != "done" {
+		t.Errorf("tail %+v", rows[3].Tail)
+	}
 }
 
-// A reply's last text carries its copy control, not the text a call follows.
+// A reply's last text carries its copy control in the turn's tail, not the text a call follows.
 func TestCopyFooterPosition(t *testing.T) {
 	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "question", Done: true},
@@ -84,15 +87,16 @@ func TestCopyFooterPosition(t *testing.T) {
 	}}
 	marked := 0
 	for _, row := range Rows(conv, false) {
-		if row.Copy {
-			marked++
-			if got := Text(row); got != "second" {
-				t.Errorf("the copy control sits under %q", got)
-			}
+		if row.Kind != RowTail || !row.Tail.Copy {
+			continue
+		}
+		marked++
+		if row.Tail.Part == nil || row.Tail.Part.Text != "second" {
+			t.Errorf("the copy control copies %+v", row.Tail.Part)
 		}
 	}
 	if marked != 1 {
-		t.Errorf("%d rows carry a copy control, want 1", marked)
+		t.Errorf("%d tails carry a copy control, want 1", marked)
 	}
 }
 
@@ -106,8 +110,8 @@ func TestNoFooterBeforeCall(t *testing.T) {
 		}},
 	}}
 	for _, row := range Rows(conv, false) {
-		if row.Footer {
-			t.Errorf("footer under %q before a call", Text(row))
+		if row.Kind == RowTail && row.Tail.Copy {
+			t.Error("a turn ending on a call kept a copy footer")
 		}
 	}
 }
@@ -123,14 +127,22 @@ func TestNoFooterBeforeCallThenUser(t *testing.T) {
 		{ID: 3, Role: agent.RoleUser, Text: "next", Done: true},
 		{ID: 4, Role: agent.RoleAssistant, Text: "answer", Done: true},
 	}}
+	tails := 0
 	for _, row := range Rows(conv, false) {
-		if Text(row) == "checking" && row.Footer {
-			t.Error("a turn ending on a call kept a footer")
+		if row.Kind != RowTail {
+			continue
 		}
+		tails++
+		if !row.Tail.Copy || row.Tail.Message == nil || row.Tail.Message.Text != "answer" {
+			t.Errorf("tail of the answer %+v", row.Tail)
+		}
+	}
+	if tails != 1 {
+		t.Errorf("%d tails, want 1", tails)
 	}
 }
 
-// A turn ending on text keeps its copy control before the next user message.
+// A turn ending on text keeps its copy control in the tail before the next user message.
 func TestCopyBeforeNextUser(t *testing.T) {
 	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
@@ -140,20 +152,20 @@ func TestCopyBeforeNextUser(t *testing.T) {
 	}}
 	marked := 0
 	for _, row := range Rows(conv, false) {
-		if Text(row) != "answer" {
+		if row.Kind != RowTail || !row.Tail.Copy {
 			continue
 		}
 		marked++
-		if !row.Footer || !row.Copy {
-			t.Errorf("the answer has footer %v copy %v", row.Footer, row.Copy)
+		if row.Tail.Message == nil || row.Tail.Message.Text != "answer" && row.Tail.Message.Text != "later" {
+			t.Errorf("the copy tail %+v", row.Tail)
 		}
 	}
-	if marked != 1 {
-		t.Errorf("%d answer rows, want 1", marked)
+	if marked != 2 {
+		t.Errorf("%d copy tails, want 2", marked)
 	}
 }
 
-// Only the text the turn ends on keeps the footer.
+// Only the text the turn ends on carries the tail's copy control.
 func TestFooterOnlyOnLastText(t *testing.T) {
 	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
@@ -165,19 +177,16 @@ func TestFooterOnlyOnLastText(t *testing.T) {
 	}}
 	footer := 0
 	for _, row := range Rows(conv, false) {
-		if !row.Footer {
+		if row.Kind != RowTail || !row.Tail.Copy {
 			continue
 		}
 		footer++
-		if got := Text(row); got != "second" {
-			t.Errorf("footer under %q, want second", got)
-		}
-		if !row.Copy {
-			t.Error("the turn's last text shows no copy control")
+		if row.Tail.Part == nil || row.Tail.Part.Text != "second" {
+			t.Errorf("the copy tail copies %+v, want second", row.Tail.Part)
 		}
 	}
 	if footer != 1 {
-		t.Errorf("%d footers, want 1", footer)
+		t.Errorf("%d copy tails, want 1", footer)
 	}
 }
 
@@ -253,28 +262,30 @@ func TestEmptyReasoningHidden(t *testing.T) {
 	}
 }
 
-// An empty reply draws no row, so it cannot leave a gap.
+// An empty finished reply draws no row, so it cannot leave a gap.
 func TestEmptyReplyHidden(t *testing.T) {
-	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{{ID: 1, Role: agent.RoleAssistant}}}
+	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{{ID: 1, Role: agent.RoleAssistant, Done: true}}}
 	if rows := Rows(conv, false); len(rows) != 0 {
 		t.Fatalf("%d rows for an empty reply: %+v", len(rows), rows)
 	}
 }
 
-// The last row keeps the prose gap while the turn may still add a call below it.
+// A turn's tail stays the last row while the reply streams and seals its copy once done.
 func TestLastRowGapFollowsTheTurn(t *testing.T) {
 	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{
 		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
 		{ID: 2, Role: agent.RoleAssistant, Text: "answer", Done: false},
 	}}
 	rows := Rows(conv, false)
-	if got := rows[len(rows)-1].Gap; got != GapBlock {
-		t.Errorf("the streaming reply keeps %.0f below it, want %.0f", got, GapBlock)
+	last := rows[len(rows)-1]
+	if last.Kind != RowTail || !last.Tail.Last || last.Tail.Copy {
+		t.Fatalf("streaming tail %+v", last)
 	}
 	conv.Messages[1].Done = true
 	rows = Rows(conv, false)
-	if got := rows[len(rows)-1].Gap; got != 0 {
-		t.Errorf("the finished reply keeps %.0f below it, want 0", got)
+	last = rows[len(rows)-1]
+	if last.Kind != RowTail || !last.Tail.Last || !last.Tail.Copy || last.Tail.Message == nil || last.Tail.Message.Text != "answer" {
+		t.Errorf("sealed tail %+v", last)
 	}
 }
 
@@ -290,10 +301,10 @@ func TestErrorRowKeepsContentIdentity(t *testing.T) {
 	before := Rows(conv, false)
 	conv.Messages[0].Err = "failed"
 	after := Rows(conv, false)
-	if len(after) != len(before)+1 || after[len(after)-1].Kind != RowError {
+	if len(after) != 4 || after[2].Kind != RowError || after[3].Kind != RowTail {
 		t.Fatalf("rows after error %+v", after)
 	}
-	for i := range before {
+	for i := range 2 {
 		if before[i].Key != after[i].Key {
 			t.Errorf("row %d key changed from %v to %v", i, before[i].Key, after[i].Key)
 		}
@@ -307,7 +318,7 @@ func TestErrorRowKeepsCopyFooter(t *testing.T) {
 		Parts: []agent.Part{{Type: agent.PartText, Text: "partial", Status: agent.PartDone}},
 	}}}
 	rows := Rows(conv, false)
-	if len(rows) != 2 || !rows[0].Copy || !rows[0].Footer || rows[1].Kind != RowError {
+	if len(rows) != 3 || rows[1].Kind != RowError || rows[2].Kind != RowTail || !rows[2].Tail.Copy || rows[2].Tail.Part == nil || rows[2].Tail.Part.Text != "partial" {
 		t.Fatalf("rows %+v", rows)
 	}
 }

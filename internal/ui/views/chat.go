@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"slices"
 
 	"lingzhu/internal/locales"
 	"lingzhu/internal/ui/components"
@@ -31,7 +32,8 @@ type ChatHost interface {
 	Draft(uint64) *ui.Signal[string]
 	SetDraft(uint64, string)
 	Markdown() *markdown.Options
-	SetList(*ui.ListElement[viewmodel.Row, any])
+	ReasoningMarkdown() *markdown.Options
+	SetList(*ui.ListElement[*ChatRow, any])
 	ChatScroll(uint64) *ui.ScrollState
 	HoldTimeline(uint64)
 	FindOpen() *ui.Signal[bool]
@@ -55,6 +57,12 @@ type ChatHost interface {
 	Send(uint64, string) bool
 	Queue(uint64, string) bool
 	Stop(uint64)
+	FlightEpoch(uint64) uint64
+	TakeFlight(uint64, uint64) (uint64, bool)
+	FreshArrival(uint64, uint64) bool
+	ArrivalDone(uint64, uint64)
+	LaunchPending(uint64) bool
+	LaunchDone(uint64)
 	OpenModelPicker(uint64)
 	OpenApp(uint64) components.OpenAppProps
 	SaveDraft(uint64)
@@ -144,7 +152,10 @@ func chatHeader(host ChatHost, convID uint64) {
 			ui.Dynamic(func() {
 				rev.Get()
 				if label := host.CostLabel(convID); label != "" {
-					ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
+					ui.Text(label).Style(
+						s.FontSize(12), s.FontWeight(440), s.LineHeight(1.5),
+						s.TextColor(s.Palette.TextMuted), s.MaxLines(1),
+					)
 				}
 				openApp := host.OpenApp(convID)
 				if openApp.Error != "" {
@@ -176,28 +187,47 @@ func draftPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 
 // conversationPane draws the message list and the composer under it.
 func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
-	rev := host.MetaRevision()
 	timeline := host.TimelineRevision()
-	rows := ui.NewMemoFunc(func() []viewmodel.Row {
+	var rowHandles map[string]*ChatRow
+	rows := ui.NewMemoFunc(func() []*ChatRow {
 		timeline.Get()
-		rows := host.Rows(convID)
-		if host.TurnView(convID).Live && (len(rows) == 0 || rows[len(rows)-1].Kind != viewmodel.RowActivity) {
-			rows = append(rows, viewmodel.Row{Key: "reserve", Spacer: chatActivityHeight})
+		raw := host.Rows(convID)
+		out := make([]*ChatRow, len(raw))
+		used := map[string]bool{}
+		if rowHandles == nil {
+			rowHandles = map[string]*ChatRow{}
 		}
-		return rows
-	}, nil)
+		for i, row := range raw {
+			identity := fmt.Sprint(keyForRow(row))
+			handle := rowHandles[identity]
+			if handle == nil {
+				handle = &ChatRow{}
+				rowHandles[identity] = handle
+			}
+			handle.Row = row
+			handle.key = keyForRow(row)
+			out[i] = handle
+			used[identity] = true
+		}
+		for identity := range rowHandles {
+			if !used[identity] {
+				delete(rowHandles, identity)
+			}
+		}
+		return out
+	}, slices.Equal)
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
-		var list *ui.ListElement[viewmodel.Row, any]
-		findBar(host, func() []viewmodel.Row { return rows.Peek() }, func() *ui.ListElement[viewmodel.Row, any] { return list })
+		var list *ui.ListElement[*ChatRow, any]
+		findBar(host, func() []viewmodel.Row { return rowValues(rows.Peek()) }, func() *ui.ListElement[*ChatRow, any] { return list })
 		ui.Box().Style(s.Grow(1)).Children(func() {
-			list = ui.List(rows, func(row viewmodel.Row) any { return rowKey(row) }, func(row viewmodel.Row, _ ui.ListRow) {
-				if row.Spacer > 0 {
-					ui.Box().Style(s.Width(s.Fill), s.Height(row.Spacer))
+			list = ui.List(rows, func(row *ChatRow) any { return row.key }, func(row *ChatRow, _ ui.ListRow) {
+				if row.Row.Spacer > 0 {
+					ui.Box().Style(s.Width(s.Fill), s.Height(row.Row.Spacer))
 					return
 				}
 				column := ui.Column().Style(s.Width(s.Fill))
-				if row.Gap > 0 {
-					column.Style(s.Padding(0, 0, row.Gap, 0))
+				if row.Row.Gap > 0 {
+					column.Style(s.Padding(0, 0, row.Row.Gap, 0))
 				}
 				column.Children(func() { drawChatRow(host, convID, row, list) })
 			}).
@@ -210,7 +240,7 @@ func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 				list.HoldPlace()
 			} else if place := host.TimelinePlace(convID); place != "" && ui.Untrack(func() bool { return scroll.Y() == 0 && scroll.MaxY() == 0 }) {
 				for i, row := range rows.Peek() {
-					if RowIdentity(row) == place {
+					if RowIdentity(row.Row) == place {
 						list.ScrollTo(i, s.Start)
 						break
 					}
@@ -225,10 +255,7 @@ func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 			})
 			host.SetList(list)
 			ui.Show(
-				func() bool {
-					timeline.Get()
-					return len(rows.Peek()) == 0
-				},
+				func() bool { timeline.Get(); return len(rows.Peek()) == 0 },
 				func() {
 					ui.Column().Style(s.Grow(1), s.Align(s.Center)).Children(func() { welcome(host) })
 				},
@@ -237,10 +264,6 @@ func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 				func() bool { return !list.AtEnd() },
 				func() { jumpToLatest(host, list) },
 			)
-			ui.Dynamic(func() {
-				rev.Get()
-				statusLane(host, convID)
-			})
 		})
 		ui.Column().
 			Style(s.Width(s.Fill), s.Padding(0, chatDockGutter)).
@@ -268,7 +291,7 @@ func backgroundTasks(host ChatHost, convID uint64) {
 }
 
 // jumpToLatest floats an offer over the list's bottom edge, out of the flow, to return to the newest message.
-func jumpToLatest(host ChatHost, list *ui.ListElement[viewmodel.Row, any]) {
+func jumpToLatest(host ChatHost, list *ui.ListElement[*ChatRow, any]) {
 	ui.Row().Style(s.Position(s.Absolute), s.InsetStart(0), s.InsetEnd(0), s.Bottom(10), s.Justify(s.Center)).Children(func() {
 		button := ui.ButtonBase().
 			Style(
@@ -284,43 +307,6 @@ func jumpToLatest(host ChatHost, list *ui.ListElement[viewmodel.Row, any]) {
 			ui.Text(host.Text().JumpToLatest()).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 		})
 	})
-}
-
-// statusLane floats the reply's status above the composer, over the timeline, so the timeline never moves.
-func statusLane(host ChatHost, convID uint64) {
-	turn := host.TurnView(convID)
-	label := turn.Status(host.Text())
-	if label == "" {
-		return
-	}
-	ui.Column().
-		Style(
-			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(4),
-			s.Align(s.Center),
-		).
-		IgnoreInput(true).
-		Role(ui.RoleStatus).
-		Label(label).
-		Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.Align(s.Start)).Children(func() {
-				pill := ui.Row().
-					Style(
-						s.Height(28), s.Padding(0, 10), s.Radius(6), s.Align(s.Center),
-						s.Background(components.PanelColor()), components.Raised(),
-					)
-				pill.Children(func() {
-					if turn.Live {
-						components.Shimmer(components.ShimmerProps{
-							Text: label,
-							Base: s.Palette.TextMuted,
-							Peak: s.Palette.Text,
-						}).Style(s.FontSize(13), s.FontWeight(530)).AccessHidden(true)
-						return
-					}
-					ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				})
-			})
-		})
 }
 
 // emptyChat fills the window when no conversation is open.
@@ -348,7 +334,7 @@ func welcome(host ChatHost) {
 }
 
 // RowIdentity returns the stable string key of a row, as stored with a conversation's reading place.
-func RowIdentity(row viewmodel.Row) string { return fmt.Sprint(rowKey(row)) }
+func RowIdentity(row viewmodel.Row) string { return fmt.Sprint(keyForRow(row)) }
 
 // rowKey names a row by its place and layout shape, so a changed structure is made anew while streamed text updates in place.
 func rowKey(row viewmodel.Row) any {
@@ -366,27 +352,31 @@ func rowKey(row viewmodel.Row) any {
 	mix(uint64(row.Gap * 100))
 	mix(uint64(row.Spacer * 100))
 	mix(row.Shape)
-	if row.Copy {
-		mix(1)
-	}
-	if row.Footer {
-		mix(2)
+	if row.Running {
+		mix(3)
 	}
 	return fmt.Sprintf("%v:%x", row.Key, h)
 }
 
 // drawChatRow draws one projected row.
-func drawChatRow(host ChatHost, convID uint64, row viewmodel.Row, list *ui.ListElement[viewmodel.Row, any]) {
+func drawChatRow(host ChatHost, convID uint64, handle *ChatRow, list *ui.ListElement[*ChatRow, any]) {
+	row := handle.Row
 	switch row.Kind {
 	case viewmodel.RowCompaction:
-		compactionRow(host, convID)
+		compactionRow(host, convID, row.Running)
 	case viewmodel.RowMessage:
-		message(host, convID, row.Message, row.Copy, row.Footer, list)
+		message(host, convID, row.Message, list)
 	case viewmodel.RowError:
 		messageError(host, row.Message)
 	case viewmodel.RowText:
-		messagePart(host, convID, row.Parts[0], row.Copy, row.Footer)
+		messagePart(host, convID, row.Parts[0])
+	case viewmodel.RowTail:
+		tailRow(host, convID, fmt.Sprint(row.Key), row.Tail)
 	case viewmodel.RowActivity:
+		if activityHasTools(row) {
+			activityGroupView(host, convID, stableRowIdentity(row), viewmodel.ActivityKey(convID, row.Parts[0]))
+			return
+		}
 		messageActivity(host, convID, row.Parts, row.Activity)
 	}
 }
@@ -395,6 +385,8 @@ func drawChatRow(host ChatHost, convID uint64, row viewmodel.Row, list *ui.ListE
 func composer(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 	text := host.Text()
 	rev := host.MetaRevision()
+	var flightEpoch uint64
+	var flightTransition *ui.Transition
 	props := components.ComposerProps{
 		Text:               draft,
 		Placeholder:        text.ComposerPlaceholder(),
@@ -429,6 +421,19 @@ func composer(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 		OnRemoveAttachment: func(index int) { host.RemoveAttachment(convID, index) },
 		OnDropFiles:        func(files []string) { host.AttachPaths(convID, files) },
 		OnPaste:            func() bool { return host.PasteAttachment(convID) },
+		SourceFlight: func() *ui.Transition {
+			rev.Get()
+			epoch := host.FlightEpoch(convID)
+			if flightTransition == nil || flightEpoch != epoch {
+				flightEpoch = epoch
+				flightTransition = &ui.Transition{
+					Animation: flightAnimation,
+					Match:     flightKey{convID: convID, epoch: epoch},
+					Fly:       true,
+				}
+			}
+			return flightTransition
+		},
 	}
 	if host.HasReasoning(convID) {
 		props.ReasoningLabel = func() string { rev.Get(); return host.ReasoningLabel(convID) }

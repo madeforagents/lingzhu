@@ -17,6 +17,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 	}
 	defer func() {
 		conv.toolActive.Store(false)
+		conv.stopping.Store(false)
 		conv.running.Store(false)
 		conv.PublishView()
 	}()
@@ -154,10 +155,11 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			}
 			modelStep.Fail(err)
 			emitStep(opts, modelStep)
-			noteRetry(reply, retryAttempt, err, opts)
+			delay := retryDelay(opts, retryAttempt, hint)
+			noteRetry(reply, retryAttempt, err, opts, delay)
 			emitMessage(opts, position, reply)
 			postView()
-			if !waitRetry(ctx, retryDelay(opts, retryAttempt, hint)) {
+			if !waitRetry(ctx, delay) {
 				reply.Meta.Retry = nil
 				reply.StopTools()
 				finishCanceled(reply, ctx.Err())
@@ -175,7 +177,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			mediaRetries++
 			modelStep.Fail(err)
 			emitStep(opts, modelStep)
-			noteRetry(reply, mediaRetries, err, opts)
+			noteRetry(reply, mediaRetries, err, opts, 0)
 			emitMessage(opts, position, reply)
 			postView()
 			return true
@@ -184,7 +186,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 			messages := conv.historyFor(prompt, opts.MediaBudget)
 			conv.ContextTokens = conv.requestTokens(messages, defs, opts)
 			postView()
-			if conv.compactIfNeeded(ctx, opts, prompt, defs, 0, post) {
+			if conv.compactIfNeeded(ctx, opts, prompt, defs, 0, postView) {
 				messages = conv.historyFor(prompt, opts.MediaBudget)
 				conv.ContextTokens = conv.requestTokens(messages, defs, opts)
 				postView()
@@ -220,10 +222,10 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				if ctx.Err() == nil && overflow < len(overflowShrinkPercents) && errors.Is(err, ErrContextOverflow) {
 					modelStep.Fail(err)
 					emitStep(opts, modelStep)
-					noteRetry(reply, overflow+1, err, opts)
+					noteRetry(reply, overflow+1, err, opts, 0)
 					emitMessage(opts, position, reply)
 					postView()
-					if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), post) {
+					if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), postView) {
 						overflow++
 						continue
 					}
@@ -268,10 +270,10 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					if ctx.Err() == nil && overflow < len(overflowShrinkPercents) && errors.Is(chunk.Err, ErrContextOverflow) && noReplyContent(reply) {
 						modelStep.Fail(chunk.Err)
 						emitStep(opts, modelStep)
-						noteRetry(reply, overflow+1, chunk.Err, opts)
+						noteRetry(reply, overflow+1, chunk.Err, opts, 0)
 						emitMessage(opts, position, reply)
 						postView()
-						if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), post) {
+						if conv.compactIfNeeded(ctx, opts, prompt, defs, overflowTarget(conv.ContextTokens, overflow+1), postView) {
 							overflow++
 							retryStream = true
 							break
@@ -607,12 +609,16 @@ func emitStep(opts SendOptions, step *Step) {
 	}
 }
 
-// noteRetry records that a refused request is being compacted and tried again.
-func noteRetry(m *Message, attempt int, err error, opts SendOptions) {
+// noteRetry records that a refused request is being compacted and tried again after delay.
+func noteRetry(m *Message, attempt int, err error, opts SendOptions, delay time.Duration) {
 	if m.Meta == nil {
 		return
 	}
-	m.Meta.Retry = &MessageRetry{Attempt: attempt, Message: sayError(opts, err)}
+	retry := &MessageRetry{Attempt: attempt, Message: sayError(opts, err)}
+	if delay > 0 {
+		retry.At = time.Now().Add(delay).UnixMilli()
+	}
+	m.Meta.Retry = retry
 }
 
 // noteFirstToken records when the provider first sent content for a reply.

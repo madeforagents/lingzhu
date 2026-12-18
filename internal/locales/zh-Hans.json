@@ -176,7 +176,7 @@
   "errLoadWorkspaces": "无法读取最近的工作区：",
   "errSaveWorkspaces": "无法保存最近的工作区：",
   "working": "工作中",
-  "thinking": "思考中…",
+  "thinking": "思考中",
   "retrying": "正在重试（第 {n} 次）…",
   "@retrying": {
     "description": "The timeline status while a refused request is compacted and tried again.",
@@ -185,10 +185,39 @@
     }
   },
   "compacting": "正在压缩上下文…",
+  "waitingApproval": "等待批准",
+  "waitingAnswer": "等待你的回答",
+  "waitingShell": "等待 Shell",
+  "waitingBackground": "正在等待后台任务完成",
+  "waitingSubagent": "正在等待子智能体",
+  "waitingSubagents": "正在等待子智能体",
+  "retryAttempt": "第 {n} 次尝试",
+  "@retryAttempt": {
+    "description": "Which attempt a retry is on, beside the status line.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "retryAttemptWaiting": "第 {n} 次尝试 · {s} 秒后重试",
+  "@retryAttemptWaiting": {
+    "description": "A retry's attempt number and seconds until the next try.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" },
+      "s": { "type": "int", "example": "5" }
+    }
+  },
+  "retryAttemptNow": "第 {n} 次尝试 · 正在重试",
+  "@retryAttemptNow": {
+    "description": "A retry's attempt number while it tries now.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
   "toolStreaming": "输入中",
   "toolRunning": "进行中",
   "toolFailed": "失败",
   "toolCanceled": "已停止",
+  "interrupted": "已中断",
   "toolDenied": "已拒绝",
   "toolDismissed": "已忽略",
   "toolRead": "读取",
@@ -432,6 +461,8 @@
       "n": { "type": "int", "example": "3" }
     }
   },
+  "toolGroupFilesNounOne": "个文件",
+  "toolGroupFilesNounOther": "个文件",
   "toolGroupCommandsOne": "{n} 个命令",
   "@toolGroupCommandsOne": {
     "description": "The number of commands in a tool group label.",
@@ -446,6 +477,8 @@
       "n": { "type": "int", "example": "2" }
     }
   },
+  "toolGroupCommandsNounOne": "个命令",
+  "toolGroupCommandsNounOther": "个命令",
   "toolGroupTimesOne": "{n} 次",
   "@toolGroupTimesOne": {
     "description": "The number of searches in a tool group label.",
@@ -460,6 +493,8 @@
       "n": { "type": "int", "example": "2" }
     }
   },
+  "toolGroupTimesNounOne": "次",
+  "toolGroupTimesNounOther": "次",
   "toolGroupToolsOne": "{n} 个工具",
   "@toolGroupToolsOne": {
     "description": "The number of other tools in a tool group label.",
@@ -474,6 +509,8 @@
       "n": { "type": "int", "example": "2" }
     }
   },
+  "toolGroupToolsNounOne": "个工具",
+  "toolGroupToolsNounOther": "个工具",
   "toolLimit": "工具调用次数已达上限，回复已停止。",
   "permissionTitle": "需要确认",
   "permissionRead": "读取文件",

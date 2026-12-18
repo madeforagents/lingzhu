@@ -239,6 +239,24 @@ func parseIcons() map[string]*ui.SVG {
 // Icon draws the named icon in the color of its text, 16 DIPs square; an unknown name draws an empty box.
 func Icon(name string) ui.Element { return iconOf(name, 16) }
 
+// MarkIcon draws the status mark of a notice row that swaps with its outcome.
+func MarkIcon(outcome string) ui.Element {
+	name, tone := "circle-check", s.Palette.Success
+	switch outcome {
+	case "failed":
+		name, tone = "circle-x", s.Palette.Danger
+	case "stopped":
+		name, tone = "circle-pause", s.Palette.Warning
+	}
+	svg, ok := icons[name]
+	if !ok {
+		return ui.Box().Style(s.Width(14), s.Height(14))
+	}
+	return ui.Icon(svg).
+		ContentTransition(ui.ContentTransition{}).
+		Style(s.Width(14), s.Height(14), s.TextColor(tone))
+}
+
 // SmallIcon draws the named icon 14 DIPs square, for dense rows.
 func SmallIcon(name string) ui.Element { return iconOf(name, 14) }
 

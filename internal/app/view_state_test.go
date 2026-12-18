@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"lingzhu/internal/assistant/agent"
+	"lingzhu/internal/ui/viewmodel"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -105,7 +106,7 @@ func TestRowsCache(t *testing.T) {
 		t.Error("the incremental projection was replaced instead of updated")
 	}
 	rows = a.rowsFor(conv)
-	if len(rows) < 3 || rows[0].Message != userView || rows[len(rows)-1].Message == nil {
+	if len(rows) < 3 || rows[0].Message != userView || rows[len(rows)-1].Kind != viewmodel.RowTail || rows[len(rows)-2].Message == nil {
 		t.Fatalf("rows after a message appeared: %+v", rows)
 	}
 

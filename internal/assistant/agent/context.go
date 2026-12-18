@@ -186,7 +186,7 @@ func fitMessagesWithin(messages []Message, tools []ToolDef, budget, limit int) [
 }
 
 // compactIfNeeded summarizes older turns when the request would exceed the model's budget. It reports whether it changed the conversation.
-func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions, prompt string, tools []ToolDef, target int, post func(func())) bool {
+func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions, prompt string, tools []ToolDef, target int, postView func()) bool {
 	budget := conv.contextBudget(opts)
 	if target > 0 && (budget <= 0 || target < budget) {
 		budget = target
@@ -195,13 +195,13 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 		return false
 	}
 	conv.Compacting = true
-	if post != nil {
-		post(func() {})
+	if postView != nil {
+		postView()
 	}
 	defer func() {
 		conv.Compacting = false
-		if post != nil {
-			post(func() {})
+		if postView != nil {
+			postView()
 		}
 	}()
 
@@ -218,8 +218,8 @@ func (conv *Conversation) compactIfNeeded(ctx context.Context, opts SendOptions,
 		}
 		changed = true
 		conv.ContextTokens = conv.requestTokens(conv.historyFor(prompt, opts.MediaBudget), tools, opts)
-		if post != nil {
-			post(func() {})
+		if postView != nil {
+			postView()
 		}
 		if conv.ContextTokens <= budget {
 			break

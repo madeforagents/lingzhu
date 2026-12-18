@@ -57,14 +57,15 @@ type Part struct {
 
 // Message is the read-only message a view draws.
 type Message struct {
-	ID        uint64
-	Role      string
-	Text      string
-	Done      bool
-	Err       string
-	Parts     []Part
-	Notice    *Part
-	CostLabel string
+	ID          uint64
+	Role        string
+	Text        string
+	Done        bool
+	Err         string
+	Interrupted bool
+	Parts       []Part
+	Notice      *Part
+	CostLabel   string
 }
 
 // SearchItem is one conversation row the search dialog draws.
@@ -153,12 +154,13 @@ func viewMessage(m *agent.Message) *Message {
 		return nil
 	}
 	view := &Message{
-		ID:        m.ID,
-		Role:      viewRole(m.Role),
-		Text:      m.Text,
-		Done:      m.Done,
-		Err:       m.Err,
-		CostLabel: MessageCostLabel(m),
+		ID:          m.ID,
+		Role:        viewRole(m.Role),
+		Text:        m.Text,
+		Done:        m.Done,
+		Err:         m.Err,
+		Interrupted: messageInterrupted(m),
+		CostLabel:   MessageCostLabel(m),
 	}
 	if len(m.Parts) > 0 {
 		view.Parts = make([]Part, len(m.Parts))
@@ -170,4 +172,9 @@ func viewMessage(m *agent.Message) *Message {
 		}
 	}
 	return view
+}
+
+// messageInterrupted reports whether m ended because the user stopped it.
+func messageInterrupted(m *agent.Message) bool {
+	return m != nil && m.Err == "" && m.Meta != nil && m.Meta.Error != nil && m.Meta.Error.Kind == agent.ErrorCanceled
 }

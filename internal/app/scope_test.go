@@ -5,6 +5,7 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/provider"
+	"lingzhu/internal/ui/viewmodel"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -72,7 +73,7 @@ func TestTimelineTouchScopes(t *testing.T) {
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
 	rows := a.rowsFor(conv)
-	if len(rows) != 2 || rows[1].Parts[0].Part.Text != "hel" {
+	if len(rows) != 3 || rows[1].Parts[0].Part.Text != "hel" || rows[2].Kind != viewmodel.RowTail {
 		t.Fatalf("rows %+v", rows)
 	}
 	messageView := rows[1].Parts[0].Message

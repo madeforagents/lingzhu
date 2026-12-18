@@ -9,7 +9,7 @@ import (
 )
 
 // findBar draws the in-chat find bar and moves the list to the active prose match.
-func findBar(host ChatHost, rows func() []viewmodel.Row, list func() *ui.ListElement[viewmodel.Row, any]) {
+func findBar(host ChatHost, rows func() []viewmodel.Row, list func() *ui.ListElement[*ChatRow, any]) {
 	open, query, index := host.FindOpen(), host.FindQuery(), host.FindIndex()
 	matches := func() []viewmodel.FindMatch {
 		return viewmodel.FindMatches(rows(), query.Peek())

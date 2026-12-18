@@ -108,6 +108,9 @@ func TestStopRunningOnlyCancels(t *testing.T) {
 	conv.cancel = cancel
 	conv.running.Store(true)
 	conv.Stop()
+	if !conv.Stopping() {
+		t.Error("a stopped running reply did not report stopping")
+	}
 	select {
 	case <-ctx.Done():
 	default:
