@@ -225,10 +225,16 @@ func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 					ui.Box().Style(s.Width(s.Fill), s.Height(row.Row.Spacer))
 					return
 				}
-				column := ui.Column().Style(s.Width(s.Fill))
-				if row.Row.Gap > 0 {
-					column.Style(s.Padding(0, 0, row.Row.Gap, 0))
-				}
+				identity := fmt.Sprint(row.key)
+				column := ui.Column().Style(
+					s.Width(s.Fill),
+					s.PaddingBottom(func() float32 {
+						if live, ok := findRow(host, convID, timeline, identity); ok {
+							return live.Gap
+						}
+						return 0
+					}),
+				)
 				column.Children(func() { drawChatRow(host, convID, row, list) })
 			}).
 				FollowEnd().

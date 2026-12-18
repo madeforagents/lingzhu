@@ -113,9 +113,7 @@ func activityCar(model func() viewmodel.LabelModel, carID string) {
 			if carOf().Verb != "" {
 				ui.Text(func() string { return carOf().Verb + " " }).
 					Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-				if len(carOf().Clauses) > 0 {
-					labelGap()
-				}
+				ui.Show(func() bool { return len(carOf().Clauses) > 0 }, func() { labelGap() })
 			}
 			ui.For(func() []string {
 				car := carOf()

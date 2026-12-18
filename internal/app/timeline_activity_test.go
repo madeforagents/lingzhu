@@ -601,6 +601,93 @@ func TestStatusScrollsWithTimeline(t *testing.T) {
 	}
 }
 
+// A read group that gains its count after mount keeps the gap before the number.
+func TestLiveReadCountKeepsVerbGap(t *testing.T) {
+	a := New()
+	a.useLanguage("en")
+	conv := a.current()
+	conv.Temporary = false
+	reply := &agent.Message{ID: 2, Role: agent.RoleAssistant, Parts: []agent.Part{
+		{Type: agent.PartTool, Status: agent.PartStreaming, ToolCallID: "c1", Tool: "read", Input: `{"path"`},
+	}}
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		reply,
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	reply.Parts[0].Input = `{"path":"a.go"}`
+	reply.Parts[0].Status = agent.PartRunning
+	a.touch()
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	verb, ok := tt.Find(a.text.ToolGroupRead() + " ")
+	if !ok {
+		t.Fatalf("no read verb in %q", tt.Texts())
+	}
+	count, ok := tt.Find("1")
+	if !ok {
+		t.Fatalf("no read count in %q", tt.Texts())
+	}
+	if gap := count.X - (verb.X + verb.W); gap < 3 {
+		t.Errorf("the read count starts %.1f after the verb", gap)
+	}
+}
+
+// A live tool group keeps its gap to prose that arrives after it.
+func TestLiveActivityKeepsGapToFollowingText(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	reply := &agent.Message{ID: 2, Role: agent.RoleAssistant, Parts: []agent.Part{
+		{Type: agent.PartText, Text: "before", Status: agent.PartStreaming},
+	}}
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		reply,
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	reply.Parts = []agent.Part{
+		{Type: agent.PartText, Text: "before", Status: agent.PartDone},
+		{Type: agent.PartTool, Status: agent.PartRunning, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+	}
+	a.touch()
+	tt.Frame()
+	label := ""
+	for _, row := range a.rowsFor(conv) {
+		if row.Kind != viewmodel.RowActivity {
+			continue
+		}
+		for _, ref := range row.Parts {
+			if ref.Part.Type == agent.PartTool {
+				label = viewmodel.ToolGroupLabel(row.Parts, a.text)
+				break
+			}
+		}
+	}
+	if label == "" {
+		t.Fatalf("no tool group in %q", tt.Texts())
+	}
+	reply.Parts = append(reply.Parts, agent.Part{Type: agent.PartText, Text: "after", Status: agent.PartStreaming})
+	a.touch()
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	call, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("no %q in %q", label, tt.Texts())
+	}
+	after, ok := tt.Find("after")
+	if !ok {
+		t.Fatalf("no text after the call in %q", tt.Texts())
+	}
+	if gap := after.Y - (call.Y + call.H); gap < 12 {
+		t.Errorf("the text after the call starts %.1f below the group", gap)
+	}
+}
+
 // A stopped turn's tail reads Interrupted and copies the partial reply.
 func TestInterruptedFooter(t *testing.T) {
 	a := New()
