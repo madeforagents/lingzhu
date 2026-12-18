@@ -58,7 +58,6 @@ func Defaults() []Rule {
 		{Action: "websearch", Resource: "*", Effect: Allow},
 		{Action: "skill", Resource: "*", Effect: Allow},
 		{Action: "subagent", Resource: "*", Effect: Allow},
-		{Action: "git", Resource: "*", Effect: Allow},
 		{Action: "external_directory", Resource: "*", Effect: Ask},
 	}
 }

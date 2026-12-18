@@ -31,8 +31,8 @@ type executeInput struct {
 	Code string `json:"code"`
 }
 
-// executeBlocked are tools an execute expression cannot call: recursive, interactive or loading tools.
-var executeBlocked = map[string]bool{"execute": true, "question": true, "subagent": true, "request_secret": true, "tool_search": true}
+// executeBlocked are tools an execute expression cannot call: recursive or interactive tools. MCP discovery is the search host function instead.
+var executeBlocked = map[string]bool{"execute": true, "question": true, "subagent": true, "request_secret": true}
 
 // executeCall records one nested tool call an expression made.
 type executeCall struct {
@@ -61,10 +61,19 @@ type executeRun struct {
 }
 
 // executeDefinition describes the execute tool and embeds the catalog of tools it can call.
-func executeDefinition(catalog []agent.ToolDef) agent.ToolDef {
+func executeDefinition(catalog []agent.ToolDef, mcpSearch bool) agent.ToolDef {
 	var b strings.Builder
 	b.WriteString("Run one Expr expression (not JavaScript) to call tools and combine their results in a single step. The final expression is the result: no `return`, `await`, `try/catch`, user-defined functions or loops. Use `let name = ...; ...`, `if ... { ... } else { ... }`, `map/filter/reduce/len/split/fromJSON/toJSON` and predicates like `map(items, {tools.read({path: #})})`. `tools.<name>({...})` returns a tool's text output and stops the script on failure; `call(\"name\", {...})` returns {ok, output, error} instead; `parallel([{tool: \"name\", input: {...}}, ...])` runs calls at once and returns their {ok, output, error} results in order. Calls share the normal permission checks and are not undone if a later step fails. Scripts run up to ")
 	fmt.Fprintf(&b, "%s and %d tool calls.", executeTimeout, maxExecuteToolCalls)
+	if mcpSearch {
+		b.WriteString(" `search(\"words\")` or `search({query: \"words\", server: \"name\"})` finds MCP tools by name, server, description or parameters, loads the matches and lists how to call them; a found tool can then be called with `call(\"mcp__server__tool\", {...})` in this or a later script. MCP tools are not direct tools; do not guess their names.")
+	}
+	for _, def := range catalog {
+		if strings.HasPrefix(def.Name, "opencode_") {
+			b.WriteString(" Tools named `opencode_session_*` and `opencode_models` manage Lingzhu sessions and are callable only inside execute.")
+			break
+		}
+	}
 	b.WriteString("\n\nTools available inside execute:")
 	if len(catalog) == 0 {
 		b.WriteString("\n- none")
@@ -80,6 +89,15 @@ func executeDefinition(catalog []agent.ToolDef) agent.ToolDef {
 
 // executeSignature renders one tool's JSON schema as an Expr call signature.
 func executeSignature(def agent.ToolDef) string {
+	args := executeCallArgs(def)
+	if isExprIdent(def.Name) {
+		return "tools." + def.Name + "(" + args + ") -> string"
+	}
+	return fmt.Sprintf("call(%q, %s) -> string", def.Name, args)
+}
+
+// executeCallArgs renders one tool's arguments as an Expr object literal.
+func executeCallArgs(def agent.ToolDef) string {
 	props, required := executeSchemaProps(def.Parameters)
 	parts := make([]string, 0, len(props))
 	for _, prop := range props {
@@ -89,14 +107,10 @@ func executeSignature(def agent.ToolDef) string {
 		}
 		parts = append(parts, prop.name+optional+": "+prop.typ)
 	}
-	args := "{}"
-	if len(parts) > 0 {
-		args = "{" + strings.Join(parts, ", ") + "}"
+	if len(parts) == 0 {
+		return "{}"
 	}
-	if isExprIdent(def.Name) {
-		return "tools." + def.Name + "(" + args + ") -> string"
-	}
-	return fmt.Sprintf("call(%q, %s) -> string", def.Name, args)
+	return "{" + strings.Join(parts, ", ") + "}"
 }
 
 // executeProp is one rendered schema property in signature order.
@@ -230,6 +244,11 @@ func (r *Runtime) executeCatalog() []agent.ToolDef {
 		}
 		out = append(out, item.Definition())
 	}
+	for _, item := range r.codemodeTools() {
+		if !r.hidden[item.Name()] {
+			out = append(out, item.Definition())
+		}
+	}
 	if r.mcp != nil && !r.plan {
 		active := r.activeSnapshot()
 		for _, entry := range r.mcpCatalog() {
@@ -324,7 +343,7 @@ func (run *executeRun) envMap(defs []agent.ToolDef) map[string]any {
 			return result.Output, nil
 		}
 	}
-	return map[string]any{
+	env := map[string]any{
 		"tools": tools,
 		"call": func(name string, args map[string]any) (any, error) {
 			return run.callEnvelope(name, args), nil
@@ -332,6 +351,122 @@ func (run *executeRun) envMap(defs []agent.ToolDef) map[string]any {
 		"parallel": func(items any) (any, error) {
 			return run.parallel(items)
 		},
+	}
+	if run.runtime.hasMCPTools() {
+		search := func(args any) (any, error) { return run.search(args) }
+		env["search"] = search
+		tools["search"] = search
+	}
+	return env
+}
+
+// search finds and loads MCP tools for this script and lists their call signatures.
+func (run *executeRun) search(args any) (any, error) {
+	in, err := searchInput(args)
+	if err != nil {
+		return nil, err
+	}
+	entry, err := run.beginSearch(in)
+	if err != nil {
+		return nil, err
+	}
+	text, loaded, err := run.runtime.searchMCPTools(in)
+	if err == nil && len(loaded) > 0 {
+		run.mu.Lock()
+		for _, name := range loaded {
+			run.allowed[name] = true
+		}
+		run.mu.Unlock()
+	}
+	run.end(entry, agent.ToolResult{Output: text}, err)
+	if err != nil {
+		return nil, err
+	}
+	return text, nil
+}
+
+// beginSearch counts one search call and records it as running.
+func (run *executeRun) beginSearch(in toolSearchInput) (*executeCall, error) {
+	run.mu.Lock()
+	if run.expired {
+		run.mu.Unlock()
+		return nil, errors.New("execution stopped")
+	}
+	if err := run.ctx.Err(); err != nil {
+		run.mu.Unlock()
+		return nil, err
+	}
+	if run.used >= maxExecuteToolCalls {
+		run.mu.Unlock()
+		return nil, fmt.Errorf("execute reached the %d tool call limit", maxExecuteToolCalls)
+	}
+	run.used++
+	data, _ := json.Marshal(in)
+	entry := &executeCall{index: len(run.calls) + 1, tool: "search", args: clipRunes(string(data), 200), status: "running"}
+	run.calls = append(run.calls, entry)
+	progress := run.callLogLocked()
+	run.mu.Unlock()
+	run.report(progress)
+	return entry, nil
+}
+
+// searchInput reads search's one argument: a query string or an options object.
+func searchInput(args any) (toolSearchInput, error) {
+	switch value := args.(type) {
+	case nil:
+		return toolSearchInput{}, nil
+	case string:
+		return toolSearchInput{Query: value}, nil
+	case map[string]any:
+		var in toolSearchInput
+		if raw, ok := value["query"]; ok {
+			query, ok := raw.(string)
+			if !ok {
+				return in, fmt.Errorf("search query must be a string")
+			}
+			in.Query = query
+		}
+		if raw, ok := value["server"]; ok {
+			server, ok := raw.(string)
+			if !ok {
+				return in, fmt.Errorf("search server must be a string")
+			}
+			in.Server = server
+		}
+		if raw, ok := value["limit"]; ok {
+			limit, err := searchNumber(raw)
+			if err != nil {
+				return in, fmt.Errorf("search limit must be a number")
+			}
+			in.Limit = limit
+		}
+		if raw, ok := value["offset"]; ok {
+			offset, err := searchNumber(raw)
+			if err != nil {
+				return in, fmt.Errorf("search offset must be a number")
+			}
+			in.Offset = offset
+		}
+		return in, nil
+	default:
+		return toolSearchInput{}, fmt.Errorf("search takes a query string or an options object")
+	}
+}
+
+// searchNumber reads one integer option from a search call.
+func searchNumber(value any) (int, error) {
+	switch number := value.(type) {
+	case int:
+		return number, nil
+	case int64:
+		return int(number), nil
+	case float64:
+		return int(number), nil
+	case json.Number:
+		parsed, err := number.Int64()
+		return int(parsed), err
+	default:
+		return 0, fmt.Errorf("not a number")
 	}
 }
 

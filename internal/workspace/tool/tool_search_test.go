@@ -100,7 +100,7 @@ func toolNames(defs []agent.ToolDef) map[string]bool {
 	return names
 }
 
-// MCP tools stay out of the direct tool list until tool_search loads them.
+// MCP tools stay out of the direct tool list; search inside execute loads them.
 func TestMCPCatalogLoadsToolsOnDemand(t *testing.T) {
 	env := testEnv(t)
 	manager := newCatalogMCPManager(t, catalogTestTools())
@@ -112,8 +112,11 @@ func TestMCPCatalogLoadsToolsOnDemand(t *testing.T) {
 	runtime.SetMCP(manager)
 
 	names := toolNames(runtime.Tools())
-	if !names["tool_search"] {
-		t.Fatal("tool_search missing when MCP tools exist")
+	if names["tool_search"] {
+		t.Fatal("tool_search offered as a direct tool")
+	}
+	if !names["execute"] {
+		t.Fatal("execute missing when MCP tools exist")
 	}
 	for name := range names {
 		if strings.HasPrefix(name, "mcp__") {
@@ -131,51 +134,50 @@ func TestMCPCatalogLoadsToolsOnDemand(t *testing.T) {
 	ctx := context.Background()
 	if _, err := runtime.Execute(ctx, agent.ToolCall{
 		ID: "call_direct", Name: "mcp__github__create_issue", Arguments: `{"title":"x"}`,
-	}); err == nil || !strings.Contains(err.Error(), "not loaded") {
+	}); err == nil || !strings.Contains(err.Error(), "not loaded") || !strings.Contains(err.Error(), "search inside execute") {
 		t.Fatalf("unloaded MCP tool error %v", err)
+	}
+	if _, err := runtime.Execute(ctx, agent.ToolCall{
+		ID: "call_search_direct", Name: "tool_search", Arguments: `{"query":"list"}`,
+	}); err == nil || !strings.Contains(err.Error(), "search inside execute") {
+		t.Fatalf("direct tool_search error %v", err)
 	}
 	if len(asked) != 0 {
 		t.Fatalf("unloaded MCP tool asked permission: %v", asked)
 	}
 
-	searched, err := runtime.Execute(ctx, agent.ToolCall{
-		ID: "call_search", Name: "tool_search", Arguments: `{"query":"list","limit":1}`,
-	})
+	searched, err := runExecuteCode(t, runtime, `search({query: "list", limit: 1})`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(searched.Output, "mcp__github__list_issues") || !strings.Contains(searched.Output, "next step") {
+	if !strings.Contains(searched.Output, "mcp__github__list_issues") || !strings.Contains(searched.Output, `call("mcp__github__list_issues"`) {
 		t.Errorf("search output %q", searched.Output)
 	}
 	if len(asked) != 0 {
-		t.Errorf("tool_search asked permission: %v", asked)
+		t.Errorf("search asked permission: %v", asked)
 	}
 	names = toolNames(runtime.Tools())
-	if !names["mcp__github__list_issues"] || names["mcp__github__create_issue"] {
-		t.Errorf("tools after loading one: %v", names)
+	if names["mcp__github__list_issues"] || names["mcp__github__create_issue"] {
+		t.Errorf("MCP tools offered as direct tools after loading: %v", names)
 	}
 
-	called, err := runtime.Execute(ctx, agent.ToolCall{
-		ID: "call_issue", Name: "mcp__github__list_issues", Arguments: `{"repo":"x"}`,
-	})
+	called, err := runExecuteCode(t, runtime, `tools.mcp__github__list_issues({repo: "x"})`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if called.Output != "called list_issues" {
+	if !strings.Contains(called.Output, "called list_issues") {
 		t.Errorf("MCP call output %q", called.Output)
 	}
 	if !slices.Contains(asked, "mcp__github__list_issues") {
 		t.Errorf("MCP call permissions %v", asked)
 	}
 
-	listed, err := runtime.Execute(ctx, agent.ToolCall{
-		ID: "call_search_echo", Name: "tool_search", Arguments: `{"query":"echo","server":"github"}`,
-	})
+	listed, err := runExecuteCode(t, runtime, `let s = search("echo"); let c = call("mcp__github__echo", {text: "hi"}); {found: s, ok: c.ok, output: c.output}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(listed.Output, "mcp__github__echo") {
-		t.Errorf("server search output %q", listed.Output)
+	if !strings.Contains(listed.Output, "mcp__github__echo") || !strings.Contains(listed.Output, "called echo") {
+		t.Errorf("same-script search and call output %q", listed.Output)
 	}
 	if got := runtime.ActiveTools(); !slices.Equal(got, []string{"mcp__github__echo", "mcp__github__list_issues"}) {
 		t.Errorf("active tools %v", got)
@@ -183,15 +185,20 @@ func TestMCPCatalogLoadsToolsOnDemand(t *testing.T) {
 
 	runtime.SetActiveTools([]string{"mcp__github__create_issue"})
 	names = toolNames(runtime.Tools())
-	if names["mcp__github__list_issues"] || !names["mcp__github__create_issue"] {
-		t.Errorf("tools after SetActiveTools: %v", names)
+	if names["mcp__github__list_issues"] || names["mcp__github__create_issue"] {
+		t.Errorf("MCP tools offered as direct tools after SetActiveTools: %v", names)
+	}
+	for _, def := range runtime.Tools() {
+		if def.Name == "execute" && !strings.Contains(def.Description, "tools.mcp__github__create_issue(") {
+			t.Errorf("execute catalog lacks the seeded MCP tool:\n%s", def.Description)
+		}
 	}
 	if got := runtime.ActiveTools(); !slices.Equal(got, []string{"mcp__github__create_issue"}) {
 		t.Errorf("active tools after reset %v", got)
 	}
 }
 
-// Plan mode hides the MCP catalog and refuses tool_search.
+// Plan mode hides the MCP catalog and refuses search.
 func TestPlanModeHidesMCPCatalog(t *testing.T) {
 	env := testEnv(t)
 	manager := newCatalogMCPManager(t, catalogTestTools())
@@ -210,8 +217,15 @@ func TestPlanModeHidesMCPCatalog(t *testing.T) {
 	if snapshot := runtime.Catalog(); snapshot.Digests != nil || len(snapshot.Groups) != 0 {
 		t.Errorf("plan catalog %+v", snapshot)
 	}
-	if _, err := runtime.Execute(context.Background(), agent.ToolCall{Name: "tool_search", Arguments: `{}`}); err == nil || !strings.Contains(err.Error(), "plan mode") {
+	if _, err := runtime.Execute(context.Background(), agent.ToolCall{Name: "tool_search", Arguments: `{}`}); err == nil || !strings.Contains(err.Error(), "search inside execute") {
 		t.Errorf("plan tool_search error %v", err)
+	}
+	scripted, err := runExecuteCode(t, runtime, `search("echo")`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(scripted.Output, "error:") {
+		t.Errorf("plan search output %q", scripted.Output)
 	}
 }
 

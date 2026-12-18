@@ -2,7 +2,6 @@ package tool
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -33,14 +32,7 @@ type catalogEntry struct {
 	def         agent.ToolDef
 }
 
-// toolSearchDefinition is the schema and guidance for finding and loading MCP tools on demand.
-func toolSearchDefinition() agent.ToolDef {
-	return definition("tool_search",
-		"Find MCP tools by name, server, description or parameters. Matching tools are loaded and become callable directly on the next step, so call them by their returned name instead of guessing. MCP tools are not listed as direct tools until found.",
-		`{"type":"object","properties":{"query":{"type":"string","description":"Words describing the MCP tool to find. Leave empty to list tools."},"server":{"type":"string","description":"Limit results to one MCP server."},"limit":{"type":"integer","description":"How many matches to return and load, defaults to 10, capped at 20"},"offset":{"type":"integer","description":"How many matches to skip, for paging"}}}`)
-}
-
-// SetActiveTools sets the MCP tools this runtime may call directly, as loaded by earlier turns.
+// SetActiveTools sets the MCP tools this runtime may call inside execute, as loaded by earlier turns.
 func (r *Runtime) SetActiveTools(names []string) {
 	r.activeMu.Lock()
 	defer r.activeMu.Unlock()
@@ -149,21 +141,19 @@ func definitionDigest(entry catalogEntry) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// executeToolSearch finds MCP tools, loads the returned page and names them for the next step.
-func (r *Runtime) executeToolSearch(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
-	if err := ctx.Err(); err != nil {
-		return agent.ToolResult{}, err
-	}
+// hasMCPTools reports whether MCP tools exist for execute to search; plan runs never offer them.
+func (r *Runtime) hasMCPTools() bool {
+	return !r.plan && len(r.mcpCatalog()) > 0
+}
+
+// searchMCPTools finds MCP tools, loads the returned page and lists how to call them inside execute.
+func (r *Runtime) searchMCPTools(in toolSearchInput) (string, []string, error) {
 	if r.plan {
-		return agent.ToolResult{}, fmt.Errorf("the tool_search tool is not available in plan mode")
+		return "", nil, fmt.Errorf("search is not available in plan mode")
 	}
 	entries := r.mcpCatalog()
 	if len(entries) == 0 {
-		return agent.ToolResult{}, fmt.Errorf("no MCP tools are available")
-	}
-	var in toolSearchInput
-	if err := decode(json.RawMessage(call.Arguments), &in); err != nil {
-		return agent.ToolResult{}, err
+		return "", nil, fmt.Errorf("no MCP tools are available")
 	}
 	limit := in.Limit
 	if limit <= 0 {
@@ -173,32 +163,34 @@ func (r *Runtime) executeToolSearch(ctx context.Context, call agent.ToolCall) (a
 	offset := max(in.Offset, 0)
 	matches := searchCatalog(entries, in.Query, in.Server)
 	if offset >= len(matches) {
-		text := "No MCP tools matched. Try different words or leave query empty to list tools."
+		text := "No MCP tools matched. Try different words or leave the query empty to list tools."
 		if len(matches) > 0 {
 			text = fmt.Sprintf("No more MCP tools match (offset %d of %d).", offset, len(matches))
 		}
-		return r.clip(agent.ToolResult{Output: text}), nil
+		return text, nil, nil
 	}
 	end := min(offset+limit, len(matches))
 	page := matches[offset:end]
 	r.activateTools(page)
+	loaded := make([]string, len(page))
 	var b strings.Builder
-	fmt.Fprintf(&b, "Loaded %d MCP tool(s); callable directly on the next step:\n", len(page))
-	for _, entry := range page {
+	fmt.Fprintf(&b, "Loaded %d MCP tool(s); call them in this or a later execute with call(name, input):\n", len(page))
+	for i, entry := range page {
+		loaded[i] = entry.def.Name
 		desc := catalogFirstLine(entry.description)
 		if desc == "" {
 			desc = catalogFirstLine(entry.def.Description)
 		}
 		if desc != "" {
-			fmt.Fprintf(&b, "- %s — %s\n", entry.def.Name, clipRunes(desc, 200))
+			fmt.Fprintf(&b, "- call(%q, %s) — %s\n", entry.def.Name, executeCallArgs(entry.def), clipRunes(desc, 200))
 		} else {
-			fmt.Fprintf(&b, "- %s\n", entry.def.Name)
+			fmt.Fprintf(&b, "- call(%q, %s)\n", entry.def.Name, executeCallArgs(entry.def))
 		}
 	}
 	if remaining := len(matches) - end; remaining > 0 {
-		fmt.Fprintf(&b, "\n%d more match(es); call tool_search with offset %d to list them.\n", remaining, end)
+		fmt.Fprintf(&b, "\n%d more match(es); call search with offset %d to list them.\n", remaining, end)
 	}
-	return r.clip(agent.ToolResult{Output: strings.TrimSpace(b.String())}), nil
+	return strings.TrimSpace(b.String()), loaded, nil
 }
 
 // catalogFirstLine returns the first non-empty line of a tool description.

@@ -225,7 +225,7 @@ func TestExecuteBlockedToolsAndPlanMode(t *testing.T) {
 		asked++
 		return nil, nil
 	})
-	code := `let q = call("question", {}); let t = call("tool_search", {}); let e = call("execute", {}); {q: q.error, t: t.error, e: e.error}`
+	code := `let q = call("question", {}); let e = call("execute", {}); {q: q.error, e: e.error}`
 	result, err := runExecuteCode(t, runtime, code)
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +233,7 @@ func TestExecuteBlockedToolsAndPlanMode(t *testing.T) {
 	if asked != 0 {
 		t.Errorf("blocked question tool ran %d times", asked)
 	}
-	if strings.Count(result.Output, "cannot run inside execute") != 3 {
+	if strings.Count(result.Output, "cannot run inside execute") != 2 {
 		t.Errorf("blocked output:\n%s", result.Output)
 	}
 	runtime.SetPlanMode(true)

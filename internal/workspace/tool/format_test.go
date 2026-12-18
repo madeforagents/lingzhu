@@ -2,9 +2,7 @@ package tool
 
 import (
 	"context"
-	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,9 +51,6 @@ func TestEditFormatsGo(t *testing.T) {
 // Plan mode offers only read-only tools and refuses a writing one outright.
 func TestPlanModeFiltersTools(t *testing.T) {
 	env := testEnv(t)
-	if err := os.Mkdir(filepath.Join(env.Workspace, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	runtime.SetPlanMode(true)
 	runtime.SetQuestionHandler(func(context.Context, []QuestionPrompt) ([][]string, error) { return nil, nil })
@@ -68,7 +63,7 @@ func TestPlanModeFiltersTools(t *testing.T) {
 			t.Errorf("plan mode offers %s", denied)
 		}
 	}
-	for _, allowed := range []string{"read", "grep", "glob", "webfetch", "question", "git"} {
+	for _, allowed := range []string{"read", "grep", "glob", "webfetch", "question"} {
 		if !names[allowed] {
 			t.Errorf("plan mode hides %s", allowed)
 		}
@@ -101,48 +96,5 @@ func TestReadPrependsNestedOnce(t *testing.T) {
 	}
 	if strings.Contains(second.Output, "NESTED") {
 		t.Errorf("second read repeats nested instructions: %q", second.Output[:min(60, len(second.Output))])
-	}
-}
-
-// Git status, log and diff read a real repository without changing it.
-func TestGitToolReadsRepository(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not available")
-	}
-	env := testEnv(t)
-	run := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = env.Workspace
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	run("init")
-	run("add", "main.go")
-	run("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "first")
-	if err := os.WriteFile(filepath.Join(env.Workspace, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	status := runTool(t, Git{}, env, gitInput{Action: "status"}).Output
-	if !strings.Contains(status, "main.go") {
-		t.Errorf("status %q", status)
-	}
-	diff := runTool(t, Git{}, env, gitInput{Action: "diff"}).Output
-	if !strings.Contains(diff, "println") {
-		t.Errorf("diff %q", diff)
-	}
-	log := runTool(t, Git{}, env, gitInput{Action: "log"}).Output
-	if !strings.Contains(log, "first") {
-		t.Errorf("log %q", log)
-	}
-	data, err := json.Marshal(gitInput{Action: "push"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (Git{}).Run(context.Background(), data, env); err == nil {
-		t.Error("a writing action was accepted")
 	}
 }

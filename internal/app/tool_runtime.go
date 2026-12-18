@@ -29,6 +29,8 @@ func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog)
 	}
 	runtime.SetSubagentHandler(a.subagentHandler(conv))
 	runtime.SetCancelSubagentHandler(func(id string) tool.CancelOutcome { return a.cancelSubagent(conv, id) })
+	runtime.SetSessionHandler(a.sessionToolsHandler(conv))
+	runtime.SetModelsHandler(a.modelsHandler(conv))
 	if a.mcp != nil {
 		runtime.SetMCP(a.mcp)
 	}

@@ -75,21 +75,12 @@ func systemPromptCatalog(workspace string, tools []ToolDef, instructions string,
 	if names["subagent"] {
 		b.WriteString("- Delegate self-contained research to the subagent tool when its reading would flood this conversation; give it a complete task, because it sees none of this history and cannot ask questions. For long or independent work, set its background option and keep working; its report arrives later.\n")
 	}
-	if names["git"] {
-		b.WriteString("- Use the git tool to read repository status, diffs, recent commits and branches; use shell only for git operations that change something.\n")
-	}
 	if names["execute"] {
 		b.WriteString("- Use the execute tool to script several tool calls with one Expr expression (not JavaScript): it can chain results, map or filter lists and branch in a single step; its description lists the syntax and available tools.\n")
 	}
-	for name := range names {
-		if strings.HasPrefix(name, "mcp__") {
-			b.WriteString("- Tools named `mcp__<server>__<tool>` come from MCP servers the user configured; use them when they fit the task.\n")
-			break
-		}
-	}
 	if len(catalog) > 0 {
 		b.WriteString("\n# MCP tool catalog\n")
-		b.WriteString("MCP tools load on demand and are not listed as direct tools until found. Before calling an MCP tool that is not already in your tool list, use the tool_search tool to find and load it; matching tools become callable directly on the next step. Do not guess MCP tool names.\n")
+		b.WriteString("MCP tools load on demand and are not direct tools; they are callable only inside execute. Before calling one, use the execute tool's search function (`search(\"words\")` or `search({query: \"words\", server: \"name\"})`) to find and load it; a loaded tool can then be called with `call(\"mcp__<server>__<tool>\", {...})` in that or a later execute script. Do not guess MCP tool names.\n")
 		for _, group := range catalog {
 			if group.Count == 1 {
 				fmt.Fprintf(&b, "- %s (1 tool)", group.Name)

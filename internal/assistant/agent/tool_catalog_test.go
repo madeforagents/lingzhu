@@ -9,11 +9,11 @@ import (
 
 // The MCP catalog prompt lists deferred tool groups and tells the model how to load them.
 func TestSystemPromptToolCatalog(t *testing.T) {
-	prompt := systemPromptCatalog(t.TempDir(), []ToolDef{{Name: "tool_search"}}, "", false, "", []ToolGroup{
+	prompt := systemPromptCatalog(t.TempDir(), []ToolDef{{Name: "execute"}}, "", false, "", []ToolGroup{
 		{Name: "github", Count: 2},
 		{Name: "files", Description: "Workspace files", Count: 1},
 	})
-	for _, want := range []string{"# MCP tool catalog", "tool_search", "- github (2 tools)", "- files (1 tool) // Workspace files"} {
+	for _, want := range []string{"# MCP tool catalog", "search(", "- github (2 tools)", "- files (1 tool) // Workspace files"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, prompt)
 		}

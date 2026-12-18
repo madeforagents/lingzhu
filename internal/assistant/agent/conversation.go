@@ -68,7 +68,7 @@ type Conversation struct {
 	// SkillsBase is the skills list baked into the conversation's system prompt, and SkillsText is the latest list.
 	SkillsBase string
 	SkillsText string
-	// ActiveTools lists the deferred MCP tools loaded by tool_search, so later turns can call them directly.
+	// ActiveTools lists the deferred MCP tools loaded by search inside execute, so later turns can call them in execute.
 	ActiveTools []string
 	// ToolDigests is the digest of each deferred tool the conversation last ran under, so a catalog change can be named once.
 	ToolDigests map[string]string

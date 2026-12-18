@@ -2,8 +2,6 @@ package tool
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -40,43 +38,22 @@ func TestHiddenToolsAreNotOfferedOrRun(t *testing.T) {
 	}
 }
 
-// Dependencies decide whether websearch, skill and git are offered.
+// Dependencies decide whether websearch and skill are offered.
 func TestToolsHideUnavailable(t *testing.T) {
 	env := testEnv(t)
 	runtime := NewRuntime(env.Workspace, env.SessionID, nil)
 	names := toolNames(runtime.Tools())
-	for _, hidden := range []string{"websearch", "skill", "git"} {
+	for _, hidden := range []string{"websearch", "skill"} {
 		if names[hidden] {
 			t.Errorf("%s offered without its dependency", hidden)
 		}
 	}
 	runtime.SetSearchProvider(BingSearch{})
 	runtime.SetSkillLoader(func(string) (string, bool) { return "", false })
-	if err := os.MkdirAll(filepath.Join(env.Workspace, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	names = toolNames(runtime.Tools())
-	for _, want := range []string{"websearch", "skill", "git"} {
+	for _, want := range []string{"websearch", "skill"} {
 		if !names[want] {
 			t.Errorf("%s not offered once configured", want)
 		}
-	}
-}
-
-// A workspace inside a repository finds the .git directory above it.
-func TestHasGit(t *testing.T) {
-	root := t.TempDir()
-	if hasGit(root) {
-		t.Fatal("plain folder reported as a git repository")
-	}
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	child := filepath.Join(root, "nested", "project")
-	if err := os.MkdirAll(child, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if !hasGit(root) || !hasGit(child) {
-		t.Error("git repository not found from its folder or child")
 	}
 }

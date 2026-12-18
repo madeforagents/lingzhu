@@ -1576,18 +1576,6 @@ func (msgs Messages) ToolWebFetch() string {
 	return Catalog.Format(msgs.locale, "toolWebFetch", nil)
 }
 
-// ToolGit says "Git"
-// in the language the app shows.
-func ToolGit() string {
-	return i18n.Say(func(l string) string { return In(l).ToolGit() })
-}
-
-// ToolGit says "Git"
-// in the language of msgs.
-func (msgs Messages) ToolGit() string {
-	return Catalog.Format(msgs.locale, "toolGit", nil)
-}
-
 // ToolWebSearch says "搜索"
 // in the language the app shows.
 func ToolWebSearch() string {

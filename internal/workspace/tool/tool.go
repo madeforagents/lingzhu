@@ -48,6 +48,10 @@ type Env struct {
 	Subagent func(ctx context.Context, req SubagentRequest) (string, error)
 	// CancelSubagent cancels one background subagent of this conversation by id.
 	CancelSubagent func(id string) CancelOutcome
+	// Sessions runs codemode session operations (rename, move, search, read, interrupt).
+	Sessions SessionHandler
+	// ListModels lists configured models for the codemode models tool.
+	ListModels ModelsHandler
 }
 
 // backupFile records a file's pre-change state when the app keeps backups; a failure stops the change, since it could not be undone.
@@ -89,6 +93,8 @@ type Runtime struct {
 	secretEnv      func() map[string]string
 	secretRedact   func(string) string
 	requestSecret  func(context.Context, SecretRequest) (SecretResult, error)
+	sessions       SessionHandler
+	listModels     ModelsHandler
 }
 
 // NewRuntime makes the tools for a workspace. authorize is called for every request; nil allows everything, as tests do.
@@ -106,7 +112,7 @@ func NewRuntime(workspace, sessionID string, authorize func(context.Context, per
 		env: Env{Workspace: workspace, SessionID: sessionID},
 		tools: []Tool{
 			Read{}, Glob{}, Grep{}, Edit{}, Write{}, Shell{}, Patch{},
-			WebFetch{}, Ask{}, RequestSecret{}, Git{}, WebSearch{}, Skill{}, Subagent{}, Cancel{},
+			WebFetch{}, Ask{}, RequestSecret{}, WebSearch{}, Skill{}, Subagent{}, Cancel{},
 		},
 		authorize:  authorize,
 		nestedSeen: map[string]bool{},
@@ -224,8 +230,6 @@ func (r *Runtime) offers(item Tool) bool {
 		return r.search != nil
 	case "skill":
 		return r.skill != nil
-	case "git":
-		return hasGit(r.env.Workspace)
 	}
 	return true
 }
@@ -240,19 +244,7 @@ func (r *Runtime) Tools() []agent.ToolDef {
 		out = append(out, item.Definition())
 	}
 	if !r.hidden["execute"] {
-		out = append(out, executeDefinition(r.executeCatalog()))
-	}
-	if r.mcp != nil && !r.plan {
-		entries := r.mcpCatalog()
-		if len(entries) > 0 {
-			out = append(out, toolSearchDefinition())
-			active := r.activeSnapshot()
-			for _, entry := range entries {
-				if active[entry.def.Name] {
-					out = append(out, entry.def)
-				}
-			}
-		}
+		out = append(out, executeDefinition(r.executeCatalog(), r.hasMCPTools()))
 	}
 	return out
 }
@@ -260,10 +252,13 @@ func (r *Runtime) Tools() []agent.ToolDef {
 // Execute checks the call's permissions and runs it.
 func (r *Runtime) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	switch call.Name {
-	case "tool_search":
-		return r.executeToolSearch(ctx, call)
 	case "execute":
 		return r.executeExpr(ctx, call)
+	case "tool_search":
+		return agent.ToolResult{}, fmt.Errorf("the tool_search tool is not available; use search inside execute to find and load MCP tools")
+	}
+	if r.isCodemodeTool(call.Name) {
+		return agent.ToolResult{}, fmt.Errorf("the %s tool is only available inside execute", call.Name)
 	}
 	return r.runCall(ctx, call, r.envFor(call.ID))
 }
@@ -349,7 +344,7 @@ func (r *Runtime) tool(name string) (Tool, error) {
 			return nil, fmt.Errorf("the %s tool is not available in plan mode", name)
 		}
 		if !r.isActiveTool(name) {
-			return nil, fmt.Errorf("MCP tool %q is not loaded; use tool_search to find and load it", name)
+			return nil, fmt.Errorf("MCP tool %q is not loaded; use search inside execute to find and load it", name)
 		}
 		return mt, nil
 	}
@@ -359,31 +354,7 @@ func (r *Runtime) tool(name string) (Tool, error) {
 	if r.hidden[name] {
 		return nil, fmt.Errorf("the %s tool is not available", name)
 	}
-	if name == "git" && !hasGit(r.env.Workspace) {
-		return nil, fmt.Errorf("the git tool is not available outside a git repository")
-	}
 	return item, nil
-}
-
-// hasGit reports whether workspace lies inside a git repository.
-func hasGit(workspace string) bool {
-	if workspace == "" {
-		return false
-	}
-	dir, err := filepath.Abs(workspace)
-	if err != nil {
-		return false
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return false
-		}
-		dir = parent
-	}
 }
 
 // envFor returns the runtime's environment bound to one tool call's ID and handlers.
@@ -394,6 +365,8 @@ func (r *Runtime) envFor(callID string) Env {
 	env.Skill = r.skill
 	env.Subagent = r.subagent
 	env.CancelSubagent = r.cancelSubagent
+	env.Sessions = r.sessions
+	env.ListModels = r.listModels
 	env.SecretEnv = r.secretEnv
 	env.SecretRedact = r.secretRedact
 	env.RequestSecret = r.requestSecret
@@ -432,6 +405,11 @@ func fileMutationKey(env Env, input json.RawMessage) string {
 
 func (r *Runtime) find(name string) Tool {
 	for _, item := range r.tools {
+		if item.Name() == name {
+			return item
+		}
+	}
+	for _, item := range r.codemodeTools() {
 		if item.Name() == name {
 			return item
 		}
