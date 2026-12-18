@@ -34,6 +34,8 @@ type ChatHost interface {
 	FindOpen() *ui.Signal[bool]
 	FindQuery() *ui.Signal[string]
 	FindIndex() *ui.Signal[int]
+	TimelinePlace(uint64) string
+	RememberTimelinePlace(uint64, string)
 	OpenPart(string) *ui.Signal[bool]
 	ScrollState(string) *ui.ScrollState
 	Copier(string, string) components.CopyProps
@@ -60,6 +62,7 @@ type ChatHost interface {
 	SendQueued(uint64) bool
 	SteerQueued(uint64, int) bool
 	RemoveQueued(uint64, int)
+	EditQueued(uint64, int) bool
 	MoveQueued(uint64, int, int)
 	CanUndoQueued(uint64) bool
 	UndoQueued(uint64) bool
@@ -201,7 +204,21 @@ func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 			list.TrackScroll(scroll)
 			if ui.Untrack(func() bool { return scroll.Y() < scroll.MaxY()-0.5 }) {
 				list.HoldPlace()
+			} else if place := host.TimelinePlace(convID); place != "" && ui.Untrack(func() bool { return scroll.Y() == 0 && scroll.MaxY() == 0 }) {
+				for i, row := range rows.Peek() {
+					if RowIdentity(row) == place {
+						list.ScrollTo(i, s.Start)
+						break
+					}
+				}
 			}
+			ui.OnCleanup(func() {
+				first, _ := list.Visible()
+				items := host.Rows(convID)
+				if first >= 0 && first < len(items) {
+					host.RememberTimelinePlace(convID, RowIdentity(items[first]))
+				}
+			})
 			host.SetList(list)
 			ui.Show(
 				func() bool {
@@ -325,6 +342,9 @@ func welcome(host ChatHost) {
 			Style(s.FontSize(22), s.FontWeight(600), s.TextAlign(s.Center))
 	})
 }
+
+// RowIdentity returns the stable string key of a row, as stored with a conversation's reading place.
+func RowIdentity(row viewmodel.Row) string { return fmt.Sprint(rowKey(row)) }
 
 // rowKey names a row by its place and what it shows, so a changed row is made anew.
 func rowKey(row viewmodel.Row) any {

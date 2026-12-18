@@ -2424,6 +2424,18 @@ func (msgs Messages) QueueUndo() string {
 	return Catalog.Format(msgs.locale, "queueUndo", nil)
 }
 
+// QueueEdit says "编辑"
+// in the language the app shows.
+func QueueEdit() string {
+	return Catalog.Say("queueEdit", nil)
+}
+
+// QueueEdit says "编辑"
+// in the language of msgs.
+func (msgs Messages) QueueEdit() string {
+	return Catalog.Format(msgs.locale, "queueEdit", nil)
+}
+
 // FindInChat says "在当前会话中查找"
 // in the language the app shows.
 func FindInChat() string {

@@ -34,14 +34,17 @@ func (a *App) sidebar() {
 			a.view.rev.Get()
 			return a.chatErr
 		},
-		OnSelected:    a.selectChatID,
+		OnSelected: func(id string) {
+			a.captureTimelinePlace()
+			a.selectChatID(id)
+		},
 		OnSearch:      a.openSearch,
-		OnNewChat:     func() { a.newChat() },
+		OnNewChat:     func() { a.captureTimelinePlace(); a.newChat() },
 		OnPreferences: a.openPreferences,
 		OnAppearance:  func() { a.view.appearanceOpen.Set(true) },
 		OnSettings:    a.openSettings,
 		OnMCPSettings: a.openMCPSettings,
-		OnCloseChat:   a.closeChat,
+		OnCloseChat:   func(id uint64) { a.captureTimelinePlace(); a.closeChat(id) },
 		OnRenameChat:  a.openRename,
 		OnForkChat:    func(id uint64) { a.forkChat(id, 0) },
 		OnExportChat:  a.exportChat,

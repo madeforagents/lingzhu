@@ -49,6 +49,7 @@ func (a *App) chooseSearchResult(id uint64) {
 	if conv == nil {
 		return
 	}
+	a.captureTimelinePlace()
 	a.selectChat(conv)
 	a.closeSearch()
 }

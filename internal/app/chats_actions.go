@@ -157,6 +157,7 @@ func (a *App) sendExpanded(conv *agent.Conversation, text, original string) bool
 	}
 	a.recordHistory(conv.ID, strings.TrimSpace(original))
 	a.queues.Resume(conv.ID)
+	a.restoreQueueEditDraft(conv)
 	if post == nil {
 		a.afterTurn(conv)
 	}

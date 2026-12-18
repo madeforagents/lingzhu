@@ -63,6 +63,39 @@ func (s *Store) SaveTimelineStyle(style string) error {
 	return err
 }
 
+// LoadTimelinePlaces reads where each conversation's timeline was last being read, keyed by conversation id.
+func (s *Store) LoadTimelinePlaces() (map[string]string, error) {
+	var value string
+	err := s.db.QueryRow("SELECT value FROM app_state WHERE key = 'timeline_places'").Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var places map[string]string
+	if err := json.Unmarshal([]byte(value), &places); err != nil {
+		return nil, err
+	}
+	if places == nil {
+		places = map[string]string{}
+	}
+	return places, nil
+}
+
+// SaveTimelinePlaces writes where each conversation's timeline was last being read.
+func (s *Store) SaveTimelinePlaces(places map[string]string) error {
+	data, err := json.Marshal(places)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(
+		"INSERT INTO app_state (key, value) VALUES ('timeline_places', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		string(data),
+	)
+	return err
+}
+
 // LoadThemeVariant reads the appearance theme's name, or empty for the default warm theme.
 func (s *Store) LoadThemeVariant() (string, error) {
 	var value string

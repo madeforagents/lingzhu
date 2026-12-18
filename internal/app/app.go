@@ -41,6 +41,8 @@ type App struct {
 	savedRules     []permission.Rule
 	// queues holds queued prompts, steers and background notices by conversation.
 	queues *convqueue.Queue
+	// queueEditStash keeps a draft replaced when a queued prompt is edited, restored after that prompt is sent.
+	queueEditStash map[uint64]string
 	// jobs runs shell commands in the background and reports each one to its conversation.
 	jobs *job.Manager
 	// mcp holds the configured MCP servers' connections; mcpConfigs is what the settings edit.
@@ -90,8 +92,11 @@ type App struct {
 	recentWorkspaces []string
 	// lastModel is the model the user chose last, which conversations without one start from.
 	lastModel provider.Ref
-	// timelineStyle folds a run of tool calls into one row, or lists reads and file changes on rows of their own.
+	// themes, timeline style and timeline places are view preferences.
 	timelineStyle string
+	// timelinePlaces remembers each conversation's first visible row key, with pendingPlace writes debounced.
+	timelinePlaces map[uint64]string
+	placeSaves     map[uint64]*placeSave
 	// themeVariant names the appearance theme; empty is the default warm theme.
 	themeVariant string
 	// searchProviderName chooses web search: auto, exa or tavily.
@@ -148,6 +153,9 @@ func New() *App {
 		openAppLaunch:  openapp.Open,
 		catalogFetch:   fetchCatalog,
 		drafts:         map[uint64]*draftSave{},
+		queueEditStash: map[uint64]string{},
+		timelinePlaces: map[uint64]string{},
+		placeSaves:     map[uint64]*placeSave{},
 		outputs:        map[string]string{},
 		notifications:  true,
 		timelineStyle:  timelineGrouped,
@@ -188,6 +196,7 @@ func (a *App) Load() {
 		a.loadProviderState()
 		a.loadRecentWorkspaces()
 		a.loadTimelineStyle()
+		a.loadTimelinePlaces()
 		a.loadThemeVariant()
 		a.loadSearchProvider()
 		a.loadNotificationChoice()

@@ -8,6 +8,7 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/viewmodel"
+	"lingzhu/internal/ui/views"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -44,6 +45,34 @@ func TestFindInChat(t *testing.T) {
 	tt.Frame()
 	if a.view.findOpen.Peek() {
 		t.Error("find bar stayed open after Escape")
+	}
+}
+
+// A saved reading place opens the conversation where it was left.
+func TestTimelinePlaceRestoresFromSaved(t *testing.T) {
+	a := newTestApp(t)
+	conv := a.current()
+	conv.Temporary = false
+	for i := range 12 {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: fmt.Sprintf("prompt %d", i), Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: fmt.Sprintf("answer %d", i), Done: true},
+		)
+	}
+	rows := a.rowsFor(conv)
+	for _, row := range rows {
+		if row.Kind == viewmodel.RowMessage && row.Message != nil && row.Message.Text == "answer 5" {
+			a.timelinePlaces[conv.ID] = views.RowIdentity(row)
+		}
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	answer, ok := tt.Find("answer 5")
+	if !ok {
+		t.Fatalf("answer 5 not in view after restoring place: %q", tt.Texts())
+	}
+	if answer.Y > 240 {
+		t.Errorf("answer 5 at y %.1f, not near the top", answer.Y)
 	}
 }
 

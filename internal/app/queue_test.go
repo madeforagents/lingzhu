@@ -167,6 +167,33 @@ func TestQueueFirst(t *testing.T) {
 	}
 }
 
+// A queued prompt can be edited in the composer, restoring the draft it replaced once sent.
+func TestQueueEdit(t *testing.T) {
+	a := newTestApp(t)
+	conv := a.current()
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "first", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Text: "working", Done: false},
+	}
+	if !a.queue(conv, "queued text") {
+		t.Fatal("queue refused")
+	}
+	a.setDraft(conv, "draft in progress")
+	if !a.editQueued(conv, 0) {
+		t.Fatal("edit refused")
+	}
+	if len(conv.Queued) != 0 || conv.Draft != "queued text" {
+		t.Fatalf("after edit: queue %+v draft %q", conv.Queued, conv.Draft)
+	}
+	conv.Messages[1].Done = true
+	if !a.send(conv, conv.Draft) {
+		t.Fatal("send refused")
+	}
+	if got := a.view.draftFor(conv).Peek(); got != "draft in progress" {
+		t.Errorf("draft restored %q", got)
+	}
+}
+
 // The queue is saved with the conversation and waits for the user after a restart.
 func TestQueueRestoresPaused(t *testing.T) {
 	a := New()

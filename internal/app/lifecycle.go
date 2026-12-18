@@ -4,7 +4,9 @@ package app
 func (a *App) Close() {
 	a.stopModelRefresh()
 	a.stopCatalogRefresh()
+	a.captureTimelinePlace()
 	a.flushDrafts()
+	a.flushTimelinePlaces()
 	if a.instr != nil {
 		a.instr.Close()
 	}

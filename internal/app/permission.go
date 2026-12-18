@@ -81,6 +81,7 @@ type permissionPrompt struct {
 	resources []string
 	save      []string
 	reply     chan permission.Decision
+	gate      replyGate
 }
 
 // askPermission shows a request and waits for its answer.
@@ -126,12 +127,18 @@ func (a *App) removePermission(prompt *permissionPrompt) {
 	})
 }
 
-// decidePermission answers the open request and opens the next prompt.
+// decidePermission answers the open request and opens the next prompt; a repeat press of one request is ignored.
 func (a *App) decidePermission(decision permission.Decision) {
-	prompt := a.permission.Take()
+	prompt := a.permission.Current()
 	if prompt == nil {
 		return
 	}
+	attempt, ok := prompt.gate.begin()
+	if !ok {
+		return
+	}
+	prompt.gate.finish(attempt)
+	a.permission.Take()
 	prompt.reply <- decision
 	a.touch()
 }

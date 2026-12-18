@@ -151,6 +151,14 @@ func (h *chatHost) FindQuery() *ui.Signal[string] { return h.a.view.findQuery }
 // FindIndex returns the active in-chat find match.
 func (h *chatHost) FindIndex() *ui.Signal[int] { return h.a.view.findIndex }
 
+// TimelinePlace returns the saved first visible row key of a conversation.
+func (h *chatHost) TimelinePlace(id uint64) string { return h.a.timelinePlace(id) }
+
+// RememberTimelinePlace records a conversation's first visible row key.
+func (h *chatHost) RememberTimelinePlace(id uint64, key string) {
+	h.a.rememberTimelinePlace(id, key)
+}
+
 // OpenPart returns a timeline row's open state.
 func (h *chatHost) OpenPart(key string) *ui.Signal[bool] { return h.a.view.openPart(key) }
 
@@ -330,6 +338,14 @@ func (h *chatHost) RemoveQueued(id uint64, index int) {
 	if conv := h.conversation(id); conv != nil {
 		h.a.removeQueued(conv, index)
 	}
+}
+
+// EditQueued takes a waiting prompt back into the composer.
+func (h *chatHost) EditQueued(id uint64, index int) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.editQueued(conv, index)
+	}
+	return false
 }
 
 // MoveQueued swaps one waiting prompt with a neighbor.

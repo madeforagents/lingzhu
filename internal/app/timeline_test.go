@@ -95,6 +95,33 @@ func TestJumpToLatest(t *testing.T) {
 	}
 }
 
+// The timeline reading place survives a restart with the store.
+func TestTimelinePlacePersists(t *testing.T) {
+	a := New()
+	a.dataDir = t.TempDir()
+	if err := a.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	conv := a.current()
+	a.rememberTimelinePlace(conv.ID, "row-key")
+	a.flushTimelinePlaces()
+	if err := a.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	a.store = nil
+
+	b := New()
+	b.dataDir = a.dataDir
+	defer b.Close()
+	if err := b.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	b.loadTimelinePlaces()
+	if got := b.timelinePlace(conv.ID); got != "row-key" {
+		t.Errorf("timeline place %q after reopen", got)
+	}
+}
+
 // The timeline style survives a reopen.
 func TestTimelineStylePersists(t *testing.T) {
 	a := New()

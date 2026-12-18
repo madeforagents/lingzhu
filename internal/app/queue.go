@@ -9,9 +9,44 @@ func (a *App) queue(conv *agent.Conversation, text string) bool {
 	ok := a.queues.Enqueue(conv, text)
 	if ok {
 		a.saveDraftText(conv)
+		a.restoreQueueEditDraft(conv)
 		a.touch()
 	}
 	return ok
+}
+
+// editQueued takes a waiting prompt back into the composer, stashing the draft it replaces.
+func (a *App) editQueued(conv *agent.Conversation, index int) bool {
+	if index < 0 || index >= len(conv.Queued) {
+		return false
+	}
+	text := conv.Queued[index]
+	if !a.queues.Remove(conv, index) {
+		return false
+	}
+	if a.queueEditStash == nil {
+		a.queueEditStash = map[uint64]string{}
+	}
+	if _, held := a.queueEditStash[conv.ID]; !held {
+		a.queueEditStash[conv.ID] = conv.Draft
+	}
+	a.setDraft(conv, text)
+	a.saveDraftText(conv)
+	a.touch()
+	return true
+}
+
+// restoreQueueEditDraft puts back a draft replaced by editing a queued prompt, once that prompt leaves the composer.
+func (a *App) restoreQueueEditDraft(conv *agent.Conversation) {
+	old, ok := a.queueEditStash[conv.ID]
+	if !ok {
+		return
+	}
+	delete(a.queueEditStash, conv.ID)
+	if old != "" {
+		a.setDraft(conv, old)
+		a.saveDraftText(conv)
+	}
 }
 
 // queueFirst adds text to the front of conv's queue, or sends it at once when the conversation is idle.
@@ -19,6 +54,7 @@ func (a *App) queueFirst(conv *agent.Conversation, text string) bool {
 	ok := a.queues.EnqueueFirst(conv, text)
 	if ok {
 		a.saveDraftText(conv)
+		a.restoreQueueEditDraft(conv)
 		a.touch()
 	}
 	return ok

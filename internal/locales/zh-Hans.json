@@ -340,6 +340,7 @@
   "queueMoveUp": "上移",
   "queueMoveDown": "下移",
   "queueUndo": "撤销",
+  "queueEdit": "编辑",
   "findInChat": "在当前会话中查找",
   "findPrevious": "上一个匹配",
   "findNext": "下一个匹配",

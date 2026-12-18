@@ -325,6 +325,7 @@
   "queueMoveUp": "Move up",
   "queueMoveDown": "Move down",
   "queueUndo": "Undo",
+  "queueEdit": "Edit",
   "findInChat": "Find in chat",
   "findPrevious": "Previous match",
   "findNext": "Next match",

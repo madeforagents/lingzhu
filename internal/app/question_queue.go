@@ -21,6 +21,7 @@ type questionPrompt struct {
 	selected  [][]int
 	custom    []string
 	reply     chan questionResult
+	gate      replyGate
 }
 
 // questionResult is the answer a question tool call waits on.
@@ -104,19 +105,31 @@ func (a *App) skipQuestion() {
 
 // finishQuestion answers the waiting tool call and opens the next prompt.
 func (a *App) finishQuestion(answers [][]string) {
-	prompt := a.question.Take()
+	prompt := a.question.Current()
 	if prompt == nil {
 		return
 	}
+	attempt, ok := prompt.gate.begin()
+	if !ok {
+		return
+	}
+	prompt.gate.finish(attempt)
+	a.question.Take()
 	prompt.reply <- questionResult{answers: answers}
 }
 
 // dismissQuestion tells the waiting tool call that the user closed the dialog.
 func (a *App) dismissQuestion() {
-	prompt := a.question.Take()
+	prompt := a.question.Current()
 	if prompt == nil {
 		return
 	}
+	attempt, ok := prompt.gate.begin()
+	if !ok {
+		return
+	}
+	prompt.gate.finish(attempt)
+	a.question.Take()
 	prompt.reply <- questionResult{err: errQuestionDismissed}
 	a.touch()
 }

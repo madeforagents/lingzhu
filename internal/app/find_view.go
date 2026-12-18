@@ -2,10 +2,25 @@ package app
 
 import (
 	"lingzhu/internal/ui/viewmodel"
+	"lingzhu/internal/ui/views"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+// captureTimelinePlace saves where the current conversation's timeline was being read, as switching away or closing does.
+func (a *App) captureTimelinePlace() {
+	conv := a.current()
+	list := a.view.chatList
+	if conv == nil || list == nil {
+		return
+	}
+	rows := a.rowsFor(conv)
+	first, _ := list.Visible()
+	if first >= 0 && first < len(rows) {
+		a.rememberTimelinePlace(conv.ID, views.RowIdentity(rows[first]))
+	}
+}
 
 // openFind shows the current conversation's find bar.
 func (a *App) openFind() {

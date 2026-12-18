@@ -158,6 +158,12 @@ func queuedPromptRow(host ChatHost, convID uint64, prompt queuedPrompt) {
 				ui.Text(text.QueueSendNow()).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 			})
 			components.IconButton(components.IconButtonProps{
+				Icon:    "pencil",
+				Label:   text.QueueEdit(),
+				Size:    24,
+				OnClick: func() { host.EditQueued(convID, index) },
+			})
+			components.IconButton(components.IconButtonProps{
 				Icon:    "x",
 				Label:   text.QueueRemove(),
 				Size:    24,
