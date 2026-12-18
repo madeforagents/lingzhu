@@ -17,7 +17,7 @@ func (a *App) preferencesDialog() {
 	timeline := ui.NewSignal(a.timelineStyle)
 	notifications := ui.NewSignal(a.notifications)
 	blocked := ui.NewSignal(a.notificationsBlocked)
-	ui.Watch(a.view.rev.Get, func(_, _ uint64) {
+	ui.Watch(a.view.preferencesRev.Get, func(_, _ uint64) {
 		language.Set(a.language)
 		timeline.Set(a.timelineStyle)
 		notifications.Set(a.notifications)
@@ -50,11 +50,11 @@ func (a *App) preferencesDialog() {
 		OnClose: func() {
 			a.saveSearchKey(search.Peek(), searchKey.Peek())
 			a.view.preferencesOpen.Set(false)
-			a.touch()
+			a.touchScopes(scopePreferences)
 		},
-		Rev: a.view.rev,
+		Rev: a.view.preferencesRev,
 		Rules: func() []views.SavedRuleEntry {
-			a.view.rev.Get()
+			a.view.preferencesRev.Get()
 			rules := a.savedRulesSnapshot()
 			out := make([]views.SavedRuleEntry, len(rules))
 			for i, rule := range rules {

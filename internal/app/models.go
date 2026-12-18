@@ -18,7 +18,7 @@ func (a *App) setConversationModel(convID uint64, ref provider.Ref) bool {
 	a.dropUnsupportedReasoning(conv)
 	a.saveChats()
 	a.rememberModel(ref)
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 	return true
 }
 

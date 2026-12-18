@@ -11,7 +11,7 @@ import (
 
 // loadMCPServers reads the configured MCP servers, merging each one's env values from the secret store.
 func (a *App) loadMCPServers() {
-	a.mcp = mcp.NewManager(func() { a.update(func() { a.touch() }) })
+	a.mcp = mcp.NewManager(func() { a.postEvent(mcpChangedEvent{}) })
 	a.mcp.SetToolStore(a.loadMCPTools, a.saveMCPTools)
 	if a.store == nil {
 		return
@@ -74,12 +74,7 @@ func (a *App) saveMCPTools(name string, tools []mcp.Tool) {
 	if err != nil {
 		return
 	}
-	a.update(func() {
-		if a.closed || a.store == nil {
-			return
-		}
-		_ = a.store.SaveState(mcpToolCacheKey(name), string(data))
-	})
+	a.postEvent(mcpToolsSavedEvent{name: name, data: string(data)})
 }
 
 // saveMCPServers persists the configurations, keeping env values in the secret store.
@@ -120,7 +115,7 @@ func (a *App) saveMCPServers() {
 	if a.mcp != nil {
 		a.mcp.Configure(a.mcpConfigs)
 	}
-	a.touch()
+	a.touchScopes(scopeMCP)
 }
 
 // loadMCPEnv reads one server's env values from the secret store.

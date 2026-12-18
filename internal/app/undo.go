@@ -45,7 +45,7 @@ func (a *App) undoFrom(convID, messageID uint64) {
 		loaded, err := a.store.LoadFileBackups(conv.ID, callIDs)
 		if err != nil {
 			a.chatErr = a.text.ErrUndo() + err.Error()
-			a.touch()
+			a.touchScopes(scopeChat | scopeSidebar)
 			return
 		}
 		backups = loaded
@@ -56,7 +56,7 @@ func (a *App) undoFrom(convID, messageID uint64) {
 		for callID := range changed {
 			if !have[callID] {
 				a.chatErr = a.text.ErrUndo() + a.text.ErrUndoBackupsMissing()
-				a.touch()
+				a.touchScopes(scopeChat | scopeSidebar)
 				return
 			}
 		}
@@ -93,7 +93,7 @@ func (a *App) undoFrom(convID, messageID uint64) {
 	if restoreErr != nil {
 		a.chatErr = a.text.ErrUndo() + restoreErr.Error()
 	}
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // restoreBackup puts one file back to its backed-up content and mode, removing it when the call created it.

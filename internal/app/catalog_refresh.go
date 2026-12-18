@@ -86,13 +86,7 @@ func (a *App) scheduleCatalogRefresh() {
 		return
 	}
 	a.catalogTimer = time.AfterFunc(catalogRefreshInterval, func() {
-		a.update(func() {
-			if a.closed {
-				return
-			}
-			a.RefreshCatalog()
-			a.scheduleCatalogRefresh()
-		})
+		a.postEvent(catalogTickEvent{})
 	})
 }
 
@@ -152,12 +146,7 @@ func (a *App) refreshCatalog(force bool) {
 		if !ok {
 			return
 		}
-		a.update(func() {
-			if a.closed {
-				return
-			}
-			a.applyCatalogUpdate(update)
-		})
+		a.postEvent(catalogUpdatedEvent{update: update})
 	}()
 }
 

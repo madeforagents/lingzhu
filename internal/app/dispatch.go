@@ -17,6 +17,7 @@ func (a *App) postFor() func(func()) {
 				return
 			}
 			f()
+			a.touchScopes(scopeChat)
 		})
 	}, 16*time.Millisecond)
 }
@@ -63,11 +64,6 @@ func (a *App) post() func(func()) {
 		return nil
 	}
 	return a.Win.Update
-}
-
-// touch wakes the bindings that read the app's state.
-func (a *App) invalidate() {
-	a.touch()
 }
 
 // update runs f on the UI thread, or at once when there is no window.

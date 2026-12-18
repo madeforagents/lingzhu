@@ -10,7 +10,7 @@ func (a *App) queue(conv *agent.Conversation, text string) bool {
 	if ok {
 		a.saveDraftText(conv)
 		a.restoreQueueEditDraft(conv)
-		a.touch()
+		a.touchScopes(scopeChat)
 	}
 	return ok
 }
@@ -32,7 +32,7 @@ func (a *App) editQueued(conv *agent.Conversation, index int) bool {
 	}
 	a.setDraft(conv, text)
 	a.saveDraftText(conv)
-	a.touch()
+	a.touchScopes(scopeChat)
 	return true
 }
 
@@ -55,7 +55,7 @@ func (a *App) queueFirst(conv *agent.Conversation, text string) bool {
 	if ok {
 		a.saveDraftText(conv)
 		a.restoreQueueEditDraft(conv)
-		a.touch()
+		a.touchScopes(scopeChat)
 	}
 	return ok
 }
@@ -65,7 +65,7 @@ func (a *App) sendQueued(conv *agent.Conversation) bool {
 	ok := a.queues.SendQueued(conv)
 	if ok {
 		a.saveDraftText(conv)
-		a.touch()
+		a.touchScopes(scopeChat | scopeSidebar)
 	}
 	return ok
 }
@@ -75,7 +75,7 @@ func (a *App) steerQueued(conv *agent.Conversation, index int) bool {
 	ok := a.queues.Steer(conv, index)
 	if ok {
 		a.saveDraftText(conv)
-		a.touch()
+		a.touchScopes(scopeChat | scopeSidebar)
 	}
 	return ok
 }
@@ -83,14 +83,14 @@ func (a *App) steerQueued(conv *agent.Conversation, index int) bool {
 // removeQueued drops one waiting prompt.
 func (a *App) removeQueued(conv *agent.Conversation, index int) {
 	if a.queues.Remove(conv, index) {
-		a.touch()
+		a.touchScopes(scopeChat)
 	}
 }
 
 // moveQueued swaps a waiting prompt with a neighbor.
 func (a *App) moveQueued(conv *agent.Conversation, index, delta int) {
 	if a.queues.Move(conv, index, delta) {
-		a.touch()
+		a.touchScopes(scopeChat)
 	}
 }
 
@@ -99,7 +99,7 @@ func (a *App) undoQueued(conv *agent.Conversation) bool {
 	if !a.queues.Undo(conv) {
 		return false
 	}
-	a.touch()
+	a.touchScopes(scopeChat)
 	return true
 }
 

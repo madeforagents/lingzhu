@@ -11,7 +11,7 @@ import (
 func (a *App) compactNow(conv *agent.Conversation) {
 	if conv.Busy() {
 		a.chatErr = a.text.CompactBusy()
-		a.touch()
+		a.touchScopes(scopeSidebar)
 		return
 	}
 	if a.modelFor(conv) == nil {
@@ -23,15 +23,6 @@ func (a *App) compactNow(conv *agent.Conversation) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		changed := conv.CompactNow(ctx, opts)
-		a.update(func() {
-			if a.closed || a.conversation(conv.ID) != conv {
-				return
-			}
-			if !changed {
-				a.chatErr = a.text.CompactNothing()
-			}
-			a.saveChats()
-			a.touch()
-		})
+		a.postEvent(compactDoneEvent{conv: conv, changed: changed})
 	}()
 }

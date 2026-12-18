@@ -76,7 +76,7 @@ func (a *App) mcpSettingsDialog() {
 	v := a.view.mcp
 	ui.Watch(v.selected.Get, func(_, _ string) { a.loadMCPForm() })
 	views.MCPSettingsDialog(views.MCPSettingsProps{
-		Rev:        a.view.rev,
+		Rev:        a.view.mcpRev,
 		Open:       v.open,
 		Text:       a.text,
 		Entries:    func() []views.MCPEntry { return a.mcpEntries() },
@@ -90,6 +90,7 @@ func (a *App) mcpSettingsDialog() {
 			v.loaded = ""
 			v.selected.Set(name)
 			a.loadMCPForm()
+			a.touchScopes(scopeMCP)
 		},
 		OnAdd: func() {
 			v.loaded = ""
@@ -101,6 +102,7 @@ func (a *App) mcpSettingsDialog() {
 			v.url.Set("")
 			v.headers.Set("")
 			v.enabled.Set(true)
+			a.touchScopes(scopeMCP)
 		},
 		OnSave: func() { a.saveMCPForm() },
 		OnDelete: func() {
@@ -124,7 +126,7 @@ func (a *App) mcpSettingsDialog() {
 
 // mcpEntries builds the server list with each one's standing.
 func (a *App) mcpEntries() []views.MCPEntry {
-	a.view.rev.Get()
+	a.view.mcpRev.Get()
 	if a.mcp == nil {
 		out := make([]views.MCPEntry, 0, len(a.mcpConfigs))
 		for _, cfg := range a.mcpConfigs {
@@ -177,10 +179,12 @@ func (a *App) saveMCPForm() {
 	}
 	if cfg.Name == "" {
 		a.settingsErr = a.text.ErrSaveSettings() + "mcp server name is empty"
+		a.touchScopes(scopeMCP)
 		return
 	}
 	if cfg.Command == "" && cfg.URL == "" {
 		a.settingsErr = a.text.ErrSaveSettings() + "mcp server command or URL is empty"
+		a.touchScopes(scopeMCP)
 		return
 	}
 	a.settingsErr = ""

@@ -19,6 +19,7 @@ const placeDelay = 400 * time.Millisecond
 // placeSave is one conversation's waiting place write; generation marks the newest scroll.
 type placeSave struct {
 	generation uint64
+	timer      *time.Timer
 }
 
 // loadTimelinePlaces reads where each conversation's timeline was last being read.
@@ -64,14 +65,11 @@ func (a *App) rememberTimelinePlace(id uint64, key string) {
 	}
 	pending.generation++
 	generation := pending.generation
-	time.AfterFunc(placeDelay, func() {
-		a.update(func() {
-			if a.closed || a.placeSaves[id] != pending || pending.generation != generation {
-				return
-			}
-			delete(a.placeSaves, id)
-			a.writeTimelinePlaces()
-		})
+	if pending.timer != nil {
+		pending.timer.Stop()
+	}
+	pending.timer = time.AfterFunc(placeDelay, func() {
+		a.postEvent(timelinePlaceSavedEvent{id: id, pending: pending, generation: generation})
 	})
 }
 
@@ -79,6 +77,9 @@ func (a *App) rememberTimelinePlace(id uint64, key string) {
 func (a *App) flushTimelinePlaces() {
 	for id, pending := range a.placeSaves {
 		pending.generation++
+		if pending.timer != nil {
+			pending.timer.Stop()
+		}
 		delete(a.placeSaves, id)
 	}
 	a.writeTimelinePlaces()
@@ -126,5 +127,5 @@ func (a *App) setTimelineStyle(style string) {
 	if err := a.store.SaveTimelineStyle(style); err != nil {
 		a.settingsErr = a.text.ErrSaveSettings() + err.Error()
 	}
-	a.touch()
+	a.touchScopes(scopeChat | scopePreferences)
 }

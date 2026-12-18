@@ -39,10 +39,7 @@ func (a *App) View() {
 		},
 		Body: func() {
 			ui.DynamicOn(
-				func() string {
-					a.view.rev.Get()
-					return a.language
-				},
+				func() string { return a.view.language.Get() },
 				func(string) {
 					a.sidebar()
 					a.chat()
@@ -51,10 +48,7 @@ func (a *App) View() {
 		},
 		Dialogs: func() {
 			ui.DynamicOn(
-				func() string {
-					a.view.rev.Get()
-					return a.language
-				},
+				func() string { return a.view.language.Get() },
 				func(string) {
 					a.searchDialog()
 					a.settingsDialog()

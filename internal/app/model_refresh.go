@@ -24,13 +24,7 @@ func (a *App) scheduleModelRefresh() {
 		return
 	}
 	a.modelTimer = time.AfterFunc(modelRefreshInterval, func() {
-		a.update(func() {
-			if a.closed {
-				return
-			}
-			a.RefreshModels()
-			a.scheduleModelRefresh()
-		})
+		a.postEvent(modelRefreshTickEvent{})
 	})
 }
 
@@ -74,12 +68,7 @@ func (a *App) refreshModels(cfg provider.Config) {
 		if err != nil || len(models) == 0 {
 			return
 		}
-		a.update(func() {
-			if a.closed {
-				return
-			}
-			a.applyModels(cfg, key, models)
-		})
+		a.postEvent(modelsFetchedEvent{cfg: cfg, key: key, models: models})
 	}()
 }
 

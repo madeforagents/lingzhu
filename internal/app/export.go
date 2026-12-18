@@ -168,7 +168,7 @@ func (a *App) exportChat(id uint64, format string) {
 	content, err := buildExport(conv.View(), format, a.text.RoleUser(), a.text.RoleAssistant())
 	if err != nil {
 		a.chatErr = a.text.ErrExport() + err.Error()
-		a.touch()
+		a.touchScopes(scopeSidebar)
 		return
 	}
 	win := a.Win
@@ -179,16 +179,25 @@ func (a *App) exportChat(id uint64, format string) {
 			DefaultPath: name,
 		})
 		if err != nil {
-			a.update(func() { a.chatErr = a.text.ErrExport() + err.Error() })
+			a.postEvent(exportFinishedEvent{err: err})
 			return
 		}
 		if path == "" {
 			return
 		}
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			a.update(func() { a.chatErr = a.text.ErrExport() + err.Error() })
+			a.postEvent(exportFinishedEvent{err: err})
 			return
 		}
-		a.update(func() { a.chatErr = "" })
+		a.postEvent(exportFinishedEvent{})
 	}()
+}
+
+// applyExportFinished shows or clears an export error on the UI thread.
+func (a *App) applyExportFinished(err error) {
+	if err != nil {
+		a.chatErr = a.text.ErrExport() + err.Error()
+		return
+	}
+	a.chatErr = ""
 }

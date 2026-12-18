@@ -49,7 +49,7 @@ func (a *App) chooseReasoning(conv *agent.Conversation, level string) {
 		conv.ReasoningEffort = level
 	}
 	a.saveChats()
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // dropUnsupportedReasoning clears a level the conversation's model no longer accepts, as after switching models.

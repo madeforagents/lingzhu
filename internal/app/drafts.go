@@ -33,13 +33,7 @@ func (a *App) saveDraftText(conv *agent.Conversation) {
 	pending.generation++
 	generation := pending.generation
 	time.AfterFunc(draftDelay, func() {
-		a.update(func() {
-			if a.closed || a.drafts[conv.ID] != pending || pending.generation != generation {
-				return
-			}
-			delete(a.drafts, conv.ID)
-			a.writeDraft(conv)
-		})
+		a.postEvent(draftSavedEvent{conv: conv, pending: pending, generation: generation})
 	})
 }
 

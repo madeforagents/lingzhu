@@ -69,13 +69,13 @@ func (a *App) modelPickerOptions() []modelOption {
 // modelPickerDialog chooses the model for one conversation, or opens provider settings when none exist.
 func (a *App) modelPickerDialog() {
 	views.ModelPickerDialog(views.ModelPickerProps{
-		Rev:   a.view.rev,
+		Rev:   a.view.settingsRev,
 		Open:  a.view.modelPicker.open,
 		Query: a.view.modelPicker.query,
 		Index: a.view.modelPicker.index,
 		Text:  a.text,
 		Options: func() []views.ModelOption {
-			a.view.rev.Get()
+			a.view.settingsRev.Get()
 			options := a.modelPickerOptions()
 			out := make([]views.ModelOption, len(options))
 			for i, option := range options {

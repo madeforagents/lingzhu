@@ -74,11 +74,11 @@ func (a *App) mentionKey(conv *agent.Conversation, key ui.Key) bool {
 	switch key {
 	case ui.KeyUp:
 		a.setMentionIndex(conv.ID, (idx-1+len(items))%len(items))
-		a.touch()
+		a.touchScopes(scopeChat)
 		return true
 	case ui.KeyDown:
 		a.setMentionIndex(conv.ID, (idx+1)%len(items))
-		a.touch()
+		a.touchScopes(scopeChat)
 		return true
 	case ui.KeyTab, ui.KeyEnter:
 		a.acceptMention(conv, items[idx])
@@ -147,11 +147,11 @@ func (a *App) commandKey(conv *agent.Conversation, key ui.Key) bool {
 	switch key {
 	case ui.KeyUp:
 		a.setCommandIndex(conv.ID, (idx-1+len(items))%len(items))
-		a.touch()
+		a.touchScopes(scopeChat)
 		return true
 	case ui.KeyDown:
 		a.setCommandIndex(conv.ID, (idx+1)%len(items))
-		a.touch()
+		a.touchScopes(scopeChat)
 		return true
 	case ui.KeyTab, ui.KeyEnter:
 		a.acceptCommand(conv, items[idx])
@@ -167,7 +167,7 @@ func (a *App) acceptCommand(conv *agent.Conversation, item commandSuggestion) {
 		a.setDraft(conv, "")
 		a.saveDraftText(conv)
 		cmd.Run(a, conv)
-		a.touch()
+		a.touchScopes(scopeChat)
 		return
 	}
 	a.setDraft(conv, "/"+item.Name+" ")

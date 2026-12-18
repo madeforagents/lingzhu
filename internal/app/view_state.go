@@ -12,10 +12,36 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
+// viewScope names the part of the interface a change wakes.
+type viewScope uint16
+
+const (
+	scopeChat viewScope = 1 << iota
+	scopeSidebar
+	scopeSettings
+	scopeMCP
+	scopePreferences
+	scopePermission
+	scopeQuestion
+	scopeSecret
+	scopeCopy
+	scopeAll = scopeChat | scopeSidebar | scopeSettings | scopeMCP | scopePreferences | scopePermission | scopeQuestion | scopeSecret | scopeCopy
+)
+
 // viewState is what the view keeps across changes: drafts, scroll positions, markdown state, and the dialogs' fields.
 type viewState struct {
-	// rev wakes the bindings that read the app's plain state.
-	rev *ui.Signal[uint64]
+	// language rebuilds the interface's wording when it changes.
+	language *ui.Signal[string]
+	// Each revision wakes only the bindings that read that part of the app.
+	chatRev        *ui.Signal[uint64]
+	sidebarRev     *ui.Signal[uint64]
+	settingsRev    *ui.Signal[uint64]
+	mcpRev         *ui.Signal[uint64]
+	preferencesRev *ui.Signal[uint64]
+	permissionRev  *ui.Signal[uint64]
+	questionRev    *ui.Signal[uint64]
+	secretRev      *ui.Signal[uint64]
+	copyRev        *ui.Signal[uint64]
 	// selectedSig is the sidebar's choice, kept in step with selected.
 	selectedSig *ui.Signal[string]
 
@@ -70,13 +96,54 @@ type viewState struct {
 	renameID    uint64
 }
 
-// touch wakes the bindings that read the app's state.
+// setViewLanguage switches the interface's wording, rebuilding the views that carry it.
+func (a *App) setViewLanguage(language string) {
+	a.view.language.Set(language)
+}
+
+// touch wakes every scoped view, as a direct state change in a test does.
 func (a *App) touch() {
-	if a.closed {
+	a.touchScopes(scopeAll)
+}
+
+// touchScopes wakes the interface areas in scopes and drops state of conversations that are gone.
+func (a *App) touchScopes(scopes viewScope) {
+	if a.closed || scopes == 0 {
 		return
 	}
-	a.view.sync(a.chats)
-	a.view.rev.Update(func(n uint64) uint64 { return n + 1 })
+	if scopes&scopeSidebar != 0 {
+		a.view.sync(a.chats)
+	}
+	bump := func(sig *ui.Signal[uint64]) {
+		sig.Set(sig.Peek() + 1)
+	}
+	if scopes&scopeChat != 0 {
+		bump(a.view.chatRev)
+	}
+	if scopes&scopeSidebar != 0 {
+		bump(a.view.sidebarRev)
+	}
+	if scopes&scopeSettings != 0 {
+		bump(a.view.settingsRev)
+	}
+	if scopes&scopeMCP != 0 {
+		bump(a.view.mcpRev)
+	}
+	if scopes&scopePreferences != 0 {
+		bump(a.view.preferencesRev)
+	}
+	if scopes&scopePermission != 0 {
+		bump(a.view.permissionRev)
+	}
+	if scopes&scopeQuestion != 0 {
+		bump(a.view.questionRev)
+	}
+	if scopes&scopeSecret != 0 {
+		bump(a.view.secretRev)
+	}
+	if scopes&scopeCopy != 0 {
+		bump(a.view.copyRev)
+	}
 }
 
 // setDraftText puts text into a conversation's composer field.
@@ -93,7 +160,16 @@ type rowsCache struct {
 // newViewState returns the view state of a fresh app.
 func newViewState() viewState {
 	return viewState{
-		rev:             ui.NewSignal(uint64(0)),
+		language:        ui.NewSignal(""),
+		chatRev:         ui.NewSignal(uint64(0)),
+		sidebarRev:      ui.NewSignal(uint64(0)),
+		settingsRev:     ui.NewSignal(uint64(0)),
+		mcpRev:          ui.NewSignal(uint64(0)),
+		preferencesRev:  ui.NewSignal(uint64(0)),
+		permissionRev:   ui.NewSignal(uint64(0)),
+		questionRev:     ui.NewSignal(uint64(0)),
+		secretRev:       ui.NewSignal(uint64(0)),
+		copyRev:         ui.NewSignal(uint64(0)),
 		selectedSig:     ui.NewSignal(""),
 		drafts:          map[uint64]*ui.Signal[string]{},
 		rows:            map[uint64]*rowsCache{},

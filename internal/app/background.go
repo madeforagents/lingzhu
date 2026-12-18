@@ -23,45 +23,48 @@ func (a *App) stopBackground(id string) {
 		return
 	}
 	a.jobs.Stop(id, a.text.BackgroundUserStopped())
-	a.invalidate()
+	a.touchScopes(scopeChat)
 }
 
-// backgroundDone adds a finished background command's result to its conversation and wakes it.
+// backgroundDone schedules a finished background command's result for the UI thread.
 func (a *App) backgroundDone(record job.Record) {
-	a.update(func() {
-		if a.closed {
-			return
-		}
-		conv := a.conversation(record.ConversationID)
-		if conv == nil || conv.Closed {
-			return
-		}
-		record.Preview = a.redactAllEnvSecrets(record.Preview)
-		record.Error = a.redactAllEnvSecrets(record.Error)
-		linked := a.finishBackgroundCall(conv, record)
-		text := viewmodel.BackgroundNotice(record, !linked, a.text)
-		card := a.backgroundCard(record, !linked)
-		if record.Status == job.Canceled {
-			if conv.Busy() {
-				return
-			}
-			if conv.NoticeCard(text, card) {
-				a.saveChats()
-				if pos := lastMessagePosition(conv); pos >= 0 {
-					a.saveMessageAt(conv, pos)
-				}
-				a.invalidate()
-			}
-			return
-		}
+	a.postEvent(backgroundDoneEvent{record: record})
+}
+
+// applyBackgroundDone adds a finished background command's result to its conversation and wakes it.
+func (a *App) applyBackgroundDone(record job.Record) {
+	if a.closed {
+		return
+	}
+	conv := a.conversation(record.ConversationID)
+	if conv == nil || conv.Closed {
+		return
+	}
+	record.Preview = a.redactAllEnvSecrets(record.Preview)
+	record.Error = a.redactAllEnvSecrets(record.Error)
+	linked := a.finishBackgroundCall(conv, record)
+	text := viewmodel.BackgroundNotice(record, !linked, a.text)
+	card := a.backgroundCard(record, !linked)
+	if record.Status == job.Canceled {
 		if conv.Busy() {
-			a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
 			return
 		}
-		if !a.wake(conv, text, card) {
-			a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
+		if conv.NoticeCard(text, card) {
+			a.saveChats()
+			if pos := lastMessagePosition(conv); pos >= 0 {
+				a.saveMessageAt(conv, pos)
+			}
+			a.touchScopes(scopeChat)
 		}
-	})
+		return
+	}
+	if conv.Busy() {
+		a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
+		return
+	}
+	if !a.wake(conv, text, card) {
+		a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
+	}
 }
 
 // finishBackgroundCall puts how a background command ended under the call that started it.

@@ -41,6 +41,8 @@ type App struct {
 	savedRules     []permission.Rule
 	// queues holds queued prompts, steers and background notices by conversation.
 	queues *convqueue.Queue
+	// events orders and coalesces background results for the UI thread.
+	events *eventQueue
 	// queueEditStash keeps a draft replaced when a queued prompt is edited, restored after that prompt is sent.
 	queueEditStash map[uint64]string
 	// jobs runs shell commands in the background and reports each one to its conversation.
@@ -164,6 +166,7 @@ func New() *App {
 	a.notify = a.showDesktopNotification
 	a.focused = func() bool { return a.Win == nil || a.Win.IsFocused() }
 	a.queues = convqueue.NewQueue(a.send, a.wake, a.saveQueues, a.conversation, func() bool { return a.closed })
+	a.events = newEventQueue(eventDelay, a.deliverEvents)
 	a.jobs = job.NewManager(nil, a.backgroundDone)
 	a.useLanguage("")
 	a.newChat()

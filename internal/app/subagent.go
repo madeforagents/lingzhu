@@ -272,31 +272,34 @@ func subagentActivityLine(m *agent.Message) string {
 	return ""
 }
 
-// subagentDone puts a finished background subagent's report before its parent.
+// subagentDone schedules a finished background subagent's report for the UI thread.
 func (a *App) subagentDone(rec *backgroundSubagent, report string, err error) {
-	a.update(func() {
-		a.subagentMu.Lock()
-		delete(a.subagents, rec.id)
-		quiet := rec.quiet
-		a.rememberFinishedSubagentLocked(rec)
-		a.subagentMu.Unlock()
-		if a.closed || quiet {
-			return
-		}
-		conv := a.conversation(rec.parentID)
-		if conv == nil || conv.Closed {
-			return
-		}
-		linked := a.finishSubagentCall(conv, rec, report, err)
-		text, card := a.subagentNotice(rec, report, err, !linked)
-		if conv.Busy() {
-			a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
-			return
-		}
-		if !a.wake(conv, text, card) {
-			a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
-		}
-	})
+	a.postEvent(subagentDoneEvent{rec: rec, report: report, err: err})
+}
+
+// applySubagentDone puts a finished background subagent's report before its parent.
+func (a *App) applySubagentDone(rec *backgroundSubagent, report string, err error) {
+	a.subagentMu.Lock()
+	delete(a.subagents, rec.id)
+	quiet := rec.quiet
+	a.rememberFinishedSubagentLocked(rec)
+	a.subagentMu.Unlock()
+	if a.closed || quiet {
+		return
+	}
+	conv := a.conversation(rec.parentID)
+	if conv == nil || conv.Closed {
+		return
+	}
+	linked := a.finishSubagentCall(conv, rec, report, err)
+	text, card := a.subagentNotice(rec, report, err, !linked)
+	if conv.Busy() {
+		a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
+		return
+	}
+	if !a.wake(conv, text, card) {
+		a.queues.AddNotice(conv.ID, convqueue.Notice{Text: text, Card: card})
+	}
 }
 
 // finishSubagentCall puts how a background subagent ended under the call that started it.

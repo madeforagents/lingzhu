@@ -8,7 +8,7 @@ import (
 
 // questionDialog asks the agent's questions one at a time.
 func (a *App) questionDialog() {
-	ui.Watch(a.view.rev.Get, func(_, _ uint64) {
+	ui.Watch(a.view.questionRev.Get, func(_, _ uint64) {
 		prompt := a.question.Current()
 		a.view.questionOpen.Set(prompt != nil)
 		if prompt != nil && prompt.index >= 0 && prompt.index < len(prompt.custom) {
@@ -18,7 +18,7 @@ func (a *App) questionDialog() {
 	views.QuestionDialog(views.QuestionProps{
 		Open: a.view.questionOpen,
 		Prompt: func() *views.QuestionPrompt {
-			a.view.rev.Get()
+			a.view.questionRev.Get()
 			prompt := a.question.Current()
 			if prompt == nil {
 				return nil

@@ -27,8 +27,8 @@ func (h *chatHost) conversation(id uint64) *agent.Conversation {
 	return h.a.conversation(id)
 }
 
-// Revision returns the signal that wakes the views when the app changes.
-func (h *chatHost) Revision() *ui.Signal[uint64] { return h.a.view.rev }
+// Revision returns the signal that wakes the chat views when the conversation changes.
+func (h *chatHost) Revision() *ui.Signal[uint64] { return h.a.view.chatRev }
 
 // Text returns the interface's wording.
 func (h *chatHost) Text() locales.Messages { return h.a.text }

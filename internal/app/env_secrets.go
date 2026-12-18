@@ -388,17 +388,12 @@ func (a *App) enqueueSecret(prompt *secretPrompt) bool {
 	if a.Win == nil {
 		return false
 	}
-	a.update(func() {
-		a.secret.Enqueue(prompt)
-		a.secretWaiting(prompt.convID)
-	})
+	a.postEvent(secretEnqueuedEvent{prompt: prompt})
 	return true
 }
 
 func (a *App) removeSecret(prompt *secretPrompt) {
-	a.update(func() {
-		a.secret.Remove(prompt)
-	})
+	a.postEvent(secretRemovedEvent{prompt: prompt})
 }
 
 // toggleSecretScope switches the pending prompt between project and global scope.
@@ -413,7 +408,7 @@ func (a *App) toggleSecretScope() {
 		prompt.scope = "project"
 	}
 	prompt.err = ""
-	a.touch()
+	a.touchScopes(scopeSecret)
 }
 
 // saveSecret stores the value the user entered for the current prompt.
@@ -428,7 +423,7 @@ func (a *App) saveSecret(value string) {
 		} else {
 			prompt.err = a.text.SecretInvalidError()
 		}
-		a.touch()
+		a.touchScopes(scopeSecret)
 		return
 	}
 	scope := prompt.scope
@@ -437,13 +432,13 @@ func (a *App) saveSecret(value string) {
 	}
 	if err := a.saveEnvSecret(scope, prompt.projectKey, prompt.name, value); err != nil {
 		prompt.err = a.text.SecretSaveFailed() + err.Error()
-		a.touch()
+		a.touchScopes(scopeSecret)
 		return
 	}
 	meta, stored, ok := a.findEffectiveEnvSecret(prompt.projectKey, prompt.name)
 	if !ok || stored == "" {
 		prompt.err = a.text.SecretSaveFailed() + a.text.SecretNotStored()
-		a.touch()
+		a.touchScopes(scopeSecret)
 		return
 	}
 	a.finishSecret(tool.SecretResult{Name: meta.Name, Scope: meta.Scope, Status: tool.SecretStatusSet}, nil)
@@ -456,7 +451,7 @@ func (a *App) finishSecret(result tool.SecretResult, err error) {
 		return
 	}
 	prompt.reply <- secretResult{result: result, err: err}
-	a.touch()
+	a.touchScopes(scopeSecret)
 }
 
 // dismissSecret tells the waiting request_secret call that the user closed the prompt.

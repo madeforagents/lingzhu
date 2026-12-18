@@ -85,7 +85,7 @@ func (a *App) openSettings() {
 	}
 	a.selectProvider(id)
 	a.view.settings.open.Set(true)
-	a.touch()
+	a.touchScopes(scopeSettings)
 }
 
 // selectProvider fills the dialog with one provider's values.
@@ -94,7 +94,7 @@ func (a *App) selectProvider(id string) {
 	a.view.settings.advanced.Set(false)
 	a.settingsErr = ""
 	a.clearProviderStatus(id)
-	a.touch()
+	a.touchScopes(scopeSettings)
 }
 
 // beginAddProvider starts an empty custom provider form.
@@ -107,7 +107,7 @@ func (a *App) beginAddProvider() {
 	})
 	a.view.settings.advanced.Set(false)
 	a.settingsErr = ""
-	a.touch()
+	a.touchScopes(scopeSettings)
 }
 
 // saveProvider validates and stores the current form, reporting whether it was saved.
@@ -117,7 +117,7 @@ func (a *App) saveProvider() bool {
 	if ok {
 		a.view.settings.form.confirmDelete = false
 	}
-	a.touch()
+	a.touchScopes(scopeSettings)
 	return ok
 }
 
@@ -125,7 +125,7 @@ func (a *App) saveProvider() bool {
 func (a *App) connectProvider() {
 	form, _ := a.connectProviderForm(a.view.settings.formValues().providerForm)
 	a.view.settings.setForm(settingsForm{providerForm: form})
-	a.touch()
+	a.touchScopes(scopeSettings)
 }
 
 // disconnectProvider forgets a built-in provider's key and configuration.
@@ -137,7 +137,7 @@ func (a *App) disconnectProvider() {
 	if form, ok := a.disconnectProviderForm(id); ok {
 		a.view.settings.setForm(settingsForm{providerForm: form})
 	}
-	a.touch()
+	a.touchScopes(scopeSettings)
 }
 
 // deleteCustomProvider removes a custom provider after the user confirms.
@@ -148,10 +148,11 @@ func (a *App) deleteCustomProvider() {
 	}
 	if !form.confirmDelete {
 		form.confirmDelete = true
-		a.touch()
+		a.touchScopes(scopeSettings)
 		return
 	}
 	if !a.deleteProvider(form.id) {
+		a.touchScopes(scopeSettings)
 		return
 	}
 	a.beginAddProvider()
@@ -185,7 +186,7 @@ func (a *App) addManualModel() {
 	if a.store != nil {
 		if err := a.store.SaveProvider(cfg); err != nil {
 			a.settingsErr = a.text.ErrSaveSettings() + err.Error()
-			a.touch()
+			a.touchScopes(scopeSettings)
 			return
 		}
 	}
@@ -193,7 +194,7 @@ func (a *App) addManualModel() {
 	a.view.settings.form.models = append([]provider.Model(nil), cfg.Models...)
 	a.view.settings.manualModel.Set("")
 	a.settingsErr = ""
-	a.touch()
+	a.touchScopes(scopeSettings)
 }
 
 // setModelDisabled stores whether a provider's model appears in the model pickers.
@@ -204,5 +205,5 @@ func (a *App) setModelDisabled(id string, disabled bool) {
 	}
 	a.view.settings.form.models = append([]provider.Model(nil), cfg.Models...)
 	a.settingsErr = ""
-	a.touch()
+	a.touchScopes(scopeSettings)
 }

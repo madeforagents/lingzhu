@@ -54,7 +54,7 @@ func (a *App) confirmDeleteChat(id uint64) {
 		if err != nil || result.Button != 0 {
 			return
 		}
-		a.update(func() { a.deleteChatForever(id) })
+		a.postEvent(deleteChatConfirmedEvent{id: id})
 	}()
 }
 
@@ -81,6 +81,6 @@ func (a *App) confirmUndoFrom(conv *agent.Conversation, messageID uint64) {
 		if err != nil || result.Button != 0 {
 			return
 		}
-		a.update(func() { a.undoFrom(convID, messageID) })
+		a.postEvent(undoConfirmedEvent{convID: convID, messageID: messageID})
 	}()
 }

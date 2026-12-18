@@ -103,7 +103,7 @@ func (a *App) modelAcceptsImages(conv *agent.Conversation) bool {
 func (a *App) addAttachmentData(conv *agent.Conversation, name, dataURI, mime string) bool {
 	if !a.modelAcceptsImages(conv) {
 		a.chatErr = a.text.ErrImageUnsupported()
-		a.touch()
+		a.touchScopes(scopeSidebar)
 		return false
 	}
 	list := a.attachmentList(conv)
@@ -112,7 +112,7 @@ func (a *App) addAttachmentData(conv *agent.Conversation, name, dataURI, mime st
 	}
 	a.attachments[conv.ID] = append(list, agent.Attachment{Name: name, Mime: mime, Data: dataURI})
 	a.saveAttachments()
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 	return true
 }
 
@@ -125,7 +125,7 @@ func (a *App) addAttachmentPaths(conv *agent.Conversation, paths []string) {
 		dataURI, mime, err := tool.EncodeImageFile(path)
 		if err != nil {
 			a.chatErr = a.text.ErrImageFile() + err.Error()
-			a.touch()
+			a.touchScopes(scopeSidebar)
 			return
 		}
 		if !a.addAttachmentData(conv, filepath.Base(path), dataURI, mime) {
@@ -142,7 +142,7 @@ func (a *App) removeAttachment(conv *agent.Conversation, index int) {
 	}
 	a.attachments[conv.ID] = append(list[:index], list[index+1:]...)
 	a.saveAttachments()
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // takeAttachments removes and returns a conversation's pending attachments for a send.
@@ -180,7 +180,7 @@ func (a *App) pickAttachments(conv *agent.Conversation) {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		a.update(func() { a.addAttachmentPaths(conv, paths) })
+		a.postEvent(attachmentsPickedEvent{conv: conv, paths: paths})
 	}()
 }
 

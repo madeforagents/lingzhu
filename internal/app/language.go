@@ -10,6 +10,7 @@ import (
 func (a *App) useLanguage(tag string) {
 	a.text = locales.In(tag)
 	a.language = locales.Preferred(tag)
+	a.setViewLanguage(a.language)
 }
 
 // setLanguage shows the interface in tag and remembers it for the next launches.
@@ -18,5 +19,4 @@ func (a *App) setLanguage(tag string) {
 	if a.Win != nil {
 		mygo.App.SetLocale(tag)
 	}
-	a.touch()
 }

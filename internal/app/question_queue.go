@@ -63,18 +63,13 @@ func (a *App) enqueueQuestion(prompt *questionPrompt) bool {
 	if a.Win == nil {
 		return false
 	}
-	a.update(func() {
-		a.question.Enqueue(prompt)
-		a.questionWaiting(prompt.convID)
-	})
+	a.postEvent(questionEnqueuedEvent{prompt: prompt})
 	return true
 }
 
 // removeQuestion drops a prompt whose reply was stopped.
 func (a *App) removeQuestion(prompt *questionPrompt) {
-	a.update(func() {
-		a.question.Remove(prompt)
-	})
+	a.postEvent(questionRemovedEvent{prompt: prompt})
 }
 
 // submitQuestion answers the current question and moves to the next one, or returns the whole answer set after the last.
@@ -85,11 +80,11 @@ func (a *App) submitQuestion() {
 	}
 	if prompt.index < len(prompt.questions)-1 {
 		prompt.index++
-		a.touch()
+		a.touchScopes(scopeQuestion)
 		return
 	}
 	a.finishQuestion(prompt.answers())
-	a.touch()
+	a.touchScopes(scopeQuestion | scopeChat)
 }
 
 // skipQuestion leaves the current question unanswered.
@@ -131,7 +126,7 @@ func (a *App) dismissQuestion() {
 	prompt.gate.finish(attempt)
 	a.question.Take()
 	prompt.reply <- questionResult{err: errQuestionDismissed}
-	a.touch()
+	a.touchScopes(scopeQuestion | scopeChat)
 }
 
 // toggleQuestionOption selects or clears one choice of the current question.
@@ -140,7 +135,7 @@ func (a *App) toggleQuestionOption(prompt *questionPrompt, option int) {
 		return
 	}
 	prompt.toggleOption(option)
-	a.touch()
+	a.touchScopes(scopeQuestion)
 }
 
 // setQuestionCustom stores the current question's custom answer.

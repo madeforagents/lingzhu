@@ -23,17 +23,18 @@ func (a *App) copyText(key, text string) {
 	}
 	a.view.copied, a.view.copiedToken = key, a.view.copiedToken+1
 	token := a.view.copiedToken
-	go func() {
-		time.Sleep(copyDelay)
-		a.update(func() {
-			if a.view.copied != key || a.view.copiedToken != token {
-				return
-			}
-			a.view.copied = ""
-			a.invalidate()
-		})
-	}()
-	a.invalidate()
+	time.AfterFunc(copyDelay, func() {
+		a.postEvent(copyDoneEvent{key: key, token: token})
+	})
+	a.touchScopes(scopeCopy)
+}
+
+// applyCopyDone clears a copy check mark on the UI thread when it is still the latest.
+func (a *App) applyCopyDone(key string, token uint64) {
+	if a.view.copied != key || a.view.copiedToken != token {
+		return
+	}
+	a.view.copied = ""
 }
 
 // copier is the copy control for one piece of text, keyed so its check shows on that control alone.
@@ -46,7 +47,7 @@ func (a *App) copierFunc(key string, text func() string) components.CopyProps {
 	return components.CopyProps{
 		Label:  a.text.Copy(),
 		Done:   a.text.Copied(),
-		Copied: func() bool { a.view.rev.Get(); return a.view.copied == key },
+		Copied: func() bool { a.view.copyRev.Get(); return a.view.copied == key },
 		Text:   text,
 		OnCopy: func(text string) { a.copyText(key, text) },
 	}

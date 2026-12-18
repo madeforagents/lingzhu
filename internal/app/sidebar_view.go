@@ -8,14 +8,14 @@ import (
 
 // sidebar draws the conversation list: search and a new chat above, the conversations, and settings below.
 func (a *App) sidebar() {
-	ui.Watch(a.view.rev.Get, func(_, _ uint64) {
+	ui.Watch(a.view.sidebarRev.Get, func(_, _ uint64) {
 		a.view.selectedSig.Set(a.selected)
 	})
 	views.Sidebar(views.SidebarProps{
-		Rev:  a.view.rev,
+		Rev:  a.view.sidebarRev,
 		Text: a.text,
 		Chats: func() []views.SidebarChat {
-			a.view.rev.Get()
+			a.view.sidebarRev.Get()
 			out := make([]views.SidebarChat, 0, len(a.chats))
 			for _, conv := range a.chats {
 				if conv.Closed {
@@ -31,7 +31,7 @@ func (a *App) sidebar() {
 		},
 		Selected: a.view.selectedSig,
 		Error: func() string {
-			a.view.rev.Get()
+			a.view.sidebarRev.Get()
 			return a.chatErr
 		},
 		OnSelected: func(id string) {

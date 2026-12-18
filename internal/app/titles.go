@@ -66,16 +66,19 @@ func (a *App) maybeGenerateTitle(conv *agent.Conversation) {
 		if err != nil || title == "" {
 			return
 		}
-		a.update(func() {
-			if a.closed || a.conversation(conv.ID) != conv || conv.TitleCustom {
-				return
-			}
-			conv.Title = title
-			conv.TitleCustom = true
-			conv.UpdatedAt = time.Now()
-			a.saveChats()
-		})
+		a.postEvent(titleGeneratedEvent{conv: conv, title: title})
 	}()
+}
+
+// applyGeneratedTitle gives a conversation its generated title when it is still current and uncustomized.
+func (a *App) applyGeneratedTitle(conv *agent.Conversation, title string) {
+	if a.closed || a.conversation(conv.ID) != conv || conv.TitleCustom {
+		return
+	}
+	conv.Title = title
+	conv.TitleCustom = true
+	conv.UpdatedAt = time.Now()
+	a.saveChats()
 }
 
 // generateTitle runs one small non-streaming-in-effect call and reads the title out of its chunks.

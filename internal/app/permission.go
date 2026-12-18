@@ -46,6 +46,7 @@ func (a *App) rememberRules(rules []permission.Rule) {
 	for _, rule := range rules {
 		_ = a.store.SavePermissionRule(rule)
 	}
+	a.postEvent(preferencesChangedEvent{})
 }
 
 // savedRulesSnapshot returns the remembered approvals.
@@ -71,7 +72,7 @@ func (a *App) deleteSavedRule(action, resource string) {
 			a.settingsErr = a.text.ErrSaveSettings() + err.Error()
 		}
 	}
-	a.touch()
+	a.touchScopes(scopePreferences)
 }
 
 // permissionPrompt is one request waiting for the user's answer.
@@ -113,18 +114,13 @@ func (a *App) enqueuePermission(prompt *permissionPrompt) bool {
 	if a.Win == nil {
 		return false
 	}
-	a.update(func() {
-		a.permission.Enqueue(prompt)
-		a.permissionWaiting(prompt.convID)
-	})
+	a.postEvent(permissionEnqueuedEvent{prompt: prompt})
 	return true
 }
 
 // removePermission drops a prompt whose call was canceled.
 func (a *App) removePermission(prompt *permissionPrompt) {
-	a.update(func() {
-		a.permission.Remove(prompt)
-	})
+	a.postEvent(permissionRemovedEvent{prompt: prompt})
 }
 
 // decidePermission answers the open request and opens the next prompt; a repeat press of one request is ignored.
@@ -140,5 +136,5 @@ func (a *App) decidePermission(decision permission.Decision) {
 	prompt.gate.finish(attempt)
 	a.permission.Take()
 	prompt.reply <- decision
-	a.touch()
+	a.touchScopes(scopePermission | scopeChat)
 }

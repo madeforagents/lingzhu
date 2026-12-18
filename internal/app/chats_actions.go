@@ -32,7 +32,7 @@ func (a *App) newChat() *agent.Conversation {
 	a.chats = append(a.chats, conv)
 	a.selected = strconv.FormatUint(conv.ID, 10)
 	a.saveChats()
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 	return conv
 }
 
@@ -47,7 +47,7 @@ func (a *App) selectChatID(id string) {
 	}
 	a.selected = id
 	a.saveSelected()
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // selectChat shows conv and remembers it. Opening a closed conversation from search brings it back to the sidebar.
@@ -57,7 +57,7 @@ func (a *App) selectChat(conv *agent.Conversation) {
 		conv.Closed = false
 	}
 	a.saveChats()
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // closeChat hides a conversation. Saved conversations keep their history in the database and can be found and reopened through search; temporary ones are dropped from memory.
@@ -109,7 +109,7 @@ func (a *App) closeChat(id uint64) {
 			a.saveMessageAt(target, pos)
 		}
 	}
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // send expands a slash command when the text is one, then sends it; a template with shell blocks expands off the UI thread.
@@ -135,9 +135,9 @@ func (a *App) send(conv *agent.Conversation, text string) bool {
 				expanded := expandCommand(cmd, rest, func(command string) string {
 					return a.runCommandBlock(conv, command)
 				})
-				a.update(func() { a.sendExpanded(conv, expanded, text) })
+				a.postEvent(shellExpandedEvent{conv: conv, expanded: expanded, original: text})
 			}()
-			a.touch()
+			a.touchScopes(scopeChat)
 			return true
 		}
 		return a.sendExpanded(conv, expandCommand(cmd, rest, nil), text)
@@ -161,7 +161,7 @@ func (a *App) sendExpanded(conv *agent.Conversation, text, original string) bool
 	if post == nil {
 		a.afterTurn(conv)
 	}
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 	return true
 }
 
@@ -262,7 +262,7 @@ func (a *App) renameChat(id uint64, title string) {
 	conv.TitleCustom = true
 	conv.UpdatedAt = time.Now()
 	a.saveChats()
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // deleteChatForever removes a saved conversation and its history for good; the store drops rows a save no longer holds.
@@ -306,7 +306,7 @@ func (a *App) deleteChatForever(id uint64) {
 		}
 	}
 	a.saveChats()
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // forkChat copies a conversation up to the chosen message, shows the copy, and remembers it.
@@ -341,7 +341,7 @@ func (a *App) forkChat(id, messageID uint64) bool {
 	a.selected = strconv.FormatUint(forked.ID, 10)
 	a.saveChats()
 	a.replaceMessages(forked)
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 	return true
 }
 
@@ -349,7 +349,7 @@ func (a *App) forkChat(id, messageID uint64) bool {
 func (a *App) setMode(conv *agent.Conversation, mode string) {
 	conv.Mode = mode
 	a.saveChats()
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // chatTitle is what the sidebar and the chat header call a conversation: its first message, or a new chat until it has one.
@@ -363,35 +363,38 @@ func (a *App) stop(conv *agent.Conversation) {
 	conv.Stop()
 	if conv.Busy() {
 		a.saveQueues()
-		a.touch()
+		a.touchScopes(scopeChat | scopeSidebar)
 		return
 	}
 	a.saveChats()
 	if pos := lastMessagePosition(conv); pos >= 0 && conv.Messages[pos].Role == agent.RoleAssistant {
 		a.saveMessageAt(conv, pos)
 	}
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
-// finishTurn saves a finished reply and continues its queue; a test send reaches this from send.
+// finishTurn schedules a finished reply's bookkeeping; a test send reaches this from send.
 func (a *App) finishTurn(conv *agent.Conversation, async bool) {
-	a.update(func() {
-		if a.conversation(conv.ID) != conv {
-			return
-		}
-		a.saveChats()
-		if pos := lastMessagePosition(conv); pos >= 0 && conv.Messages[pos].Role == agent.RoleAssistant {
-			a.saveMessageAt(conv, pos)
-		}
-		a.maybeGenerateTitle(conv)
-		if async {
-			a.afterTurn(conv)
-		}
-		if !conv.Busy() {
-			a.turnFinished(conv)
-			a.goalIdle(conv)
-		}
-	})
+	a.postEvent(turnFinishedEvent{conv: conv, async: async})
+}
+
+// applyFinishTurn saves a finished reply and continues its queue on the UI thread.
+func (a *App) applyFinishTurn(conv *agent.Conversation, async bool) {
+	if a.conversation(conv.ID) != conv {
+		return
+	}
+	a.saveChats()
+	if pos := lastMessagePosition(conv); pos >= 0 && conv.Messages[pos].Role == agent.RoleAssistant {
+		a.saveMessageAt(conv, pos)
+	}
+	a.maybeGenerateTitle(conv)
+	if async {
+		a.afterTurn(conv)
+	}
+	if !conv.Busy() {
+		a.turnFinished(conv)
+		a.goalIdle(conv)
+	}
 }
 
 // conversation returns the conversation with id.

@@ -103,30 +103,39 @@ func (a *App) openWorkspaceApp(conv *agent.Conversation, app openapp.App) {
 	if launch == nil {
 		launch = openapp.Open
 	}
-	a.invalidate()
-	go func() {
+	a.touchScopes(scopeChat)
+	launchAndApply := func() {
 		err := launch(app, workspace)
-		a.update(func() {
-			if a.closed || a.view.openApp.token != token {
-				return
-			}
-			a.view.openApp.busy = false
-			if err != nil {
-				label := openAppOption(a.openAppOptions(), app).Label
-				a.view.openApp.err = a.text.ErrOpenApp(label)
-				time.AfterFunc(openAppErrorDelay, func() {
-					a.update(func() {
-						if a.closed || a.view.openApp.token != token {
-							return
-						}
-						a.view.openApp.err = ""
-						a.invalidate()
-					})
-				})
-			}
-			a.invalidate()
+		a.postEvent(openAppResultEvent{app: app, token: token, err: err})
+	}
+	if a.Win == nil {
+		launchAndApply()
+		return
+	}
+	go launchAndApply()
+}
+
+// applyOpenAppResult settles a workspace launch on the UI thread.
+func (a *App) applyOpenAppResult(app openapp.App, token uint64, err error) {
+	if a.closed || a.view.openApp.token != token {
+		return
+	}
+	a.view.openApp.busy = false
+	if err != nil {
+		label := openAppOption(a.openAppOptions(), app).Label
+		a.view.openApp.err = a.text.ErrOpenApp(label)
+		time.AfterFunc(openAppErrorDelay, func() {
+			a.postEvent(openAppErrorExpiredEvent{token: token})
 		})
-	}()
+	}
+}
+
+// applyOpenAppErrorExpired clears a failed launch notice on the UI thread.
+func (a *App) applyOpenAppErrorExpired(token uint64) {
+	if a.closed || a.view.openApp.token != token {
+		return
+	}
+	a.view.openApp.err = ""
 }
 
 // openAppMenu reports the selected app for tests.

@@ -70,11 +70,11 @@ func (a *App) providerConnected() bool {
 // settingsDialog draws the provider and model settings over the window while open.
 func (a *App) settingsDialog() {
 	views.SettingsDialog(views.SettingsProps{
-		Rev:  a.view.rev,
+		Rev:  a.view.settingsRev,
 		Open: a.view.settings.open,
 		Text: a.text,
 		Entries: func() []views.ProviderEntry {
-			a.view.rev.Get()
+			a.view.settingsRev.Get()
 			return a.providerEntries()
 		},
 		SelectedID:  func() string { return a.view.settings.form.id },
@@ -91,7 +91,7 @@ func (a *App) settingsDialog() {
 			Advanced:   a.view.settings.advanced,
 		},
 		Models: func() []viewmodel.ProviderModel {
-			a.view.rev.Get()
+			a.view.settingsRev.Get()
 			var models []provider.Model
 			if cfg, ok := a.providerByID(a.view.settings.form.id); ok {
 				models = cfg.Models
@@ -122,7 +122,7 @@ func (a *App) settingsDialog() {
 
 // providerTitle names the selected provider.
 func (a *App) providerTitle() string {
-	a.view.rev.Get()
+	a.view.settingsRev.Get()
 	if a.view.settings.form.isNew {
 		return a.text.AddProvider()
 	}

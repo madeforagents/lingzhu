@@ -211,7 +211,7 @@ func (a *App) goalCommand(conv *agent.Conversation, rest string) {
 		a.setGoal(conv.ID, &created)
 		a.goalKick(conv, created, nil)
 	}
-	a.touch()
+	a.touchScopes(scopeChat | scopeSidebar)
 }
 
 // showGoalStatus draws the goal's status line in the timeline, or as the error strip while busy.
@@ -362,21 +362,24 @@ func (a *App) goalIdle(conv *agent.Conversation) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		verdict, err := judgeGoal(ctx, model, conv, goal, shells)
-		a.update(func() {
-			if a.closed || a.conversation(conv.ID) != conv || conv.Busy() {
-				return
-			}
-			latest, ok := a.goalFor(conv.ID)
-			if !ok || latest.ID != goal.ID || latest.Status != goalActive {
-				return
-			}
-			if err != nil {
-				a.pauseGoalState(conv, latest, "The goal reviewer gave no usable verdict")
-				return
-			}
-			a.applyGoalVerdict(conv, latest, verdict, goalUsedTools(conv, latest))
-		})
+		a.postEvent(goalVerdictEvent{conv: conv, goal: goal, verdict: verdict, err: err})
 	}()
+}
+
+// applyGoalVerdictResult settles the judge's answer when the goal is still current and idle.
+func (a *App) applyGoalVerdictResult(conv *agent.Conversation, goal goalState, verdict goalVerdict, err error) {
+	if a.closed || a.conversation(conv.ID) != conv || conv.Busy() {
+		return
+	}
+	latest, ok := a.goalFor(conv.ID)
+	if !ok || latest.ID != goal.ID || latest.Status != goalActive {
+		return
+	}
+	if err != nil {
+		a.pauseGoalState(conv, latest, "The goal reviewer gave no usable verdict")
+		return
+	}
+	a.applyGoalVerdict(conv, latest, verdict, goalUsedTools(conv, latest))
 }
 
 // applyGoalVerdict stores a verdict's outcome and does its follow-up.
@@ -457,7 +460,7 @@ func (a *App) goalSubagentRunning(convID uint64) bool {
 // armGoalWait pauses a waiting goal when nothing runs for the wait limit.
 func (a *App) armGoalWait(convID uint64) {
 	a.stopGoalTimer(convID)
-	timer := time.AfterFunc(goalWaitLimit, func() { a.expireGoalWait(convID) })
+	timer := time.AfterFunc(goalWaitLimit, func() { a.postEvent(goalWaitExpiredEvent{convID: convID}) })
 	a.goalsMu.Lock()
 	if a.goalTimers == nil {
 		a.goalTimers = map[uint64]*time.Timer{}
@@ -486,20 +489,18 @@ func (a *App) stopGoalTimers() {
 	}
 }
 
-// expireGoalWait pauses a goal that waited too long for background work.
-func (a *App) expireGoalWait(convID uint64) {
-	a.update(func() {
-		if a.closed {
-			return
-		}
-		conv := a.conversation(convID)
-		if conv == nil || conv.Busy() {
-			return
-		}
-		if goal, ok := a.goalFor(convID); ok && goal.Status == goalActive {
-			a.pauseGoalState(conv, goal, "Nothing ran for 30 minutes while the goal waited on background work")
-		}
-	})
+// applyGoalWaitExpired pauses a goal that waited too long for background work.
+func (a *App) applyGoalWaitExpired(convID uint64) {
+	if a.closed {
+		return
+	}
+	conv := a.conversation(convID)
+	if conv == nil || conv.Busy() {
+		return
+	}
+	if goal, ok := a.goalFor(convID); ok && goal.Status == goalActive {
+		a.pauseGoalState(conv, goal, "Nothing ran for 30 minutes while the goal waited on background work")
+	}
 }
 
 // judgeGoal asks a model to judge the goal against the conversation, retrying an unusable answer once.

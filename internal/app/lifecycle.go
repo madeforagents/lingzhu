@@ -11,6 +11,7 @@ func (a *App) Close() {
 		a.instr.Close()
 	}
 	a.closed = true
+	a.events.stop()
 	a.stopGoalTimers()
 	a.stopBackgroundSubagents()
 	if a.mcp != nil {

@@ -44,7 +44,7 @@ func (a *App) setNotifications(enabled bool) {
 			a.settingsErr = a.text.ErrSaveSettings() + err.Error()
 		}
 	}
-	a.touch()
+	a.touchScopes(scopePreferences)
 }
 
 // turnFinished draws attention when a reply ends while the window is in the background.
@@ -152,13 +152,7 @@ func (a *App) ClearAttention() {
 
 // revealConversation brings a conversation a notification names to the front.
 func (a *App) revealConversation(id uint64) {
-	a.update(func() {
-		conv := a.conversation(id)
-		if conv == nil {
-			return
-		}
-		a.selectChat(conv)
-	})
+	a.postEvent(revealConversationEvent{id: id})
 	a.Focus()
 }
 
@@ -175,17 +169,20 @@ func (a *App) showDesktopNotification(note desktopNotification) {
 	})
 	go func() {
 		err := n.Show()
-		switch {
-		case err == nil:
-			a.update(func() {
-				if a.notificationsBlocked {
-					a.notificationsBlocked = false
-				}
-			})
-		case errors.Is(err, mygo.ErrNotificationsDenied):
-			a.update(func() { a.notificationsBlocked = true })
-		}
+		a.postEvent(notificationResultEvent{err: err})
 	}()
+}
+
+// applyNotificationResult records whether the system refused notifications.
+func (a *App) applyNotificationResult(err error) {
+	switch {
+	case err == nil:
+		if a.notificationsBlocked {
+			a.notificationsBlocked = false
+		}
+	case errors.Is(err, mygo.ErrNotificationsDenied):
+		a.notificationsBlocked = true
+	}
 }
 
 // NotificationClicked opens the conversation a notification names, also one of an earlier run.

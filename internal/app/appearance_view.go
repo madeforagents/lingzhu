@@ -27,7 +27,6 @@ func (a *App) setThemeVariant(variant string) {
 			a.settingsErr = a.text.ErrSaveSettings() + err.Error()
 		}
 	}
-	a.touch()
 }
 
 // appearanceDialog shows the appearance settings over the window.

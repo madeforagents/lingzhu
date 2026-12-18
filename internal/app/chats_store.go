@@ -166,42 +166,48 @@ func (a *App) deleteMessagesFrom(convID, firstID uint64) {
 	}
 }
 
-// saveMessage writes one streaming stage of a message on the UI thread, so a reply that crashes keeps every part that reached a boundary.
+// saveMessage schedules one streaming stage of a message for the UI thread, so a reply that crashes keeps every part that reached a boundary.
 func (a *App) saveMessage(convID uint64, position int, message *agent.Message) {
-	if a.dataDir == "" {
+	if a.dataDir == "" || message == nil {
 		return
 	}
-	a.update(func() {
-		if a.closed {
-			return
-		}
-		if err := a.openStore(); err != nil {
-			a.chatErr = a.text.ErrSaveChats() + err.Error()
-			return
-		}
-		if err := a.store.SaveMessage(convID, position, message); err != nil {
-			a.chatErr = a.text.ErrSaveChats() + err.Error()
-		}
-	})
+	a.postEvent(messageSavedEvent{convID: convID, position: position, message: message})
 }
 
-// saveStep writes one model call on the UI thread, so compaction and chat calls are recorded even when they produce no assistant message.
-func (a *App) saveStep(convID uint64, step *agent.Step) {
-	if a.dataDir == "" {
+// writeMessage writes one message snapshot now on the UI thread.
+func (a *App) writeMessage(convID uint64, position int, message *agent.Message) {
+	if a.dataDir == "" || message == nil {
 		return
 	}
-	a.update(func() {
-		if a.closed {
-			return
-		}
-		if err := a.openStore(); err != nil {
-			a.chatErr = a.text.ErrSaveChats() + err.Error()
-			return
-		}
-		if err := a.store.SaveStep(convID, step); err != nil {
-			a.chatErr = a.text.ErrSaveChats() + err.Error()
-		}
-	})
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	if err := a.store.SaveMessage(convID, position, message); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	}
+}
+
+// saveStep schedules one model call snapshot for the UI thread, so compaction and chat calls are recorded even when they produce no assistant message.
+func (a *App) saveStep(convID uint64, step *agent.Step) {
+	if a.dataDir == "" || step == nil {
+		return
+	}
+	a.postEvent(stepSavedEvent{convID: convID, step: step})
+}
+
+// writeStep writes one model call snapshot now on the UI thread.
+func (a *App) writeStep(convID uint64, step *agent.Step) {
+	if a.dataDir == "" || step == nil {
+		return
+	}
+	if err := a.openStore(); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+		return
+	}
+	if err := a.store.SaveStep(convID, step); err != nil {
+		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	}
 }
 
 // saveSelected remembers the conversation the sidebar chose, so the next launch opens it: a draft included.

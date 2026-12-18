@@ -104,9 +104,7 @@ func (a *App) refreshProvider(id string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		models, err := a.lister.List(ctx, cfg, key)
-		a.update(func() {
-			a.finishModels(cfg, key, models, err)
-		})
+		a.postEvent(providerModelsEvent{cfg: cfg, key: key, models: models, err: err})
 	}()
 }
 

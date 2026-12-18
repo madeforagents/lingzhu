@@ -8,7 +8,7 @@ import (
 
 // secretDialog asks the user to enter an environment secret in a masked field.
 func (a *App) secretDialog() {
-	ui.Watch(a.view.rev.Get, func(_, _ uint64) {
+	ui.Watch(a.view.secretRev.Get, func(_, _ uint64) {
 		prompt := a.secret.Current()
 		a.view.secretOpen.Set(prompt != nil)
 		if prompt == nil {
@@ -25,7 +25,7 @@ func (a *App) secretDialog() {
 	views.SecretDialog(views.SecretProps{
 		Open: a.view.secretOpen,
 		Prompt: func() *views.SecretPrompt {
-			a.view.rev.Get()
+			a.view.secretRev.Get()
 			prompt := a.secret.Current()
 			if prompt == nil {
 				return nil
@@ -46,7 +46,7 @@ func (a *App) secretDialog() {
 		},
 		OnToggleReveal: func() {
 			a.view.secretReveal.Set(!a.view.secretReveal.Peek())
-			a.touch()
+			a.touchScopes(scopeSecret)
 		},
 		OnSave: func() {
 			a.saveSecret(a.view.secretValue.Peek())

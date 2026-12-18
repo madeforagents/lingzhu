@@ -10,13 +10,13 @@ import (
 
 // permissionDialog asks the user to allow or refuse the open request.
 func (a *App) permissionDialog() {
-	ui.Watch(a.view.rev.Get, func(_, _ uint64) {
+	ui.Watch(a.view.permissionRev.Get, func(_, _ uint64) {
 		a.view.permissionOpen.Set(a.permission.Current() != nil)
 	})
 	views.PermissionDialog(views.PermissionProps{
 		Open: a.view.permissionOpen,
 		Prompt: func() *views.PermissionPrompt {
-			a.view.rev.Get()
+			a.view.permissionRev.Get()
 			prompt := a.permission.Current()
 			if prompt == nil {
 				return nil

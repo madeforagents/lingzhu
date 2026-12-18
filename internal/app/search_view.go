@@ -76,12 +76,12 @@ func (a *App) searchItems(query string) []viewmodel.SearchItem {
 // searchDialog draws the conversation search dialog.
 func (a *App) searchDialog() {
 	views.SearchDialog(views.SearchProps{
-		Rev:   a.view.rev,
+		Rev:   a.view.sidebarRev,
 		Open:  a.view.search.open,
 		Query: a.view.search.query,
 		Index: a.view.search.index,
 		Results: func(query string) []viewmodel.SearchItem {
-			a.view.rev.Get()
+			a.view.sidebarRev.Get()
 			return a.searchItems(query)
 		},
 		Text:     a.text,

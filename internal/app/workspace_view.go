@@ -24,20 +24,24 @@ func (a *App) pickWorkspace(conv *agent.Conversation) {
 			Directory:   true,
 		})
 		if err != nil {
-			a.update(func() {
-				a.chatErr = a.text.ErrWorkspace() + err.Error()
-			})
+			a.postEvent(workspacePickedEvent{conv: conv, err: err})
 			return
 		}
 		if len(paths) == 0 {
 			return
 		}
-		workspace := paths[0]
-		a.update(func() {
-			a.chatErr = ""
-			a.chooseWorkspace(conv, workspace)
-		})
+		a.postEvent(workspacePickedEvent{conv: conv, path: paths[0]})
 	}()
+}
+
+// applyWorkspacePicked applies the folder chosen in the system picker on the UI thread.
+func (a *App) applyWorkspacePicked(conv *agent.Conversation, path string, err error) {
+	if err != nil {
+		a.chatErr = a.text.ErrWorkspace() + err.Error()
+		return
+	}
+	a.chatErr = ""
+	a.chooseWorkspace(conv, path)
 }
 
 // workspaceMenu lists the folders the user worked in, newest first, and opens the system's picker for another.
