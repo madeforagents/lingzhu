@@ -11,7 +11,7 @@ import (
 
 // compactionRow marks where older messages were summarized, opening to the summary the model keeps in their place.
 func compactionRow(host ChatHost, convID uint64) {
-	rev := host.Revision()
+	rev := host.MetaRevision()
 	key := fmt.Sprintf("%d:compaction", convID)
 	open := host.OpenPart(key)
 	hovered := ui.NewSignal(false)

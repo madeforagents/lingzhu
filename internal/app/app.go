@@ -7,6 +7,7 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/convqueue"
+	goalcore "lingzhu/internal/assistant/goal"
 	"lingzhu/internal/assistant/pending"
 	"lingzhu/internal/assistant/permission"
 	"lingzhu/internal/assistant/provider"
@@ -43,6 +44,8 @@ type App struct {
 	queues *convqueue.Queue
 	// events orders and coalesces background results for the UI thread.
 	events *eventQueue
+	// persist writes streamed message and step snapshots off the UI thread.
+	persist *persistQueue
 	// queueEditStash keeps a draft replaced when a queued prompt is edited, restored after that prompt is sent.
 	queueEditStash map[uint64]string
 	// jobs runs shell commands in the background and reports each one to its conversation.
@@ -60,10 +63,8 @@ type App struct {
 	// nativeUnsupported remembers provider and model pairs that refused native compaction.
 	nativeMu          sync.Mutex
 	nativeUnsupported map[string]bool
-	// goals holds each conversation's goal loop state; goalTimers holds its wait timers.
-	goalsMu    sync.Mutex
-	goals      map[uint64]*goalState
-	goalTimers map[uint64]*time.Timer
+	// goals holds each conversation's goal loop state and waits.
+	goals goalcore.Tracker
 	// permission, question and secret hold the requests waiting for the user, one at a time.
 	permission pending.Queue[permissionPrompt]
 	question   pending.Queue[questionPrompt]
@@ -167,6 +168,7 @@ func New() *App {
 	a.focused = func() bool { return a.Win == nil || a.Win.IsFocused() }
 	a.queues = convqueue.NewQueue(a.send, a.wake, a.saveQueues, a.conversation, func() bool { return a.closed })
 	a.events = newEventQueue(eventDelay, a.deliverEvents)
+	a.persist = newPersistQueue(a.writePersistBatch, a.reportPersistError)
 	a.jobs = job.NewManager(nil, a.backgroundDone)
 	a.useLanguage("")
 	a.newChat()

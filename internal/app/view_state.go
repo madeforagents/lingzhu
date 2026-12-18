@@ -17,6 +17,7 @@ type viewScope uint16
 
 const (
 	scopeChat viewScope = 1 << iota
+	scopeTimeline
 	scopeSidebar
 	scopeSettings
 	scopeMCP
@@ -25,7 +26,8 @@ const (
 	scopeQuestion
 	scopeSecret
 	scopeCopy
-	scopeAll = scopeChat | scopeSidebar | scopeSettings | scopeMCP | scopePreferences | scopePermission | scopeQuestion | scopeSecret | scopeCopy
+	scopeConversation = scopeChat | scopeTimeline
+	scopeAll          = scopeConversation | scopeSidebar | scopeSettings | scopeMCP | scopePreferences | scopePermission | scopeQuestion | scopeSecret | scopeCopy
 )
 
 // viewState is what the view keeps across changes: drafts, scroll positions, markdown state, and the dialogs' fields.
@@ -34,6 +36,8 @@ type viewState struct {
 	language *ui.Signal[string]
 	// Each revision wakes only the bindings that read that part of the app.
 	chatRev        *ui.Signal[uint64]
+	timelineRev    *ui.Signal[uint64]
+	contentRev     *ui.Signal[uint64]
 	sidebarRev     *ui.Signal[uint64]
 	settingsRev    *ui.Signal[uint64]
 	mcpRev         *ui.Signal[uint64]
@@ -56,8 +60,10 @@ type viewState struct {
 	// scrolls keeps the output scroll of each tool call.
 	scrolls map[string]*ui.ScrollState
 
-	// rows keeps the last projection of each conversation's messages, with the shape it was made for.
+	// rows holds each conversation's incremental timeline projection.
 	rows map[uint64]*rowsCache
+	// messageRevs wakes the bindings of one message when its content changes in place.
+	messageRevs map[messageKey]*ui.Signal[uint64]
 
 	// chatList is the message list the last chat view made.
 	chatList *ui.ListElement[viewmodel.Row, any]
@@ -114,8 +120,18 @@ func (a *App) touchScopes(scopes viewScope) {
 	if scopes&scopeSidebar != 0 {
 		a.view.sync(a.chats)
 	}
+	if scopes&scopeTimeline != 0 {
+		content, structural := a.syncTimeline()
+		if content {
+			bumpSignal(a.view.contentRev)
+		}
+		if structural {
+			bumpSignal(a.view.timelineRev)
+			scopes |= scopeChat
+		}
+	}
 	bump := func(sig *ui.Signal[uint64]) {
-		sig.Set(sig.Peek() + 1)
+		bumpSignal(sig)
 	}
 	if scopes&scopeChat != 0 {
 		bump(a.view.chatRev)
@@ -146,15 +162,36 @@ func (a *App) touchScopes(scopes viewScope) {
 	}
 }
 
+// bumpSignal advances a revision signal by one.
+func bumpSignal(sig *ui.Signal[uint64]) {
+	sig.Set(sig.Peek() + 1)
+}
+
+// messageRev returns the signal that wakes one message's content bindings.
+func (v *viewState) messageRev(convID, messageID uint64) *ui.Signal[uint64] {
+	key := messageKey{convID: convID, messageID: messageID}
+	sig := v.messageRevs[key]
+	if sig == nil {
+		sig = ui.NewSignal(uint64(0))
+		v.messageRevs[key] = sig
+	}
+	return sig
+}
+
 // setDraftText puts text into a conversation's composer field.
 func (a *App) setDraftText(conv *agent.Conversation, text string) {
 	a.view.draftFor(conv).Set(text)
 }
 
-// rowsCache is a conversation's last row projection and the shape it was made for.
+// messageKey names one message in one conversation.
+type messageKey struct {
+	convID    uint64
+	messageID uint64
+}
+
+// rowsCache is a conversation's incremental timeline projection.
 type rowsCache struct {
-	signature uint64
-	rows      []viewmodel.Row
+	projection viewmodel.Projection
 }
 
 // newViewState returns the view state of a fresh app.
@@ -162,6 +199,8 @@ func newViewState() viewState {
 	return viewState{
 		language:        ui.NewSignal(""),
 		chatRev:         ui.NewSignal(uint64(0)),
+		timelineRev:     ui.NewSignal(uint64(0)),
+		contentRev:      ui.NewSignal(uint64(0)),
 		sidebarRev:      ui.NewSignal(uint64(0)),
 		settingsRev:     ui.NewSignal(uint64(0)),
 		mcpRev:          ui.NewSignal(uint64(0)),
@@ -173,6 +212,7 @@ func newViewState() viewState {
 		selectedSig:     ui.NewSignal(""),
 		drafts:          map[uint64]*ui.Signal[string]{},
 		rows:            map[uint64]*rowsCache{},
+		messageRevs:     map[messageKey]*ui.Signal[uint64]{},
 		scrolls:         map[string]*ui.ScrollState{},
 		openParts:       map[string]*ui.Signal[bool]{},
 		background:      map[uint64]*ui.Signal[bool]{},
@@ -215,6 +255,11 @@ func (v *viewState) forget(id uint64) {
 		}
 	}
 	delete(v.rows, id)
+	for key := range v.messageRevs {
+		if key.convID == id {
+			delete(v.messageRevs, key)
+		}
+	}
 	delete(v.chatScrolls, id)
 }
 
@@ -277,6 +322,11 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 	for id := range v.rows {
 		if !live[id] {
 			delete(v.rows, id)
+		}
+	}
+	for key := range v.messageRevs {
+		if !live[key.convID] {
+			delete(v.messageRevs, key)
 		}
 	}
 	for id := range v.chatScrolls {

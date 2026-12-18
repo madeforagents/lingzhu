@@ -54,7 +54,7 @@ func (a *App) applyBackgroundDone(record job.Record) {
 			if pos := lastMessagePosition(conv); pos >= 0 {
 				a.saveMessageAt(conv, pos)
 			}
-			a.touchScopes(scopeChat)
+			a.touchScopes(scopeConversation)
 		}
 		return
 	}

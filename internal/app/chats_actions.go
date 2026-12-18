@@ -72,6 +72,7 @@ func (a *App) closeChat(id uint64) {
 	if idx < 0 {
 		return
 	}
+	a.flushPersist()
 	target := a.chats[idx]
 	target.Stop()
 	target.Queued = nil
@@ -161,7 +162,7 @@ func (a *App) sendExpanded(conv *agent.Conversation, text, original string) bool
 	if post == nil {
 		a.afterTurn(conv)
 	}
-	a.touchScopes(scopeChat | scopeSidebar)
+	a.touchScopes(scopeConversation | scopeSidebar)
 	return true
 }
 
@@ -277,6 +278,7 @@ func (a *App) deleteChatForever(id uint64) {
 	if idx < 0 {
 		return
 	}
+	a.flushPersist()
 	target := a.chats[idx]
 	target.Stop()
 	a.clearGoal(id)
@@ -363,14 +365,14 @@ func (a *App) stop(conv *agent.Conversation) {
 	conv.Stop()
 	if conv.Busy() {
 		a.saveQueues()
-		a.touchScopes(scopeChat | scopeSidebar)
+		a.touchScopes(scopeConversation | scopeSidebar)
 		return
 	}
 	a.saveChats()
 	if pos := lastMessagePosition(conv); pos >= 0 && conv.Messages[pos].Role == agent.RoleAssistant {
 		a.saveMessageAt(conv, pos)
 	}
-	a.touchScopes(scopeChat | scopeSidebar)
+	a.touchScopes(scopeConversation | scopeSidebar)
 }
 
 // finishTurn schedules a finished reply's bookkeeping; a test send reaches this from send.

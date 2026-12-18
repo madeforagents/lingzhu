@@ -108,18 +108,9 @@ func (a *App) saveQueues() {
 	a.chatErr = ""
 }
 
-// saveMessageNow writes one message synchronously on the UI thread.
+// saveMessageNow saves one message snapshot, off the UI thread when a window runs.
 func (a *App) saveMessageNow(convID uint64, position int, message *agent.Message) {
-	if a.dataDir == "" || message == nil {
-		return
-	}
-	if err := a.openStore(); err != nil {
-		a.chatErr = a.text.ErrSaveChats() + err.Error()
-		return
-	}
-	if err := a.store.SaveMessage(convID, position, message); err != nil {
-		a.chatErr = a.text.ErrSaveChats() + err.Error()
-	}
+	a.storeMessage(convID, position, message)
 }
 
 // saveMessageAt writes one message of conv synchronously.
@@ -143,6 +134,7 @@ func (a *App) replaceMessages(conv *agent.Conversation) {
 	if a.dataDir == "" || conv == nil {
 		return
 	}
+	a.flushPersist()
 	if err := a.openStore(); err != nil {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
@@ -157,6 +149,7 @@ func (a *App) deleteMessagesFrom(convID, firstID uint64) {
 	if a.dataDir == "" {
 		return
 	}
+	a.flushPersist()
 	if err := a.openStore(); err != nil {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
@@ -174,18 +167,27 @@ func (a *App) saveMessage(convID uint64, position int, message *agent.Message) {
 	a.postEvent(messageSavedEvent{convID: convID, position: position, message: message})
 }
 
-// writeMessage writes one message snapshot now on the UI thread.
+// writeMessage saves one message snapshot when its UI-thread event applies.
 func (a *App) writeMessage(convID uint64, position int, message *agent.Message) {
-	if a.dataDir == "" || message == nil {
+	a.storeMessage(convID, position, message)
+}
+
+// storeMessage writes a message snapshot now in tests or queues it for the persistence worker when a window runs.
+func (a *App) storeMessage(convID uint64, position int, message *agent.Message) {
+	if a.dataDir == "" || message == nil || a.conversation(convID) == nil {
 		return
 	}
 	if err := a.openStore(); err != nil {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
 	}
-	if err := a.store.SaveMessage(convID, position, message); err != nil {
-		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	if a.Win == nil || a.persist == nil {
+		if err := a.store.SaveMessage(convID, position, message); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+		}
+		return
 	}
+	a.persist.post(persistTask{kind: persistMessage, convID: convID, position: position, message: message, store: a.store})
 }
 
 // saveStep schedules one model call snapshot for the UI thread, so compaction and chat calls are recorded even when they produce no assistant message.
@@ -196,18 +198,27 @@ func (a *App) saveStep(convID uint64, step *agent.Step) {
 	a.postEvent(stepSavedEvent{convID: convID, step: step})
 }
 
-// writeStep writes one model call snapshot now on the UI thread.
+// writeStep saves one model call snapshot when its UI-thread event applies.
 func (a *App) writeStep(convID uint64, step *agent.Step) {
-	if a.dataDir == "" || step == nil {
+	a.storeStep(convID, step)
+}
+
+// storeStep writes a model call snapshot now in tests or queues it for the persistence worker when a window runs.
+func (a *App) storeStep(convID uint64, step *agent.Step) {
+	if a.dataDir == "" || step == nil || a.conversation(convID) == nil {
 		return
 	}
 	if err := a.openStore(); err != nil {
 		a.chatErr = a.text.ErrSaveChats() + err.Error()
 		return
 	}
-	if err := a.store.SaveStep(convID, step); err != nil {
-		a.chatErr = a.text.ErrSaveChats() + err.Error()
+	if a.Win == nil || a.persist == nil {
+		if err := a.store.SaveStep(convID, step); err != nil {
+			a.chatErr = a.text.ErrSaveChats() + err.Error()
+		}
+		return
 	}
+	a.persist.post(persistTask{kind: persistStep, convID: convID, step: step, store: a.store})
 }
 
 // saveSelected remembers the conversation the sidebar chose, so the next launch opens it: a draft included.

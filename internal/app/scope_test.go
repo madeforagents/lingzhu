@@ -12,6 +12,7 @@ import (
 // Each scope wakes only its own revision, and touch wakes all of them.
 func TestTouchScopesWakeOwnSignals(t *testing.T) {
 	a := New()
+	a.rowsFor(a.current())
 	counts := map[string]int{}
 	tt := ui.NewTester(func() {
 		ui.Watch(a.view.chatRev.Get, func(_, _ uint64) { counts["chat"]++ })
@@ -57,34 +58,100 @@ func TestTouchScopesWakeOwnSignals(t *testing.T) {
 	}
 }
 
+// Streamed text updates one message in place without waking metadata or rebuilding rows; shape changes wake the layout.
+func TestTimelineTouchScopes(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Parts: []agent.Part{
+			{Type: agent.PartText, Text: "hel", Status: agent.PartStreaming},
+		}},
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	rows := a.rowsFor(conv)
+	if len(rows) != 2 || rows[1].Parts[0].Part.Text != "hel" {
+		t.Fatalf("rows %+v", rows)
+	}
+	messageView := rows[1].Parts[0].Message
+	messagePart := rows[1].Parts[0].Part
+	chat := a.view.chatRev.Peek()
+	timeline := a.view.timelineRev.Peek()
+	content := a.view.contentRev.Peek()
+	sidebar := a.view.sidebarRev.Peek()
+	message := a.view.messageRev(conv.ID, 2).Peek()
+
+	stats := tt.Stats()
+	conv.Messages[1].Parts[0].Text = "hello"
+	a.touchScopes(scopeTimeline)
+	if a.view.messageRev(conv.ID, 2).Peek() != message+1 {
+		t.Error("message revision did not move for streamed text")
+	}
+	if a.view.contentRev.Peek() != content+1 {
+		t.Error("content revision did not move for streamed text")
+	}
+	if a.view.chatRev.Peek() != chat || a.view.timelineRev.Peek() != timeline || a.view.sidebarRev.Peek() != sidebar {
+		t.Errorf("text update woke metadata/timeline/sidebar: chat %d timeline %d sidebar %d",
+			a.view.chatRev.Peek()-chat, a.view.timelineRev.Peek()-timeline, a.view.sidebarRev.Peek()-sidebar)
+	}
+	tt.Frame()
+	if got := tt.Stats(); got.Made != stats.Made {
+		t.Errorf("streamed text remade %d nodes, want only the text binding to update", got.Made-stats.Made)
+	}
+	if !tt.HasText("hello") {
+		t.Errorf("streamed text did not reach the view: %q", tt.Texts())
+	}
+	rows = a.rowsFor(conv)
+	if rows[1].Parts[0].Message != messageView || rows[1].Parts[0].Part != messagePart {
+		t.Error("streamed text replaced row pointers")
+	}
+
+	conv.Messages[1].Parts[0].Status = agent.PartDone
+	conv.Messages[1].Done = true
+	a.touchScopes(scopeTimeline)
+	if a.view.timelineRev.Peek() != timeline+1 {
+		t.Error("shape change did not wake the timeline")
+	}
+	if a.view.chatRev.Peek() != chat+1 {
+		t.Error("shape change did not wake conversation metadata")
+	}
+	if a.view.sidebarRev.Peek() != sidebar {
+		t.Error("shape change woke the sidebar")
+	}
+	tt.Frame()
+	if !tt.HasText("hello") {
+		t.Errorf("final text missing: %q", tt.Texts())
+	}
+}
+
 // Background events wake only the scopes whose state they change.
 func TestBackgroundEventScopes(t *testing.T) {
 	a := New()
-	chat := a.view.chatRev.Peek()
-	sidebar := a.view.sidebarRev.Peek()
-	preferences := a.view.preferencesRev.Peek()
-	a.postEvent(messageSavedEvent{convID: 1, position: 0, message: &agent.Message{ID: 1}})
-	if a.view.chatRev.Peek() != chat+1 || a.view.sidebarRev.Peek() != sidebar {
-		t.Errorf("message snapshot woke chat %d, sidebar %d", a.view.chatRev.Peek()-chat, a.view.sidebarRev.Peek()-sidebar)
+	a.rowsFor(a.current())
+	revs := func() [9]uint64 {
+		return [9]uint64{
+			a.view.chatRev.Peek(), a.view.timelineRev.Peek(), a.view.contentRev.Peek(),
+			a.view.sidebarRev.Peek(), a.view.settingsRev.Peek(), a.view.mcpRev.Peek(),
+			a.view.preferencesRev.Peek(), a.view.permissionRev.Peek(), a.view.questionRev.Peek(),
+		}
 	}
-	chat = a.view.chatRev.Peek()
+	before := revs()
+	a.postEvent(messageSavedEvent{convID: 1, position: 0, message: &agent.Message{ID: 1}})
+	if got := revs(); got != before {
+		t.Errorf("a store-only save woke views: %v -> %v", before, got)
+	}
+	chat := a.view.chatRev.Peek()
+	preferences := a.view.preferencesRev.Peek()
 	a.postEvent(notificationResultEvent{})
 	if a.view.preferencesRev.Peek() != preferences+1 || a.view.chatRev.Peek() != chat {
 		t.Errorf("notification result woke preferences %d, chat %d", a.view.preferencesRev.Peek()-preferences, a.view.chatRev.Peek()-chat)
 	}
-	before := [9]uint64{
-		a.view.chatRev.Peek(), a.view.sidebarRev.Peek(), a.view.settingsRev.Peek(),
-		a.view.mcpRev.Peek(), a.view.preferencesRev.Peek(), a.view.permissionRev.Peek(),
-		a.view.questionRev.Peek(), a.view.secretRev.Peek(), a.view.copyRev.Peek(),
-	}
+	before = revs()
 	a.postEvent(mcpToolsSavedEvent{name: "demo", data: "[]"})
-	after := [9]uint64{
-		a.view.chatRev.Peek(), a.view.sidebarRev.Peek(), a.view.settingsRev.Peek(),
-		a.view.mcpRev.Peek(), a.view.preferencesRev.Peek(), a.view.permissionRev.Peek(),
-		a.view.questionRev.Peek(), a.view.secretRev.Peek(), a.view.copyRev.Peek(),
-	}
-	if before != after {
-		t.Errorf("silent save woke views: %v -> %v", before, after)
+	if got := revs(); got != before {
+		t.Errorf("silent save woke views: %v -> %v", before, got)
 	}
 }
 

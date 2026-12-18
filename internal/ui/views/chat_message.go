@@ -56,13 +56,14 @@ func message(host ChatHost, convID uint64, m *viewmodel.Message, copyable, foote
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center), s.Gap(chatGapInline)).Children(func() {
+		rev := host.MessageRevision(convID, m.ID)
 		var body *markdown.ViewElement
 		if m.Done {
-			body = markdown.View(func() string { host.Revision().Get(); return m.Text }, host.Markdown())
+			body = markdown.View(func() string { rev.Get(); return m.Text }, host.Markdown())
 		} else {
 			body = markdown.Stream(
-				func() string { host.Revision().Get(); return m.Text },
-				func() bool { host.Revision().Get(); return m.Done },
+				func() string { rev.Get(); return m.Text },
+				func() bool { rev.Get(); return m.Done },
 				host.Markdown(),
 			)
 		}
@@ -91,16 +92,17 @@ func messageError(host ChatHost, m *viewmodel.Message) {
 // messagePart draws one text part as a row of its own, so text between calls breaks the run around it rather than joining it.
 func messagePart(host ChatHost, convID uint64, part viewmodel.PartRef, copyable, footer bool) {
 	key := fmt.Sprintf("%d:%d:%d", convID, part.Message.ID, part.Index)
+	rev := host.MessageRevision(convID, part.Message.ID)
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(ChatColumnWidth), s.AlignSelf(s.Center)).Children(func() {
 		var body *markdown.ViewElement
 		if part.Part.Status == viewmodel.PartStreaming {
 			body = markdown.Stream(
-				func() string { host.Revision().Get(); return part.Part.Text },
-				func() bool { host.Revision().Get(); return part.Part.Status != viewmodel.PartStreaming },
+				func() string { rev.Get(); return part.Part.Text },
+				func() bool { rev.Get(); return part.Part.Status != viewmodel.PartStreaming },
 				host.Markdown(),
 			)
 		} else {
-			body = markdown.View(func() string { host.Revision().Get(); return part.Part.Text }, host.Markdown())
+			body = markdown.View(func() string { rev.Get(); return part.Part.Text }, host.Markdown())
 		}
 		if footer {
 			copyFooter(host, key, func() string { return part.Part.Text }, func() bool {
@@ -149,17 +151,18 @@ func reasoningRow(host ChatHost, convID uint64, m *viewmodel.Message, part *view
 		})
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
-			reasoningDetails(part, nested)
+			reasoningDetails(host, convID, m.ID, part, nested)
 		})
 	})
 }
 
 // reasoningDetails shows a step's thinking along the rail.
-func reasoningDetails(part *viewmodel.Part, nested bool) {
+func reasoningDetails(host ChatHost, convID, messageID uint64, part *viewmodel.Part, nested bool) {
+	rev := host.MessageRevision(convID, messageID)
 	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(nested), 0, 6, 0)).Children(func() {
 		railColumn(func() {
 			ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
-				ui.Text(part.Text).Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).Selectable()
+				ui.Text(func() string { rev.Get(); return part.Text }).Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).Selectable()
 			})
 		})
 	})
@@ -193,21 +196,22 @@ func reasoningGroup(host ChatHost, convID uint64, parts []viewmodel.PartRef) {
 		})
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
-			reasoningGroupDetails(parts)
+			reasoningGroupDetails(host, convID, parts)
 		})
 	})
 }
 
 // reasoningGroupDetails shows each thought of a run along the rail, a paragraph apart.
-func reasoningGroupDetails(parts []viewmodel.PartRef) {
+func reasoningGroupDetails(host ChatHost, convID uint64, parts []viewmodel.PartRef) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(false), 0, 6, 0)).Children(func() {
 		railColumn(func() {
 			for _, part := range parts {
 				if strings.TrimSpace(part.Part.Text) == "" {
 					continue
 				}
+				rev := host.MessageRevision(convID, part.Message.ID)
 				ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
-					ui.Text(part.Part.Text).Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).Selectable()
+					ui.Text(func() string { rev.Get(); return part.Part.Text }).Style(s.FontSize(13), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted)).Selectable()
 				})
 			}
 		})

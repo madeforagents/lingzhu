@@ -11,7 +11,7 @@ import (
 
 // queuedPrompts lists the prompts waiting for the reply to end, above the composer.
 func queuedPrompts(host ChatHost, convID uint64) {
-	rev := host.Revision()
+	rev := host.MetaRevision()
 	ui.Show(
 		func() bool {
 			rev.Get()

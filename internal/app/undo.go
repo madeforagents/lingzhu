@@ -25,6 +25,7 @@ func (a *App) undoFrom(convID, messageID uint64) {
 	if idx < 0 {
 		return
 	}
+	a.flushPersist()
 	removedFirstID := conv.Messages[idx].ID
 	var callIDs []string
 	changed := map[string]bool{}
@@ -45,7 +46,7 @@ func (a *App) undoFrom(convID, messageID uint64) {
 		loaded, err := a.store.LoadFileBackups(conv.ID, callIDs)
 		if err != nil {
 			a.chatErr = a.text.ErrUndo() + err.Error()
-			a.touchScopes(scopeChat | scopeSidebar)
+			a.touchScopes(scopeConversation | scopeSidebar)
 			return
 		}
 		backups = loaded
@@ -56,7 +57,7 @@ func (a *App) undoFrom(convID, messageID uint64) {
 		for callID := range changed {
 			if !have[callID] {
 				a.chatErr = a.text.ErrUndo() + a.text.ErrUndoBackupsMissing()
-				a.touchScopes(scopeChat | scopeSidebar)
+				a.touchScopes(scopeConversation | scopeSidebar)
 				return
 			}
 		}
@@ -93,7 +94,7 @@ func (a *App) undoFrom(convID, messageID uint64) {
 	if restoreErr != nil {
 		a.chatErr = a.text.ErrUndo() + restoreErr.Error()
 	}
-	a.touchScopes(scopeChat | scopeSidebar)
+	a.touchScopes(scopeConversation | scopeSidebar)
 }
 
 // restoreBackup puts one file back to its backed-up content and mode, removing it when the call created it.

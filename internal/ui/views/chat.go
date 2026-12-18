@@ -14,7 +14,10 @@ import (
 
 // ChatHost is the app state and actions the chat timeline draws from.
 type ChatHost interface {
-	Revision() *ui.Signal[uint64]
+	MetaRevision() *ui.Signal[uint64]
+	TimelineRevision() *ui.Signal[uint64]
+	ContentRevision() *ui.Signal[uint64]
+	MessageRevision(uint64, uint64) *ui.Signal[uint64]
 	Text() locales.Messages
 	Title(uint64) string
 	Rows(uint64) []viewmodel.Row
@@ -94,7 +97,7 @@ func Chat(host ChatHost, convID uint64) {
 		emptyChat(host)
 		return
 	}
-	rev := host.Revision()
+	rev := host.MetaRevision()
 	draft := host.Draft(convID)
 	chatCard(func() {
 		chatHeader(host, convID)
@@ -121,7 +124,7 @@ func chatCard(children func()) {
 
 // chatHeader draws the conversation's title and open-in-app control.
 func chatHeader(host ChatHost, convID uint64) {
-	rev := host.Revision()
+	rev := host.MetaRevision()
 	ui.Row().
 		Style(
 			s.Height(48), s.Padding(0, 20), s.Gap(8), s.Align(s.Center),
@@ -156,7 +159,7 @@ func chatHeader(host ChatHost, convID uint64) {
 
 // draftPane fills an empty conversation: a welcome, the workspace chip and the composer, together in the middle of the panel.
 func draftPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
-	rev := host.Revision()
+	rev := host.MetaRevision()
 	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(chatGapInline)).Children(func() {
 			welcome(host)
@@ -173,9 +176,10 @@ func draftPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 
 // conversationPane draws the message list and the composer under it.
 func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
-	rev := host.Revision()
+	rev := host.MetaRevision()
+	timeline := host.TimelineRevision()
 	rows := ui.NewMemoFunc(func() []viewmodel.Row {
-		rev.Get()
+		timeline.Get()
 		rows := host.Rows(convID)
 		if host.TurnView(convID).Live && (len(rows) == 0 || rows[len(rows)-1].Kind != viewmodel.RowActivity) {
 			rows = append(rows, viewmodel.Row{Key: "reserve", Spacer: chatActivityHeight})
@@ -222,7 +226,7 @@ func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 			host.SetList(list)
 			ui.Show(
 				func() bool {
-					rev.Get()
+					timeline.Get()
 					return len(rows.Peek()) == 0
 				},
 				func() {
@@ -256,7 +260,7 @@ func backgroundTasks(host ChatHost, convID uint64) {
 		Open: host.BackgroundOpen(convID),
 		Text: host.Text(),
 		Jobs: func() []viewmodel.BackgroundJob {
-			host.Revision().Get()
+			host.MetaRevision().Get()
 			return host.BackgroundJobs(convID)
 		},
 		OnStop: host.StopBackground,
@@ -346,7 +350,7 @@ func welcome(host ChatHost) {
 // RowIdentity returns the stable string key of a row, as stored with a conversation's reading place.
 func RowIdentity(row viewmodel.Row) string { return fmt.Sprint(rowKey(row)) }
 
-// rowKey names a row by its place and what it shows, so a changed row is made anew.
+// rowKey names a row by its place and layout shape, so a changed structure is made anew while streamed text updates in place.
 func rowKey(row viewmodel.Row) any {
 	const (
 		offset64 = 14695981039346656037
@@ -357,54 +361,16 @@ func rowKey(row viewmodel.Row) any {
 		h ^= value
 		h *= prime64
 	}
-	mixString := func(value string) {
-		for i := 0; i < len(value); i++ {
-			mix(uint64(value[i]))
-		}
-		mix(0)
-	}
 	mix(uint64(row.Kind))
 	mix(uint64(row.Activity))
 	mix(uint64(row.Gap * 100))
 	mix(uint64(row.Spacer * 100))
+	mix(row.Shape)
 	if row.Copy {
 		mix(1)
 	}
 	if row.Footer {
 		mix(2)
-	}
-	markdownRow := row.Kind == viewmodel.RowText ||
-		row.Kind == viewmodel.RowMessage && row.Message != nil && row.Message.Role == viewmodel.RoleAssistant
-	if row.Message != nil {
-		mix(row.Message.ID)
-		mixString(row.Message.Role)
-		if !markdownRow || row.Snapshot {
-			mixString(row.Message.Text)
-		}
-		mixString(row.Message.Err)
-		if row.Message.Done {
-			mix(3)
-		}
-	}
-	for _, ref := range row.Parts {
-		mix(uint64(ref.Index))
-		part := ref.Part
-		mixString(part.Type)
-		mixString(part.Status)
-		mixString(part.Tool)
-		if !markdownRow || row.Snapshot {
-			mixString(part.Text)
-		}
-		mixString(part.Input)
-		mixString(part.Output)
-		mixString(part.Diff)
-		mixString(part.Error)
-		mixString(part.OutputID)
-		mix(uint64(part.StartedAt))
-		mix(uint64(part.CompletedAt))
-		if part.Truncated {
-			mix(4)
-		}
 	}
 	return fmt.Sprintf("%v:%x", row.Key, h)
 }
@@ -428,7 +394,7 @@ func drawChatRow(host ChatHost, convID uint64, row viewmodel.Row, list *ui.ListE
 // composer maps the conversation to the composer component.
 func composer(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 	text := host.Text()
-	rev := host.Revision()
+	rev := host.MetaRevision()
 	props := components.ComposerProps{
 		Text:               draft,
 		Placeholder:        text.ComposerPlaceholder(),

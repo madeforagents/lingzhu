@@ -376,14 +376,20 @@ func (s *Store) SaveMessage(conversationID uint64, position int, m *agent.Messag
 		return err
 	}
 	defer tx.Rollback()
+	if err := saveMessageTx(tx, conversationID, position, m); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// saveMessageTx writes one message snapshot in tx.
+func saveMessageTx(tx *sql.Tx, conversationID uint64, position int, m *agent.Message) error {
 	partsJSON, metaJSON, err := encodeMessage(tx, m)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(saveMessageSQL, conversationID, m.ID, position, int(m.Role), m.Text, boolInt(m.Done), m.Err, partsJSON, metaJSON); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = tx.Exec(saveMessageSQL, conversationID, m.ID, position, int(m.Role), m.Text, boolInt(m.Done), m.Err, partsJSON, metaJSON)
+	return err
 }
 
 // ReplaceMessages writes a conversation's messages and drops rows it no longer holds.

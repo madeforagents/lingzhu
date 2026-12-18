@@ -17,7 +17,7 @@ func (a *App) postFor() func(func()) {
 				return
 			}
 			f()
-			a.touchScopes(scopeChat)
+			a.touchScopes(scopeTimeline)
 		})
 	}, 16*time.Millisecond)
 }

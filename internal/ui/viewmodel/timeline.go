@@ -62,8 +62,8 @@ type Row struct {
 	Footer   bool
 	Message  *Message
 	Parts    []PartRef
-	// Snapshot says the row holds copied parts, so its key includes text that changes while a reply streams.
-	Snapshot bool
+	// Shape changes when fixed row content or layout changes, so the list remakes the row; streamed text updates in place.
+	Shape uint64
 }
 
 // Signature hashes the fields a row projection copies, so cached rows follow every displayed change.
@@ -135,6 +135,12 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 	for i, message := range messages {
 		views[i] = viewMessage(message)
 	}
+	return buildRows(conv, separate, views)
+}
+
+// buildRows projects the given message views into rows, stamping each row with its own fixed content shape.
+func buildRows(conv *agent.Conversation, separate bool, views []*Message) []Row {
+	messages := conv.Messages
 	rows := make([]Row, 0, len(messages)+1)
 	inserted := conv.Summary == ""
 	var activity []PartRef
@@ -153,6 +159,7 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 			Kind:     RowActivity,
 			Activity: groupKind,
 			Parts:    parts,
+			Shape:    activityRowShape(parts),
 		})
 	}
 	insertCompaction := func() {
@@ -179,10 +186,10 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 		if message.Role != agent.RoleAssistant || !MessagePartsVisible(message) {
 			flush()
 			if message.Role != agent.RoleAssistant || strings.TrimSpace(message.Text) != "" {
-				rows = append(rows, Row{Key: message.ID, Kind: RowMessage, Message: view})
+				rows = append(rows, Row{Key: message.ID, Kind: RowMessage, Message: view, Shape: messageRowShape(view)})
 			}
 			if message.Role == agent.RoleAssistant && message.Err != "" {
-				rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: view})
+				rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: view, Shape: messageRowShape(view)})
 			}
 			continue
 		}
@@ -221,6 +228,7 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 					Key:   fmt.Sprintf("%d:text:%d:%d", conv.ID, message.ID, j),
 					Kind:  RowText,
 					Parts: []PartRef{{Message: view, Index: j, Part: &view.Parts[j]}},
+					Shape: partShape(&view.Parts[j]),
 				})
 				continue
 			}
@@ -230,11 +238,12 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 				Key:   ActivityKey(conv.ID, ref),
 				Kind:  RowActivity,
 				Parts: []PartRef{ref},
+				Shape: activityRowShape([]PartRef{ref}),
 			})
 		}
 		if message.Err != "" {
 			flush()
-			rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: view})
+			rows = append(rows, Row{Key: fmt.Sprintf("%d:error:%d", conv.ID, message.ID), Kind: RowError, Message: view, Shape: messageRowShape(view)})
 		}
 	}
 	flush()
@@ -245,10 +254,6 @@ func Rows(conv *agent.Conversation, separate bool) []Row {
 	running := conv.Busy()
 	settleLast(rows, running)
 	markCopy(rows, running)
-	snapshot := conv.IsView()
-	for i := range rows {
-		rows[i].Snapshot = snapshot
-	}
 	return rows
 }
 

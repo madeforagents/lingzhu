@@ -65,7 +65,7 @@ func (a *App) sendQueued(conv *agent.Conversation) bool {
 	ok := a.queues.SendQueued(conv)
 	if ok {
 		a.saveDraftText(conv)
-		a.touchScopes(scopeChat | scopeSidebar)
+		a.touchScopes(scopeConversation | scopeSidebar)
 	}
 	return ok
 }
@@ -75,7 +75,7 @@ func (a *App) steerQueued(conv *agent.Conversation, index int) bool {
 	ok := a.queues.Steer(conv, index)
 	if ok {
 		a.saveDraftText(conv)
-		a.touchScopes(scopeChat | scopeSidebar)
+		a.touchScopes(scopeConversation | scopeSidebar)
 	}
 	return ok
 }

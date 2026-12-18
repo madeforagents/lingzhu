@@ -75,7 +75,7 @@ func TestFocusWithoutWindow(t *testing.T) {
 	a.Focus()
 }
 
-// The row projection is reused while the messages' shape holds, and rebuilt when a message appears, gains a part or gains text.
+// Unchanged messages keep their view pointers as rows rebuild for a new message or parts.
 func TestRowsCache(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -91,33 +91,38 @@ func TestRowsCache(t *testing.T) {
 	if first == nil {
 		t.Fatal("no projection kept")
 	}
+	rows := a.rowsFor(conv)
+	userView := rows[0].Message
 	tt.Frame()
-	if a.view.rows[conv.ID] != first {
-		t.Error("the projection was rebuilt without a change")
+	if again := a.rowsFor(conv); again[0].Message != userView || again[1].Message != rows[1].Message {
+		t.Error("unchanged message views were replaced without a change")
 	}
 
 	conv.Messages = append(conv.Messages, &agent.Message{ID: 3, Role: agent.RoleAssistant, Text: "done", Done: true})
 	a.touch()
 	tt.Frame()
-	if a.view.rows[conv.ID] == first {
-		t.Error("the projection was reused after a message appeared")
+	if a.view.rows[conv.ID] != first {
+		t.Error("the incremental projection was replaced instead of updated")
+	}
+	rows = a.rowsFor(conv)
+	if len(rows) < 3 || rows[0].Message != userView || rows[len(rows)-1].Message == nil {
+		t.Fatalf("rows after a message appeared: %+v", rows)
 	}
 
-	before := a.view.rows[conv.ID]
 	conv.Messages[1].Parts = append(conv.Messages[1].Parts, agent.Part{
 		Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b",
 	})
 	a.touch()
 	tt.Frame()
-	if a.view.rows[conv.ID] == before {
-		t.Error("the projection was reused after a part appeared")
-	}
 	if !tt.HasText("读取 2 个文件") {
 		t.Errorf("the two calls did not group: %q", tt.Texts())
 	}
+	if got := a.rowsFor(conv); got[0].Message != userView {
+		t.Error("the unchanged user view was replaced after a part appeared")
+	}
 }
 
-// A text part that gains text between two calls breaks their run, so the projection is rebuilt then too.
+// A text part that gains text between two calls breaks their run: the layout renews while views stay incremental.
 func TestRowsCachePartGainsText(t *testing.T) {
 	a := New()
 	conv := a.current()
@@ -134,16 +139,17 @@ func TestRowsCachePartGainsText(t *testing.T) {
 	if !tt.HasText("读取 2 个文件") {
 		t.Fatalf("no group in %q", tt.Texts())
 	}
-	before := a.view.rows[conv.ID]
+	before := a.rowsFor(conv)
 
 	conv.Messages[0].Parts = append(conv.Messages[0].Parts, agent.Part{Type: agent.PartText, Text: "answer", Status: agent.PartDone})
 	a.touch()
 	tt.Frame()
-	if a.view.rows[conv.ID] == before {
-		t.Error("the projection was reused after a text part gained text")
-	}
 	if tt.HasText("读取 2 个文件") {
 		t.Errorf("the calls still group across a reply: %q", tt.Texts())
+	}
+	after := a.rowsFor(conv)
+	if len(after) <= len(before) || len(after[1].Parts) == 0 || after[1].Parts[0].Part.Text != "answer" {
+		t.Errorf("text row missing after a part gained text: %+v", after)
 	}
 }
 

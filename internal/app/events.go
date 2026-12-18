@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"lingzhu/internal/assistant/agent"
+	goalcore "lingzhu/internal/assistant/goal"
 	"lingzhu/internal/assistant/provider"
 	"lingzhu/internal/workspace/job"
 	"lingzhu/internal/workspace/openapp"
@@ -156,9 +157,9 @@ func (e messageSavedEvent) apply(a *App) viewScope {
 	before := a.chatErr
 	a.writeMessage(e.convID, e.position, e.message)
 	if a.chatErr != before {
-		return scopeChat | scopeSidebar
+		return scopeTimeline | scopeSidebar
 	}
-	return scopeChat
+	return scopeTimeline
 }
 
 func (e messageSavedEvent) merge(next appEvent) (appEvent, bool) {
@@ -179,9 +180,9 @@ func (e stepSavedEvent) apply(a *App) viewScope {
 	before := a.chatErr
 	a.writeStep(e.convID, e.step)
 	if a.chatErr != before {
-		return scopeChat | scopeSidebar
+		return scopeSidebar
 	}
-	return scopeChat
+	return 0
 }
 
 func (e stepSavedEvent) merge(next appEvent) (appEvent, bool) {
@@ -199,7 +200,7 @@ type backgroundDoneEvent struct {
 
 func (e backgroundDoneEvent) apply(a *App) viewScope {
 	a.applyBackgroundDone(e.record)
-	return scopeChat | scopeSidebar
+	return scopeConversation | scopeSidebar
 }
 
 // subagentDoneEvent applies a finished background subagent.
@@ -211,7 +212,7 @@ type subagentDoneEvent struct {
 
 func (e subagentDoneEvent) apply(a *App) viewScope {
 	a.applySubagentDone(e.rec, e.report, e.err)
-	return scopeChat | scopeSidebar
+	return scopeConversation | scopeSidebar
 }
 
 // titleGeneratedEvent applies a generated conversation title.
@@ -233,20 +234,20 @@ type turnFinishedEvent struct {
 
 func (e turnFinishedEvent) apply(a *App) viewScope {
 	a.applyFinishTurn(e.conv, e.async)
-	return scopeChat | scopeSidebar
+	return scopeConversation | scopeSidebar
 }
 
 // goalVerdictEvent applies a goal reviewer's answer.
 type goalVerdictEvent struct {
 	conv    *agent.Conversation
-	goal    goalState
-	verdict goalVerdict
+	goal    goalcore.State
+	verdict goalcore.Verdict
 	err     error
 }
 
 func (e goalVerdictEvent) apply(a *App) viewScope {
 	a.applyGoalVerdictResult(e.conv, e.goal, e.verdict, e.err)
-	return scopeChat | scopeSidebar
+	return scopeConversation | scopeSidebar
 }
 
 // openAppResultEvent applies a workspace launcher's result.
@@ -373,7 +374,7 @@ func (e compactDoneEvent) apply(a *App) viewScope {
 		a.chatErr = a.text.CompactNothing()
 	}
 	a.saveChats()
-	return scopeChat | scopeSidebar
+	return scopeConversation | scopeSidebar
 }
 
 // attachmentsPickedEvent adds the files chosen in the picker.
@@ -396,7 +397,7 @@ type shellExpandedEvent struct {
 
 func (e shellExpandedEvent) apply(a *App) viewScope {
 	a.sendExpanded(e.conv, e.expanded, e.original)
-	return scopeChat | scopeSidebar
+	return scopeConversation | scopeSidebar
 }
 
 // exportFinishedEvent shows or clears an export's error.
@@ -427,7 +428,7 @@ type undoConfirmedEvent struct {
 
 func (e undoConfirmedEvent) apply(a *App) viewScope {
 	a.undoFrom(e.convID, e.messageID)
-	return scopeChat | scopeSidebar
+	return scopeConversation | scopeSidebar
 }
 
 // notificationResultEvent applies the system notification call's result.
@@ -447,7 +448,17 @@ type goalWaitExpiredEvent struct {
 
 func (e goalWaitExpiredEvent) apply(a *App) viewScope {
 	a.applyGoalWaitExpired(e.convID)
-	return scopeChat | scopeSidebar
+	return scopeConversation | scopeSidebar
+}
+
+// persistFailedEvent records a failed background snapshot save.
+type persistFailedEvent struct {
+	err error
+}
+
+func (e persistFailedEvent) apply(a *App) viewScope {
+	a.chatErr = a.text.ErrSaveChats() + e.err.Error()
+	return scopeSidebar
 }
 
 // mcpChangedEvent refreshes views after an MCP server changed.

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
 
 	"lingzhu/internal/assistant/agent"
@@ -36,6 +37,19 @@ const saveStepSQL = `INSERT INTO llm_steps
 
 // SaveStep writes one model call, replacing the row a start saved.
 func (s *Store) SaveStep(conversationID uint64, step *agent.Step) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := saveStepTx(tx, conversationID, step); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// saveStepTx writes one model call in tx.
+func saveStepTx(tx *sql.Tx, conversationID uint64, step *agent.Step) error {
 	errorJSON := ""
 	if step.Error != nil {
 		encoded, err := json.Marshal(step.Error)
@@ -45,7 +59,7 @@ func (s *Store) SaveStep(conversationID uint64, step *agent.Step) error {
 		errorJSON = string(encoded)
 	}
 	input, output, reasoning, cacheRead, cacheWrite := tokenCounts(step.Tokens)
-	_, err := s.db.Exec(saveStepSQL,
+	_, err := tx.Exec(saveStepSQL,
 		conversationID, step.ID, step.MessageID, step.Kind, step.Provider, step.Model, step.ReasoningEffort,
 		step.ResponseID, step.ResponseModel, step.Status, step.StartedAt, step.FirstTokenAt, step.CompletedAt,
 		step.Finish, step.RawFinish, input, output, reasoning, cacheRead, cacheWrite, step.Cost, errorJSON,

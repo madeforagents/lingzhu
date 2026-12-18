@@ -43,13 +43,32 @@ func (a *App) emptyConversation(conv *agent.Conversation) bool {
 	return view.Temporary && len(view.Messages) == 0
 }
 
-// rowsFor projects conv's messages into list rows, reusing the last projection while their shape has not changed.
-func (v *viewState) rowsFor(conv *agent.Conversation, separate bool) []viewmodel.Row {
-	signature := viewmodel.Signature(conv, separate)
-	if cached, ok := v.rows[conv.ID]; ok && cached.signature == signature {
-		return cached.rows
+// syncTimeline refreshes the chosen conversation's projection and wakes only the messages whose content changed.
+func (a *App) syncTimeline() (content, structural bool) {
+	conv := a.current()
+	if conv == nil {
+		return false, false
 	}
-	rows := viewmodel.Rows(conv, separate)
-	v.rows[conv.ID] = &rowsCache{signature: signature, rows: rows}
+	cache := a.view.projectionFor(conv.ID)
+	_, changed, rebuilt := cache.projection.Update(conv.View(), a.timelineStyle == viewmodel.TimelineSeparate)
+	for _, id := range changed {
+		bumpSignal(a.view.messageRev(conv.ID, id))
+	}
+	return len(changed) > 0 || rebuilt, rebuilt
+}
+
+// projectionFor returns a conversation's timeline projection, making one on first use.
+func (v *viewState) projectionFor(id uint64) *rowsCache {
+	cache := v.rows[id]
+	if cache == nil {
+		cache = &rowsCache{}
+		v.rows[id] = cache
+	}
+	return cache
+}
+
+// rowsFor projects conv's messages into list rows, updating its incremental projection.
+func (v *viewState) rowsFor(conv *agent.Conversation, separate bool) []viewmodel.Row {
+	rows, _, _ := v.projectionFor(conv.ID).projection.Update(conv, separate)
 	return rows
 }

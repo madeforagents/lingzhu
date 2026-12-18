@@ -27,8 +27,19 @@ func (h *chatHost) conversation(id uint64) *agent.Conversation {
 	return h.a.conversation(id)
 }
 
-// Revision returns the signal that wakes the chat views when the conversation changes.
-func (h *chatHost) Revision() *ui.Signal[uint64] { return h.a.view.chatRev }
+// MetaRevision returns the signal that wakes conversation metadata bindings.
+func (h *chatHost) MetaRevision() *ui.Signal[uint64] { return h.a.view.chatRev }
+
+// TimelineRevision returns the signal that wakes the row list when its structure changes.
+func (h *chatHost) TimelineRevision() *ui.Signal[uint64] { return h.a.view.timelineRev }
+
+// ContentRevision wakes bindings that follow prose changes, such as in-chat find counts.
+func (h *chatHost) ContentRevision() *ui.Signal[uint64] { return h.a.view.contentRev }
+
+// MessageRevision returns the signal that wakes one message's content bindings.
+func (h *chatHost) MessageRevision(convID, messageID uint64) *ui.Signal[uint64] {
+	return h.a.view.messageRev(convID, messageID)
+}
 
 // Text returns the interface's wording.
 func (h *chatHost) Text() locales.Messages { return h.a.text }

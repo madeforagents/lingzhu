@@ -63,7 +63,7 @@ func findBar(host ChatHost, rows func() []viewmodel.Row, list func() *ui.ListEle
 							PreviousLabel: text.FindPrevious(),
 							NextLabel:     text.FindNext(),
 							Status: func() string {
-								host.Revision().Get()
+								host.ContentRevision().Get()
 								text := host.Text()
 								if query.Get() == "" {
 									return ""
