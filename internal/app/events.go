@@ -7,6 +7,7 @@ import (
 	"lingzhu/internal/assistant/agent"
 	goalcore "lingzhu/internal/assistant/goal"
 	"lingzhu/internal/assistant/provider"
+	subagentcore "lingzhu/internal/assistant/subagent"
 	"lingzhu/internal/workspace/job"
 	"lingzhu/internal/workspace/openapp"
 )
@@ -205,7 +206,7 @@ func (e backgroundDoneEvent) apply(a *App) viewScope {
 
 // subagentDoneEvent applies a finished background subagent.
 type subagentDoneEvent struct {
-	rec    *backgroundSubagent
+	rec    *subagentcore.Background
 	report string
 	err    error
 }

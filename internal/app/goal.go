@@ -352,14 +352,7 @@ func (a *App) wakeGoal(conv *agent.Conversation, goal goalcore.State, feedback [
 
 // goalSubagentRunning reports whether a background subagent of conv is still running.
 func (a *App) goalSubagentRunning(convID uint64) bool {
-	a.subagentMu.Lock()
-	defer a.subagentMu.Unlock()
-	for _, rec := range a.subagents {
-		if rec.parentID == convID {
-			return true
-		}
-	}
-	return false
+	return a.subagents.RunningFor(convID)
 }
 
 // armGoalWait pauses a waiting goal when nothing runs for the wait limit.

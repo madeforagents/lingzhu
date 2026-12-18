@@ -9,20 +9,59 @@ import (
 	"lingzhu/internal/workspace/job"
 )
 
-// runningJobs lists the commands a conversation still runs.
-func (a *App) runningJobs(convID uint64) []job.Record {
-	if a.jobs == nil {
+// backgroundJobs wraps the manager running shell commands off the UI thread.
+type backgroundJobs struct {
+	manager *job.Manager
+}
+
+// running lists the commands a conversation still runs.
+func (b *backgroundJobs) running(convID uint64) []job.Record {
+	if b.manager == nil {
 		return nil
 	}
-	return a.jobs.Running(convID)
+	return b.manager.Running(convID)
+}
+
+// stop asks one running command to stop and reports whether a manager exists.
+func (b *backgroundJobs) stop(id, reason string) bool {
+	if b.manager == nil {
+		return false
+	}
+	b.manager.Stop(id, reason)
+	return true
+}
+
+// interrupt stops target's running commands quietly and counts the stopped ones.
+func (b *backgroundJobs) interrupt(convID uint64, reason string) int {
+	if b.manager == nil {
+		return 0
+	}
+	stopped := 0
+	for _, record := range b.manager.Running(convID) {
+		if b.manager.StopQuiet(record.ID, convID, reason) == job.CancelStopped {
+			stopped++
+		}
+	}
+	return stopped
+}
+
+// close ends the manager, as closing the app does.
+func (b *backgroundJobs) close() {
+	if b.manager != nil {
+		b.manager.Close()
+	}
+}
+
+// runningJobs lists the commands a conversation still runs.
+func (a *App) runningJobs(convID uint64) []job.Record {
+	return a.background.running(convID)
 }
 
 // stopBackground asks a running command to stop and redraws its row.
 func (a *App) stopBackground(id string) {
-	if a.jobs == nil {
+	if !a.background.stop(id, a.text.BackgroundUserStopped()) {
 		return
 	}
-	a.jobs.Stop(id, a.text.BackgroundUserStopped())
 	a.touchScopes(scopeChat)
 }
 

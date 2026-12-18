@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -14,27 +12,10 @@ import (
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/convqueue"
 	"lingzhu/internal/assistant/permission"
+	subagentcore "lingzhu/internal/assistant/subagent"
 	"lingzhu/internal/ui/viewmodel"
 	"lingzhu/internal/workspace/tool"
 )
-
-// backgroundSubagent tracks one delegated task running detached from its call.
-type backgroundSubagent struct {
-	id          string
-	parentID    uint64
-	description string
-	task        string
-	callID      string
-	cancel      context.CancelFunc
-	quiet       bool
-}
-
-// subChild is one subagent conversation kept by session id so a later call can continue it.
-type subChild struct {
-	conv     *agent.Conversation
-	parentID uint64
-	busy     bool
-}
 
 // subagentHandler runs a task in a read-only conversation under parent, continuing the session when one is named.
 func (a *App) subagentHandler(parent *agent.Conversation) func(context.Context, tool.SubagentRequest) (string, error) {
@@ -43,14 +24,14 @@ func (a *App) subagentHandler(parent *agent.Conversation) func(context.Context, 
 			agent.ReportToolProgress(ctx, agent.ToolProgress{Output: line})
 		}
 		if req.SessionID != "" {
-			child, err := a.takeSubagent(parent, req.SessionID)
+			child, err := a.subagents.Take(parent.ID, req.SessionID)
 			if err != nil {
 				return "", err
 			}
 			return a.runSubagentCall(ctx, parent, req, child, req.SessionID, report)
 		}
-		id := newSubagentID()
-		child := a.registerSubagent(parent, id)
+		id := subagentcore.NewID()
+		child := a.subagents.NewChild(parent.ID, id)
 		return a.runSubagentCall(ctx, parent, req, child, id, report)
 	}
 }
@@ -61,7 +42,7 @@ func (a *App) runSubagentCall(ctx context.Context, parent *agent.Conversation, r
 		return a.startBackgroundRun(parent, req, child, id)
 	}
 	text, err := a.continueSubagent(ctx, parent, req.Task, report, child)
-	a.finishSubagentRun(id)
+	a.subagents.FinishRun(id)
 	if err != nil {
 		return "", err
 	}
@@ -71,86 +52,26 @@ func (a *App) runSubagentCall(ctx context.Context, parent *agent.Conversation, r
 // startBackgroundRun registers a detached run on child and returns at once.
 func (a *App) startBackgroundRun(parent *agent.Conversation, req tool.SubagentRequest, child *agent.Conversation, id string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-	rec := &backgroundSubagent{
-		id: id, parentID: parent.ID, description: req.Description,
-		task: req.Task, callID: req.CallID, cancel: cancel,
+	rec := &subagentcore.Background{
+		ID: id, ParentID: parent.ID, Description: req.Description,
+		Task: req.Task, CallID: req.CallID, Cancel: cancel,
 	}
-	a.subagentMu.Lock()
-	if a.subagents == nil {
-		a.subagents = map[string]*backgroundSubagent{}
-	}
-	a.subagents[id] = rec
-	a.subagentMu.Unlock()
+	a.subagents.Track(rec)
 	go func() {
 		report, err := a.continueSubagent(ctx, parent, req.Task, nil, child)
 		cancel()
-		a.finishSubagentRun(id)
+		a.subagents.FinishRun(id)
 		a.subagentDone(rec, report, err)
 	}()
 	return fmt.Sprintf("The subagent is working in the background (sessionID: %s). You will receive its report as a background result when it finishes. Do not poll or duplicate its work.", id), nil
 }
 
-// registerSubagent keeps a fresh child conversation under id, busy until its first run ends.
-func (a *App) registerSubagent(parent *agent.Conversation, id string) *agent.Conversation {
-	child := agent.NewConversation(0)
-	a.subagentMu.Lock()
-	defer a.subagentMu.Unlock()
-	if a.children == nil {
-		a.children = map[string]*subChild{}
-	}
-	if len(a.children) >= 256 {
-		for other, entry := range a.children {
-			if !entry.busy {
-				delete(a.children, other)
-				break
-			}
-		}
-	}
-	a.children[id] = &subChild{conv: child, parentID: parent.ID, busy: true}
-	return child
-}
-
-// takeSubagent claims an idle child for its next run, or says why it cannot run.
-func (a *App) takeSubagent(parent *agent.Conversation, id string) (*agent.Conversation, error) {
-	a.subagentMu.Lock()
-	defer a.subagentMu.Unlock()
-	entry, ok := a.children[id]
-	if !ok || entry.parentID != parent.ID {
-		return nil, fmt.Errorf("unknown subagent session %q", id)
-	}
-	if entry.busy {
-		return nil, fmt.Errorf("subagent %s is still running", id)
-	}
-	entry.busy = true
-	return entry.conv, nil
-}
-
-// finishSubagentRun marks a child idle again once its run ends, keeping it for follow-ups.
-func (a *App) finishSubagentRun(id string) {
-	a.subagentMu.Lock()
-	defer a.subagentMu.Unlock()
-	if entry := a.children[id]; entry != nil {
-		entry.busy = false
-	}
-}
-
-// dropSubagentChildren forgets every subagent a deleted conversation spawned.
-func (a *App) dropSubagentChildren(parentID uint64) {
-	a.subagentMu.Lock()
-	defer a.subagentMu.Unlock()
-	for id, entry := range a.children {
-		if entry.parentID == parentID {
-			delete(a.children, id)
-		}
-	}
-}
-
 // runSubagent sends one task to a fresh child conversation that can only read, and waits for its last reply.
 func (a *App) runSubagent(parentCtx context.Context, parent *agent.Conversation, task string, report func(string)) (string, error) {
-	id := newSubagentID()
-	child := a.registerSubagent(parent, id)
+	id := subagentcore.NewID()
+	child := a.subagents.NewChild(parent.ID, id)
 	text, err := a.continueSubagent(parentCtx, parent, task, report, child)
-	a.finishSubagentRun(id)
+	a.subagents.FinishRun(id)
 	return text, err
 }
 
@@ -273,21 +194,17 @@ func subagentActivityLine(m *agent.Message) string {
 }
 
 // subagentDone schedules a finished background subagent's report for the UI thread.
-func (a *App) subagentDone(rec *backgroundSubagent, report string, err error) {
+func (a *App) subagentDone(rec *subagentcore.Background, report string, err error) {
 	a.postEvent(subagentDoneEvent{rec: rec, report: report, err: err})
 }
 
 // applySubagentDone puts a finished background subagent's report before its parent.
-func (a *App) applySubagentDone(rec *backgroundSubagent, report string, err error) {
-	a.subagentMu.Lock()
-	delete(a.subagents, rec.id)
-	quiet := rec.quiet
-	a.rememberFinishedSubagentLocked(rec)
-	a.subagentMu.Unlock()
+func (a *App) applySubagentDone(rec *subagentcore.Background, report string, err error) {
+	quiet := a.subagents.Finish(rec)
 	if a.closed || quiet {
 		return
 	}
-	conv := a.conversation(rec.parentID)
+	conv := a.conversation(rec.ParentID)
 	if conv == nil || conv.Closed {
 		return
 	}
@@ -303,14 +220,14 @@ func (a *App) applySubagentDone(rec *backgroundSubagent, report string, err erro
 }
 
 // finishSubagentCall puts how a background subagent ended under the call that started it.
-func (a *App) finishSubagentCall(conv *agent.Conversation, rec *backgroundSubagent, report string, err error) bool {
-	if rec.callID == "" || conv.Busy() {
+func (a *App) finishSubagentCall(conv *agent.Conversation, rec *subagentcore.Background, report string, err error) bool {
+	if rec.CallID == "" || conv.Busy() {
 		return false
 	}
 	for pos, m := range conv.Messages {
 		for i := range m.Parts {
 			part := &m.Parts[i]
-			if part.Type != agent.PartTool || part.ToolCallID != rec.callID {
+			if part.Type != agent.PartTool || part.ToolCallID != rec.CallID {
 				continue
 			}
 			if err != nil {
@@ -327,8 +244,8 @@ func (a *App) finishSubagentCall(conv *agent.Conversation, rec *backgroundSubage
 }
 
 // subagentNotice is the timeline text and card for a finished background subagent.
-func (a *App) subagentNotice(rec *backgroundSubagent, report string, err error, withOutput bool) (string, *agent.NoticeCard) {
-	label := rec.description
+func (a *App) subagentNotice(rec *subagentcore.Background, report string, err error, withOutput bool) (string, *agent.NoticeCard) {
+	label := rec.Description
 	if label == "" {
 		label = a.text.ToolSubagent()
 	}
@@ -344,7 +261,7 @@ func (a *App) subagentNotice(rec *backgroundSubagent, report string, err error, 
 		status = a.text.SubagentFailed(err.Error())
 		outcome = agent.NoticeFailed
 	}
-	text := status + "\n" + rec.task
+	text := status + "\n" + rec.Task
 	if withOutput && err == nil {
 		if preview := clipText(strings.TrimSpace(report), 4000); preview != "" {
 			text += "\n\n" + preview
@@ -353,8 +270,8 @@ func (a *App) subagentNotice(rec *backgroundSubagent, report string, err error, 
 	card := &agent.NoticeCard{
 		Kind:    agent.NoticeSubagent,
 		Title:   label,
-		Command: rec.task,
-		CallID:  rec.callID,
+		Command: rec.Task,
+		CallID:  rec.CallID,
 		Outcome: outcome,
 	}
 	if withOutput && err == nil {
@@ -367,57 +284,21 @@ func isCanceledErr(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
-// rememberFinishedSubagentLocked records a reported subagent under the mu, forgetting an old one past a bound.
-func (a *App) rememberFinishedSubagentLocked(rec *backgroundSubagent) {
-	if a.finishedSubagents == nil {
-		a.finishedSubagents = map[string]uint64{}
-	}
-	if len(a.finishedSubagents) >= 256 {
-		for id := range a.finishedSubagents {
-			delete(a.finishedSubagents, id)
-			break
-		}
-	}
-	a.finishedSubagents[rec.id] = rec.parentID
-}
-
 // cancelSubagent stops one of conv's background subagents by id and says how it ended.
 func (a *App) cancelSubagent(conv *agent.Conversation, id string) tool.CancelOutcome {
-	a.subagentMu.Lock()
-	defer a.subagentMu.Unlock()
-	if rec := a.subagents[id]; rec != nil && rec.parentID == conv.ID {
-		rec.quiet = true
-		rec.cancel()
+	switch a.subagents.Cancel(conv.ID, id) {
+	case subagentcore.OutcomeCancelled:
 		return tool.OutcomeCancelled
-	}
-	if entry, ok := a.children[id]; ok && entry.parentID == conv.ID {
+	case subagentcore.OutcomeFinished:
 		return tool.OutcomeFinished
+	default:
+		return tool.OutcomeMissing
 	}
-	if parentID, ok := a.finishedSubagents[id]; ok && parentID == conv.ID {
-		return tool.OutcomeFinished
-	}
-	return tool.OutcomeMissing
 }
 
 // stopBackgroundSubagents cancels every detached run, as the app closes.
 func (a *App) stopBackgroundSubagents() {
-	a.subagentMu.Lock()
-	recs := make([]*backgroundSubagent, 0, len(a.subagents))
-	for _, rec := range a.subagents {
-		recs = append(recs, rec)
+	for _, rec := range a.subagents.StopAll() {
+		rec.Cancel()
 	}
-	a.subagents = map[string]*backgroundSubagent{}
-	a.subagentMu.Unlock()
-	for _, rec := range recs {
-		rec.cancel()
-	}
-}
-
-// newSubagentID makes an opaque id for one background subagent.
-func newSubagentID() string {
-	var b [6]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "sub_000000000000"
-	}
-	return "sub_" + hex.EncodeToString(b[:])
 }

@@ -38,7 +38,7 @@ func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog)
 		runtime.SetOutputSaver(a.store.SaveOutput)
 		runtime.SetBackupHandler(a.store.SaveFileBackup)
 	}
-	runtime.SetJobs(a.jobs, conv.ID)
+	runtime.SetJobs(a.background.manager, conv.ID)
 	runtime.SetSearchProvider(a.searchProviderFor())
 	runtime.SetPlanMode(conv.Mode == agent.ModePlan)
 	workspace := conv.Workspace

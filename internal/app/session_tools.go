@@ -10,7 +10,6 @@ import (
 
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/session"
-	"lingzhu/internal/workspace/job"
 	"lingzhu/internal/workspace/tool"
 )
 
@@ -69,12 +68,7 @@ func (a *App) sessionByID(id string) *agent.Conversation {
 
 // subChildByID finds one of caller's subagent conversations by its session ID.
 func (a *App) subChildByID(caller *agent.Conversation, id string) *agent.Conversation {
-	a.subagentMu.Lock()
-	defer a.subagentMu.Unlock()
-	if entry, ok := a.children[id]; ok && entry.parentID == caller.ID {
-		return entry.conv
-	}
-	return nil
+	return a.subagents.Child(caller.ID, id)
 }
 
 // resolveSessionConv returns the target conversation for id, defaulting to caller.
@@ -184,21 +178,16 @@ func (a *App) sessionSearch(caller *agent.Conversation, req tool.SessionRequest)
 		})
 	}
 	if req.Subagents || req.Query != "" {
-		a.subagentMu.Lock()
-		for id, entry := range a.children {
-			if entry.parentID != caller.ID {
-				continue
-			}
-			title := entry.conv.Title
+		for _, child := range a.subagents.ChildrenFor(caller.ID) {
+			title := child.Conv.Title
 			if title == "" {
 				title = "(subagent)"
 			}
 			candidates = append(candidates, session.Candidate{
-				ID: id, Title: title, Workspace: entry.conv.Workspace,
-				Updated: entry.conv.UpdatedAt, Conv: entry.conv,
+				ID: child.ID, Title: title, Workspace: child.Conv.Workspace,
+				Updated: child.Conv.UpdatedAt, Conv: child.Conv,
 			})
 		}
-		a.subagentMu.Unlock()
 	}
 	return session.Search(candidates, terms, limit, offset), nil
 }
@@ -235,25 +224,10 @@ func (a *App) sessionInterrupt(caller *agent.Conversation, req tool.SessionReque
 	if displayID == "" {
 		displayID = id
 	}
-	stoppedJobs := 0
-	if a.jobs != nil {
-		for _, record := range a.jobs.Running(target.ID) {
-			if a.jobs.StopQuiet(record.ID, target.ID, "interrupted") == job.CancelStopped {
-				stoppedJobs++
-			}
-		}
-	}
-	a.subagentMu.Lock()
-	var recs []*backgroundSubagent
-	for _, rec := range a.subagents {
-		if rec.parentID == target.ID {
-			rec.quiet = true
-			recs = append(recs, rec)
-		}
-	}
-	a.subagentMu.Unlock()
+	stoppedJobs := a.background.interrupt(target.ID, "interrupted")
+	recs := a.subagents.QuietFor(target.ID)
 	for _, rec := range recs {
-		rec.cancel()
+		rec.Cancel()
 	}
 	wasRunning := target.Busy()
 	if wasRunning {

@@ -17,9 +17,7 @@ func (a *App) Close() {
 	if a.mcp != nil {
 		a.mcp.Close()
 	}
-	if a.jobs != nil {
-		a.jobs.Close()
-	}
+	a.background.close()
 	if a.persist != nil {
 		a.persist.close()
 	}

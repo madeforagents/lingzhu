@@ -9,10 +9,7 @@ import (
 
 // authorizeTool checks a tool request and asks the user when the rules do.
 func (a *App) authorizeTool(ctx context.Context, convID uint64, req permission.Request) error {
-	a.rulesMu.Lock()
-	saved := append([]permission.Rule(nil), a.savedRules...)
-	a.rulesMu.Unlock()
-	effect := permission.Check(permission.Defaults(), saved, req)
+	effect := a.ruleBook.check(req)
 	switch effect {
 	case permission.Allow:
 		return nil
@@ -37,9 +34,7 @@ func (a *App) rememberRules(rules []permission.Rule) {
 	if len(rules) == 0 {
 		return
 	}
-	a.rulesMu.Lock()
-	a.savedRules = append(a.savedRules, rules...)
-	a.rulesMu.Unlock()
+	a.ruleBook.remember(rules)
 	if a.store == nil {
 		return
 	}
@@ -51,22 +46,12 @@ func (a *App) rememberRules(rules []permission.Rule) {
 
 // savedRulesSnapshot returns the remembered approvals.
 func (a *App) savedRulesSnapshot() []permission.Rule {
-	a.rulesMu.Lock()
-	defer a.rulesMu.Unlock()
-	return append([]permission.Rule(nil), a.savedRules...)
+	return a.ruleBook.snapshot()
 }
 
 // deleteSavedRule forgets one remembered approval, in memory and in the database.
 func (a *App) deleteSavedRule(action, resource string) {
-	a.rulesMu.Lock()
-	kept := a.savedRules[:0]
-	for _, rule := range a.savedRules {
-		if rule.Action != action || rule.Resource != resource {
-			kept = append(kept, rule)
-		}
-	}
-	a.savedRules = kept
-	a.rulesMu.Unlock()
+	a.ruleBook.delete(action, resource)
 	if a.store != nil {
 		if err := a.store.DeletePermissionRule(action, resource); err != nil {
 			a.settingsErr = a.text.ErrSaveSettings() + err.Error()

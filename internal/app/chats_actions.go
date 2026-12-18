@@ -282,7 +282,7 @@ func (a *App) deleteChatForever(id uint64) {
 	target := a.chats[idx]
 	target.Stop()
 	a.clearGoal(id)
-	a.dropSubagentChildren(id)
+	a.subagents.DropChildren(id)
 	a.queues.Clear(id)
 	a.dropDraftSave(id)
 	a.forgetAttention(id)

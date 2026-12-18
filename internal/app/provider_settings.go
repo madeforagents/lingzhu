@@ -156,16 +156,3 @@ func (a *App) disconnectProviderForm(id string) (providerForm, bool) {
 	a.clearProviderStatus(id)
 	return a.providerFormFor(id), true
 }
-
-// setProviderStatus records a provider's current refresh state.
-func (a *App) setProviderStatus(id string, loading bool, message string) {
-	if a.providerStatus == nil {
-		a.providerStatus = map[string]providerStatus{}
-	}
-	a.providerStatus[id] = providerStatus{loading: loading, err: message}
-}
-
-// clearProviderStatus forgets a provider's refresh state.
-func (a *App) clearProviderStatus(id string) {
-	delete(a.providerStatus, id)
-}

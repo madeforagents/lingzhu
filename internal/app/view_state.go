@@ -30,6 +30,17 @@ const (
 	scopeAll          = scopeConversation | scopeSidebar | scopeSettings | scopeMCP | scopePreferences | scopePermission | scopeQuestion | scopeSecret | scopeCopy
 )
 
+// promptViewState holds the fields the permission, question and secret dialogs show.
+type promptViewState struct {
+	permissionOpen *ui.Signal[bool]
+	questionOpen   *ui.Signal[bool]
+	questionCustom *ui.Signal[string]
+	secretOpen     *ui.Signal[bool]
+	secretValue    *ui.Signal[string]
+	secretReveal   *ui.Signal[bool]
+	secretSeen     *secretPrompt
+}
+
 // viewState is what the view keeps across changes: drafts, scroll positions, markdown state, and the dialogs' fields.
 type viewState struct {
 	// language rebuilds the interface's wording when it changes.
@@ -87,13 +98,8 @@ type viewState struct {
 
 	appearanceOpen  *ui.Signal[bool]
 	preferencesOpen *ui.Signal[bool]
-	permissionOpen  *ui.Signal[bool]
-	questionOpen    *ui.Signal[bool]
-	questionCustom  *ui.Signal[string]
-	secretOpen      *ui.Signal[bool]
-	secretValue     *ui.Signal[string]
-	secretReveal    *ui.Signal[bool]
-	secretSeen      *secretPrompt
+	// promptViewState holds the permission, question and secret dialog state.
+	promptViewState
 	// theme is the appearance theme's name, watched by the window root.
 	theme *ui.Signal[string]
 	// rename holds the rename dialog's open state, draft and conversation.

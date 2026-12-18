@@ -178,7 +178,7 @@ func TestBackgroundTasksStop(t *testing.T) {
 	conv.Messages = []*agent.Message{{ID: 1, Role: agent.RoleUser, Text: "hi", Done: true}}
 	manager := job.NewManager(nil, nil)
 	defer manager.Close()
-	a.jobs = manager
+	a.background.manager = manager
 	spec := job.Spec{ConversationID: conv.ID, Command: backgroundCommand()}
 	run, err := job.NewRun(spec)
 	if err != nil {

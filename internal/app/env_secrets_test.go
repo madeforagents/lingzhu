@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"lingzhu/internal/assistant/agent"
+	envsecrets "lingzhu/internal/workspace/secrets"
 	"lingzhu/internal/workspace/tool"
 
 	"github.com/egoist/mygo/ui"
@@ -42,10 +43,10 @@ func (v *fakeSecretVault) Delete(scope, project, name string) error {
 // Secrets are listed by name and scope, injected by workspace, scrubbed, and retired after rotation.
 func TestEnvSecretsStorePromptAndRedaction(t *testing.T) {
 	a := New()
-	a.envVault = &fakeSecretVault{values: map[string]string{}}
+	a.secrets.SetVault(&fakeSecretVault{values: map[string]string{}})
 	workspace := t.TempDir()
-	project := secretProjectKey(workspace)
-	otherProject := secretProjectKey(t.TempDir())
+	project := envsecrets.ProjectKey(workspace)
+	otherProject := envsecrets.ProjectKey(t.TempDir())
 	if err := a.saveEnvSecret("global", "", "TOKEN", "global_secret_123"); err != nil {
 		t.Fatal(err)
 	}
@@ -100,13 +101,13 @@ func TestEnvSecretsStorePromptAndRedaction(t *testing.T) {
 // request_secret goes through the runtime, stores the secret, skips existing ones and feeds shell.
 func TestToolRuntimeRequestSecret(t *testing.T) {
 	a := newTestApp(t)
-	a.envVault = &fakeSecretVault{values: map[string]string{}}
+	a.secrets.SetVault(&fakeSecretVault{values: map[string]string{}})
 	conv := a.current()
 	conv.Workspace = t.TempDir()
 	var seen tool.SecretRequest
 	a.secretAnswer = func(req tool.SecretRequest) (tool.SecretResult, error) {
 		seen = req
-		if err := a.saveEnvSecret("project", secretProjectKey(conv.Workspace), req.Name, "sk_live_12345678"); err != nil {
+		if err := a.saveEnvSecret("project", envsecrets.ProjectKey(conv.Workspace), req.Name, "sk_live_12345678"); err != nil {
 			return tool.SecretResult{}, err
 		}
 		return tool.SecretResult{Name: req.Name, Scope: "project", Status: tool.SecretStatusSet}, nil
@@ -157,9 +158,9 @@ func TestToolRuntimeRequestSecret(t *testing.T) {
 func TestSecretDialogSaveAndDismiss(t *testing.T) {
 	a := New()
 	vault := &fakeSecretVault{values: map[string]string{}}
-	a.envVault = vault
+	a.secrets.SetVault(vault)
 	workspace := t.TempDir()
-	prompt := newSecretPrompt(tool.SecretRequest{Name: "API_KEY", Reason: "For the demo", Scope: "project"}, secretProjectKey(workspace))
+	prompt := newSecretPrompt(tool.SecretRequest{Name: "API_KEY", Reason: "For the demo", Scope: "project"}, envsecrets.ProjectKey(workspace))
 	prompt.convID = a.current().ID
 	a.secret.Enqueue(prompt)
 	a.touch()
@@ -189,7 +190,7 @@ func TestSecretDialogSaveAndDismiss(t *testing.T) {
 	if result.err != nil || result.result.Status != tool.SecretStatusSet || result.result.Scope != "project" {
 		t.Fatalf("save result %+v err %v", result.result, result.err)
 	}
-	if got, _ := vault.Load("project", secretProjectKey(workspace), "API_KEY"); got != "sk_test_12345678" {
+	if got, _ := vault.Load("project", envsecrets.ProjectKey(workspace), "API_KEY"); got != "sk_test_12345678" {
 		t.Errorf("vault value %q", got)
 	}
 	if a.secret.Current() != nil || a.view.secretValue.Peek() != "" {
@@ -199,7 +200,7 @@ func TestSecretDialogSaveAndDismiss(t *testing.T) {
 		t.Errorf("redacted %q", got)
 	}
 
-	dismissPrompt := newSecretPrompt(tool.SecretRequest{Name: "OTHER_KEY", Scope: "global"}, secretProjectKey(workspace))
+	dismissPrompt := newSecretPrompt(tool.SecretRequest{Name: "OTHER_KEY", Scope: "global"}, envsecrets.ProjectKey(workspace))
 	dismissPrompt.convID = a.current().ID
 	a.secret.Enqueue(dismissPrompt)
 	a.touch()
@@ -243,7 +244,7 @@ func TestSecretScopeToggle(t *testing.T) {
 // Background command output saved through the job store is scrubbed too.
 func TestJobStoreRedactsOutput(t *testing.T) {
 	a := newTestAppWithStore(t)
-	a.envVault = &fakeSecretVault{values: map[string]string{}}
+	a.secrets.SetVault(&fakeSecretVault{values: map[string]string{}})
 	if err := a.saveEnvSecret("global", "", "API_KEY", "sk_live_12345678"); err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"lingzhu/internal/assistant/agent"
+	subagentcore "lingzhu/internal/assistant/subagent"
 	"lingzhu/internal/workspace/tool"
 )
 
@@ -80,18 +81,16 @@ func TestCancelBackgroundSubagent(t *testing.T) {
 	a := newTestApp(t)
 	parent := a.current()
 	cancelled := false
-	rec := &backgroundSubagent{
-		id: "sub_quiet", parentID: parent.ID, description: "look", task: "look around",
-		cancel: func() { cancelled = true },
+	rec := &subagentcore.Background{
+		ID: "sub_quiet", ParentID: parent.ID, Description: "look", Task: "look around",
+		Cancel: func() { cancelled = true },
 	}
-	a.subagentMu.Lock()
-	a.subagents = map[string]*backgroundSubagent{rec.id: rec}
-	a.subagentMu.Unlock()
-	if got := a.cancelSubagent(parent, rec.id); got != tool.OutcomeCancelled {
+	a.subagents.Track(rec)
+	if got := a.cancelSubagent(parent, rec.ID); got != tool.OutcomeCancelled {
 		t.Fatalf("cancel outcome %v", got)
 	}
-	if !cancelled || !rec.quiet {
-		t.Fatalf("cancelled %v quiet %v", cancelled, rec.quiet)
+	if !cancelled || !rec.Quiet {
+		t.Fatalf("cancelled %v quiet %v", cancelled, rec.Quiet)
 	}
 	a.subagentDone(rec, "", context.Canceled)
 	for _, m := range parent.Messages {
@@ -99,11 +98,11 @@ func TestCancelBackgroundSubagent(t *testing.T) {
 			t.Errorf("quiet cancel still reported a notice %q", m.Text)
 		}
 	}
-	if got := a.cancelSubagent(parent, rec.id); got != tool.OutcomeFinished {
+	if got := a.cancelSubagent(parent, rec.ID); got != tool.OutcomeFinished {
 		t.Errorf("second cancel outcome %v, want finished", got)
 	}
 	other := &agent.Conversation{ID: parent.ID + 1}
-	if got := a.cancelSubagent(other, rec.id); got != tool.OutcomeMissing {
+	if got := a.cancelSubagent(other, rec.ID); got != tool.OutcomeMissing {
 		t.Errorf("foreign cancel outcome %v, want missing", got)
 	}
 	if got := a.cancelSubagent(parent, "sub_unknown"); got != tool.OutcomeMissing {
@@ -126,11 +125,11 @@ func TestSubagentFollowUp(t *testing.T) {
 		t.Fatalf("reply %q names no session", out)
 	}
 	id, _, _ := strings.Cut(rest, ")")
-	child := a.children[id]
+	child := a.subagents.Child(parent.ID, id)
 	if child == nil {
 		t.Fatalf("no child kept under %s", id)
 	}
-	before := len(child.conv.Messages)
+	before := len(child.Messages)
 	out, err = handler(context.Background(), tool.SubagentRequest{Task: "and then?", SessionID: id})
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +137,7 @@ func TestSubagentFollowUp(t *testing.T) {
 	if !strings.Contains(out, "sessionID: "+id) {
 		t.Errorf("follow-up reply %q", out)
 	}
-	if len(child.conv.Messages) <= before {
+	if len(child.Messages) <= before {
 		t.Error("follow-up did not continue the same conversation")
 	}
 	other := &agent.Conversation{ID: parent.ID + 1}

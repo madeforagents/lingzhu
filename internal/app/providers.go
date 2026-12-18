@@ -19,96 +19,10 @@ func newLister() modelLister {
 	return provider.Lister{HTTP: &http.Client{Timeout: 20 * time.Second}}
 }
 
-// providerKeySet reports whether a provider has a key.
-func (a *App) providerKeySet(id string) bool {
-	return a.keys[id] != ""
-}
-
-// firstProviderID is the first configured provider, or empty.
-func (a *App) firstProviderID() string {
-	if len(a.providers) == 0 {
-		return ""
-	}
-	return a.providers[0].ID
-}
-
-// providerByID returns a configured provider.
-func (a *App) providerByID(id string) (provider.Config, bool) {
-	for _, cfg := range a.providers {
-		if cfg.ID == id {
-			return cfg, true
-		}
-	}
-	return provider.Config{}, false
-}
-
-// replaceProvider adds or replaces a configured provider.
-func (a *App) replaceProvider(next provider.Config) {
-	for i, cfg := range a.providers {
-		if cfg.ID == next.ID {
-			a.providers[i] = next
-			return
-		}
-	}
-	a.providers = append(a.providers, next)
-}
-
-// removeProvider forgets a configured provider.
-func (a *App) removeProvider(id string) {
-	out := a.providers[:0]
-	for _, cfg := range a.providers {
-		if cfg.ID == id {
-			continue
-		}
-		out = append(out, cfg)
-	}
-	a.providers = out
-}
-
 // modelOption is one choice of the conversation model.
 type modelOption struct {
 	Ref   provider.Ref
 	Label string
-}
-
-// modelOptions lists every model the configured providers offer.
-func (a *App) modelOptions() []modelOption {
-	var out []modelOption
-	seen := map[provider.Ref]bool{}
-	add := func(cfg provider.Config, model provider.Model) {
-		ref := provider.Ref{Provider: cfg.ID, Model: model.ID}
-		if ref.Model == "" || model.Disabled || seen[ref] {
-			return
-		}
-		seen[ref] = true
-		name := model.Name
-		if name == "" {
-			name = model.ID
-		}
-		providerName := cfg.Name
-		if providerName == "" {
-			providerName = cfg.ID
-		}
-		out = append(out, modelOption{Ref: ref, Label: providerName + " · " + name})
-	}
-	for _, preset := range provider.Presets() {
-		cfg, ok := a.providerByID(string(preset.ID))
-		if !ok {
-			continue
-		}
-		for _, model := range cfg.Models {
-			add(cfg, model)
-		}
-	}
-	for _, cfg := range a.providers {
-		if cfg.Preset != provider.Custom {
-			continue
-		}
-		for _, model := range cfg.Models {
-			add(cfg, model)
-		}
-	}
-	return out
 }
 
 // loadLastModel reads the model the user chose last.
@@ -142,27 +56,6 @@ func (a *App) rememberModel(ref provider.Ref) {
 	}
 }
 
-// availableModel reports whether a configured provider still offers ref.
-func (a *App) availableModel(ref provider.Ref) bool {
-	if ref.Provider == "" || ref.Model == "" {
-		return false
-	}
-	cfg, ok := a.providerByID(ref.Provider)
-	if !ok {
-		return false
-	}
-	model, ok := cfg.Model(ref.Model)
-	return ok && !model.Disabled
-}
-
-// firstModelRef is the model a conversation without a choice uses.
-func (a *App) firstModelRef() provider.Ref {
-	if options := a.modelOptions(); len(options) > 0 {
-		return options[0].Ref
-	}
-	return provider.Ref{}
-}
-
 // loadProviderState reads the configured providers and the API keys.
 func (a *App) loadProviderState() {
 	providers, err := a.store.LoadProviders()
@@ -187,5 +80,5 @@ func (a *App) loadProviderState() {
 		a.loadErr = a.text.ErrLoadSettings() + err.Error()
 		return
 	}
-	a.savedRules = rules
+	a.ruleBook.load(rules)
 }

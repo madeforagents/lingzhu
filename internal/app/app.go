@@ -8,15 +8,16 @@ import (
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/assistant/convqueue"
 	goalcore "lingzhu/internal/assistant/goal"
-	"lingzhu/internal/assistant/pending"
 	"lingzhu/internal/assistant/permission"
 	"lingzhu/internal/assistant/provider"
+	subagentcore "lingzhu/internal/assistant/subagent"
 	"lingzhu/internal/locales"
 	"lingzhu/internal/storage/store"
 	"lingzhu/internal/workspace/instructions"
 	"lingzhu/internal/workspace/job"
 	"lingzhu/internal/workspace/mcp"
 	"lingzhu/internal/workspace/openapp"
+	envsecrets "lingzhu/internal/workspace/secrets"
 	"lingzhu/internal/workspace/tool"
 
 	"github.com/egoist/mygo"
@@ -27,19 +28,20 @@ type App struct {
 	// Win is the window the view draws into, set once NewWindow returns. The title bar's buttons call it, and it is nil in tests.
 	Win *mygo.Window
 
-	// Application state: the conversations, the chosen one, the providers and the API keys.
+	// providerState holds the configured providers, API keys, refresh status and last model.
+	providerState
+	// ruleBook holds remembered tool approvals.
+	ruleBook
+	// preferenceState holds saved interface and behavior preferences.
+	preferenceState
+	// Application state: the conversations and the chosen one.
 	chats    []*agent.Conversation
 	selected string
 	nextID   uint64
 	dataDir  string
 	store    *store.Store
 	// instr caches each workspace's AGENTS.md files and watches them.
-	instr          *instructions.Cache
-	providers      []provider.Config
-	keys           map[string]string
-	providerStatus map[string]providerStatus
-	rulesMu        sync.Mutex
-	savedRules     []permission.Rule
+	instr *instructions.Cache
 	// queues holds queued prompts, steers and background notices by conversation.
 	queues *convqueue.Queue
 	// events orders and coalesces background results for the UI thread.
@@ -48,33 +50,22 @@ type App struct {
 	persist *persistQueue
 	// queueEditStash keeps a draft replaced when a queued prompt is edited, restored after that prompt is sent.
 	queueEditStash map[uint64]string
-	// jobs runs shell commands in the background and reports each one to its conversation.
-	jobs *job.Manager
+	// background runs shell commands in the background and reports each one to its conversation.
+	background backgroundJobs
 	// mcp holds the configured MCP servers' connections; mcpConfigs is what the settings edit.
 	mcp        *mcp.Manager
 	mcpConfigs []mcp.Config
-	// subagents tracks background subagents by session id.
-	subagentMu sync.Mutex
-	subagents  map[string]*backgroundSubagent
-	// finishedSubagents remembers reported background subagents by parent, so cancel can tell finished from unknown.
-	finishedSubagents map[string]uint64
-	// children keeps subagent conversations by session id so a task can continue the same subagent.
-	children map[string]*subChild
+	// subagents tracks delegated runs and child conversations.
+	subagents *subagentcore.Registry
 	// nativeUnsupported remembers provider and model pairs that refused native compaction.
 	nativeMu          sync.Mutex
 	nativeUnsupported map[string]bool
 	// goals holds each conversation's goal loop state and waits.
 	goals goalcore.Tracker
-	// permission, question and secret hold the requests waiting for the user, one at a time.
-	permission pending.Queue[permissionPrompt]
-	question   pending.Queue[questionPrompt]
-	secret     pending.Queue[secretPrompt]
-	// envVault stores environment secret values; envSecrets keeps their metadata and snapshots cache resolved values.
-	envVault        envSecretVault
-	secretsMu       sync.Mutex
-	envSecrets      []store.EnvSecret
-	retiredSecrets  map[string][]tool.SecretValue
-	secretSnapshots map[string]envSecretSnapshot
+	// promptQueues holds permission, question and secret requests waiting for the user.
+	promptQueues
+	// secrets stores environment secret values and metadata, caching resolved snapshots.
+	secrets *envsecrets.Manager
 	// drafts holds each conversation's pending draft write.
 	drafts map[uint64]*draftSave
 	// histories holds each conversation's sent prompts for up/down recall.
@@ -93,29 +84,15 @@ type App struct {
 	defaultWorkspace string
 	// recentWorkspaces are the folders the workspace menu lists, newest first.
 	recentWorkspaces []string
-	// lastModel is the model the user chose last, which conversations without one start from.
-	lastModel provider.Ref
-	// themes, timeline style and timeline places are view preferences.
-	timelineStyle string
-	// timelinePlaces remembers each conversation's first visible row key, with pendingPlace writes debounced.
-	timelinePlaces map[uint64]string
-	placeSaves     map[uint64]*placeSave
-	// themeVariant names the appearance theme; empty is the default warm theme.
-	themeVariant string
-	// searchProviderName chooses web search: auto, exa or tavily.
-	searchProviderName string
+	// timelinePlaces and preference settings live in preferenceState.
 	// permissionAnswer answers requests without a window, as tests do.
 	permissionAnswer func(permission.Request) permission.Decision
 	// questionAnswer answers the question tool without a window, as tests do.
 	questionAnswer func([]tool.QuestionPrompt) ([][]string, error)
 	// secretAnswer answers request_secret without a window, as tests do.
 	secretAnswer func(tool.SecretRequest) (tool.SecretResult, error)
-	// notifications says whether desktop notifications may show; notify hands one to the system, as tests replace.
-	notifications bool
-	notify        func(desktopNotification)
-	// notificationsBlocked says the system refused notifications, so the preferences can explain it.
-	notificationsBlocked bool
-	// focused reports whether the window is in front, as tests replace.
+	// notify hands desktop notifications to the system, as tests replace.
+	notify  func(desktopNotification)
 	focused func() bool
 	// attention counts the conversations whose replies finished while the window was away.
 	attention map[uint64]bool
@@ -149,27 +126,24 @@ type App struct {
 // New starts with one empty conversation, in the source language until Load follows the system's.
 func New() *App {
 	a := &App{
-		view:           newViewState(),
-		keys:           map[string]string{},
-		providerStatus: map[string]providerStatus{},
-		lister:         newLister(),
-		openAppLaunch:  openapp.Open,
-		catalogFetch:   fetchCatalog,
-		drafts:         map[uint64]*draftSave{},
-		queueEditStash: map[uint64]string{},
-		timelinePlaces: map[uint64]string{},
-		placeSaves:     map[uint64]*placeSave{},
-		outputs:        map[string]string{},
-		notifications:  true,
-		timelineStyle:  timelineGrouped,
-		envVault:       credentialEnvVault{},
+		view:            newViewState(),
+		providerState:   newProviderState(),
+		preferenceState: newPreferenceState(),
+		lister:          newLister(),
+		openAppLaunch:   openapp.Open,
+		catalogFetch:    fetchCatalog,
+		drafts:          map[uint64]*draftSave{},
+		queueEditStash:  map[uint64]string{},
+		outputs:         map[string]string{},
+		subagents:       subagentcore.NewRegistry(),
 	}
 	a.notify = a.showDesktopNotification
+	a.secrets = envsecrets.New(credentialEnvVault{}, a.persistEnvSecrets)
 	a.focused = func() bool { return a.Win == nil || a.Win.IsFocused() }
 	a.queues = convqueue.NewQueue(a.send, a.wake, a.saveQueues, a.conversation, func() bool { return a.closed })
 	a.events = newEventQueue(eventDelay, a.deliverEvents)
 	a.persist = newPersistQueue(a.writePersistBatch, a.reportPersistError)
-	a.jobs = job.NewManager(nil, a.backgroundDone)
+	a.background.manager = job.NewManager(nil, a.backgroundDone)
 	a.useLanguage("")
 	a.newChat()
 	return a
@@ -191,8 +165,8 @@ func (a *App) Load() {
 	}
 	if a.store != nil {
 		a.loadEnvSecrets()
-		a.jobs = job.NewManager(a.jobStore(), a.backgroundDone)
-		a.jobs.Recover()
+		a.background.manager = job.NewManager(a.jobStore(), a.backgroundDone)
+		a.background.manager.Recover()
 	}
 	if a.instr == nil {
 		a.instr = instructions.NewCache(a.dataDir)
