@@ -36,8 +36,8 @@ type Env struct {
 	SecretEnv func() map[string]string
 	// SecretRedact scrubs configured secret values from text.
 	SecretRedact func(string) string
-	// Nested returns the instruction text for the directory holding a read path, the first time this run reads under that directory.
-	Nested func(path string) string
+	// Nested returns the instruction text and files for the directory holding a read path, the first time this run reads under that directory.
+	Nested func(path string) (string, []string)
 	// Backup remembers a file's content and mode before this call changes it, so the change can be undone.
 	Backup func(path string, existed bool, mode os.FileMode, body string) error
 	// Search finds web pages for the websearch tool.
@@ -78,7 +78,7 @@ type Runtime struct {
 	saveOutput     func(string) (string, error)
 	authorize      func(context.Context, permission.Request) error
 	plan           bool
-	nested         func(path string) string
+	nested         func(path string) (string, []string)
 	backup         func(conversationID uint64, toolCallID, path string, existed bool, mode os.FileMode, body string) error
 	search         SearchProvider
 	skill          func(id string) (string, bool)
@@ -190,6 +190,11 @@ func (r *Runtime) SetBackupHandler(fn func(conversationID uint64, toolCallID, pa
 
 // SetNestedInstructions lets the read tool prepend a directory's own instruction files the first time a run reads under it.
 func (r *Runtime) SetNestedInstructions(fn func(path string) string) {
+	r.nested = func(path string) (string, []string) { return fn(path), nil }
+}
+
+// SetNestedInstructionsWithFiles lets the read tool report which instruction files it loaded.
+func (r *Runtime) SetNestedInstructionsWithFiles(fn func(path string) (string, []string)) {
 	r.nested = fn
 }
 
@@ -379,9 +384,9 @@ func (r *Runtime) envFor(callID string) Env {
 	}
 	if r.nested != nil {
 		nested := r.nested
-		env.Nested = func(path string) string {
+		env.Nested = func(path string) (string, []string) {
 			if !r.markNested(path) {
-				return ""
+				return "", nil
 			}
 			return nested(path)
 		}

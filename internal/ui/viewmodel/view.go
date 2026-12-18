@@ -51,6 +51,9 @@ type Part struct {
 	OutputID    string
 	Truncated   bool
 	Outcome     string
+	Image       string
+	Images      []string
+	Loaded      []string
 	StartedAt   int64
 	CompletedAt int64
 }
@@ -143,6 +146,9 @@ func viewPart(part agent.Part) Part {
 		OutputID:    part.OutputID,
 		Truncated:   part.Truncated,
 		Outcome:     part.Outcome,
+		Image:       part.Image,
+		Images:      append([]string(nil), part.Images...),
+		Loaded:      append([]string(nil), part.Loaded...),
 		StartedAt:   part.StartedAt,
 		CompletedAt: part.CompletedAt,
 	}

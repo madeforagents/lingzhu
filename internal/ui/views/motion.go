@@ -15,8 +15,12 @@ var (
 	flightAnimation = ui.Animation{
 		Spring: ui.SpringOptions{Duration: 380 * time.Millisecond, Bounce: 0},
 	}
-	fadeAnimation = ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut}
+	fadeAnimation  = ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut}
+	panelAnimation = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
 )
+
+// panelTransition opens and closes a disclosure body by growing and shrinking its room.
+var panelTransition = &ui.Transition{Animation: panelAnimation}
 
 // flightKey names one sent message's flight from the composer to the timeline.
 type flightKey struct {

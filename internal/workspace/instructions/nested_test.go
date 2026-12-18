@@ -30,6 +30,10 @@ func TestNestedChain(t *testing.T) {
 	if !strings.Contains(text, "sub rules") || !strings.Contains(text, "deep rules") {
 		t.Errorf("nested %q", text)
 	}
+	_, files := cache.NestedWithFiles(dir, filepath.Join(dir, "sub", "deep", "file.go"))
+	if len(files) != 2 || !strings.HasSuffix(files[0], filepath.Join("sub", "AGENTS.md")) || !strings.HasSuffix(files[1], filepath.Join("sub", "deep", "AGENTS.md")) {
+		t.Errorf("nested files %q", files)
+	}
 	if strings.Contains(text, "root rules") {
 		t.Errorf("workspace file repeated in nested %q", text)
 	}

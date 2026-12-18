@@ -46,14 +46,13 @@ func TestToolCard(t *testing.T) {
 		}
 	}
 	if tt.HasText("package main") {
-		t.Fatalf("output shows while the row is closed: %q", tt.Texts())
+		t.Fatalf("output shows while the summary is closed: %q", tt.Texts())
 	}
 	if err := tt.Click("读取 main.go"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	if !tt.HasText("package main") {
-		t.Errorf("no output after opening in %q", tt.Texts())
+	if tt.HasText("package main") {
+		t.Errorf("the read call still opens its raw output in %q", tt.Texts())
 	}
 }
 
@@ -86,23 +85,26 @@ func TestToolDiff(t *testing.T) {
 	}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText("编辑 1 个文件") {
+	if !tt.HasText(a.text.ToolGroupEdit()) || !tt.HasText("main.go") {
 		t.Fatalf("no summary in %q", tt.Texts())
 	}
-	if err := tt.Click("编辑 1 个文件"); err != nil {
+	if err := tt.Click("main.go"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(250 * time.Millisecond)
 	if !tt.HasText("+1") || !tt.HasText("−1") {
 		t.Errorf("no change counts in %q", tt.Texts())
 	}
-	if tt.HasExactText("old") || tt.HasExactText("new") {
-		t.Fatalf("diff shows while the row is closed: %q", tt.Texts())
+	if tt.HasText("old") || tt.HasText("new") {
+		t.Fatalf("diff shows while the file card is closed: %q", tt.Texts())
 	}
-	if err := tt.Click("编辑 main.go"); err != nil {
-		t.Fatal(err)
+	card, ok := tt.AccessByRole(ui.RoleDisclosure, "main.go")
+	if !ok {
+		t.Fatalf("no file card trigger in %q", tt.Texts())
 	}
-	if !tt.HasExactText("old") || !tt.HasExactText("new") {
+	tt.ClickAt(card.Bounds.Center())
+	tt.Frame()
+	if !tt.HasText("old") || !tt.HasText("new") {
 		t.Errorf("no diff after opening in %q", tt.Texts())
 	}
 }
@@ -124,14 +126,17 @@ func TestToolDiffWhileRunning(t *testing.T) {
 	if !tt.HasText(a.text.Working()) {
 		t.Fatalf("no working status in %q", tt.Texts())
 	}
-	if err := tt.Click("编辑 1 个文件"); err != nil {
+	if err := tt.Click("main.go"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(250 * time.Millisecond)
-	if err := tt.Click("编辑 main.go"); err != nil {
-		t.Fatal(err)
+	card, ok := tt.AccessByRole(ui.RoleDisclosure, "main.go")
+	if !ok {
+		t.Fatalf("no file card trigger in %q", tt.Texts())
 	}
-	if !tt.HasExactText("new") {
+	tt.ClickAt(card.Bounds.Center())
+	tt.Frame()
+	if !tt.HasText("new") {
 		t.Errorf("no diff while the call runs in %q", tt.Texts())
 	}
 }

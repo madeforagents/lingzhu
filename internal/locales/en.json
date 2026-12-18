@@ -214,7 +214,9 @@
   "toolWrite": "Write",
   "toolShell": "Shell",
   "toolWebFetch": "Fetch",
-  "toolWebSearch": "Search",
+  "toolWebSearch": "Search web",
+  "toolLoaded": "Loaded",
+  "toolLoadedKind": "skill",
   "toolSkill": "Skill",
   "toolSubagent": "Subagent",
   "toolMCP": "MCP",
@@ -278,6 +280,43 @@
   },
   "toolTimeout": "timed out",
   "toolOutputTruncated": "truncated",
+  "toolOutputTooLarge": "Output too large ({size})",
+  "@toolOutputTooLarge": {
+    "description": "Says a shell output is too large to show inline, naming its size.",
+    "placeholders": {
+      "size": { "type": "String", "example": "1.2 MB" }
+    }
+  },
+  "toolMatchesOne": "{n} match",
+  "@toolMatchesOne": {
+    "description": "How many matches a search found.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolMatchesOther": "{n} matches",
+  "@toolMatchesOther": {
+    "description": "How many matches a search found.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolFileCreated": "Created",
+  "toolFileDeleted": "Deleted",
+  "diffUnchangedLines": "… {n} unchanged lines",
+  "@diffUnchangedLines": {
+    "description": "The count of unchanged lines folded between diff changes.",
+    "placeholders": {
+      "n": { "type": "int", "example": "12" }
+    }
+  },
+  "moreCount": "+{n} more",
+  "@moreCount": {
+    "description": "The action revealing more search results, naming how many remain.",
+    "placeholders": {
+      "n": { "type": "int", "example": "3" }
+    }
+  },
   "toolOutputKept": "Full output kept",
   "@toolOutputKept": {
     "description": "Says the app keeps the full output of a truncated tool call, in its database."
@@ -428,6 +467,7 @@
     }
   },
   "toolGroupRead": "Read",
+  "toolGroupExplore": "Explored",
   "toolGroupSearch": "Searched",
   "toolGroupEdit": "Edited",
   "toolGroupShell": "Ran",
@@ -464,22 +504,70 @@
   },
   "toolGroupCommandsNounOne": "command",
   "toolGroupCommandsNounOther": "commands",
-  "toolGroupTimesOne": "{n} time",
+  "toolGroupTimesOne": "{n} search",
   "@toolGroupTimesOne": {
     "description": "The number of searches in a tool group label.",
     "placeholders": {
       "n": { "type": "int", "example": "1" }
     }
   },
-  "toolGroupTimesOther": "{n} times",
+  "toolGroupTimesOther": "{n} searches",
   "@toolGroupTimesOther": {
     "description": "The number of searches in a tool group label.",
     "placeholders": {
       "n": { "type": "int", "example": "2" }
     }
   },
-  "toolGroupTimesNounOne": "time",
-  "toolGroupTimesNounOther": "times",
+  "toolGroupTimesNounOne": "search",
+  "toolGroupTimesNounOther": "searches",
+  "toolGroupWebSearchesOne": "{n} web search",
+  "@toolGroupWebSearchesOne": {
+    "description": "The number of web searches in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupWebSearchesOther": "{n} web searches",
+  "@toolGroupWebSearchesOther": {
+    "description": "The number of web searches in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupWebSearchesNounOne": "web search",
+  "toolGroupWebSearchesNounOther": "web searches",
+  "toolGroupPagesOne": "{n} page",
+  "@toolGroupPagesOne": {
+    "description": "The number of fetched pages in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupPagesOther": "{n} pages",
+  "@toolGroupPagesOther": {
+    "description": "The number of fetched pages in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupPagesNounOne": "page",
+  "toolGroupPagesNounOther": "pages",
+  "toolGroupSkillsOne": "{n} skill",
+  "@toolGroupSkillsOne": {
+    "description": "The number of skills loaded in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupSkillsOther": "{n} skills",
+  "@toolGroupSkillsOther": {
+    "description": "The number of skills loaded in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupSkillsNounOne": "skill",
+  "toolGroupSkillsNounOther": "skills",
   "toolGroupToolsOne": "{n} tool",
   "@toolGroupToolsOne": {
     "description": "The number of other tools in a tool group label.",

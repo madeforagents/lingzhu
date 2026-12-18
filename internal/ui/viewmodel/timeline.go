@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"lingzhu/internal/assistant/agent"
@@ -137,6 +138,15 @@ func Signature(conv *agent.Conversation, separate bool) uint64 {
 			mixString(part.ErrorKind)
 			mixString(part.OutputID)
 			mixString(part.Outcome)
+			mixString(part.Image)
+			mix(uint64(len(part.Images)))
+			for _, image := range part.Images {
+				mixString(image)
+			}
+			mix(uint64(len(part.Loaded)))
+			for _, path := range part.Loaded {
+				mixString(path)
+			}
 			if part.Truncated {
 				mix(7)
 			}
@@ -530,75 +540,200 @@ func FileGroupLabel(names []string, text locales.Messages) string {
 	if len(names) == 0 {
 		return text.ToolGroupEdit()
 	}
-	if len(names) > 3 {
+	if len(names) > 2 {
 		return text.ToolGroupEdit() + " " + GroupFiles(len(names), text)
 	}
 	return text.ToolGroupEdit() + " " + strings.Join(names, ", ")
 }
 
-// ToolGroupLabel names a group by what it did: "Ran 2 commands · Read 3 files". Changes and commands name it before reads.
+// ToolGroupLabel names a group by what it did: "Ran 2 commands · Read 3 files".
 func ToolGroupLabel(tools []PartRef, text locales.Messages) string {
-	edits, reads, searches, shells, others := ToolGroupCounts(tools)
+	return LabelForTools(tools, text).Text
+}
+
+// toolFacts gathers what a run of calls did, by OpenCode's activity categories.
+type toolFacts struct {
+	editPaths   []string
+	readPaths   []string
+	searches    int
+	webSearches int
+	pages       int
+	skills      int
+	shells      int
+	used        []string
+	hasEdit     bool
+	hasRead     bool
+}
+
+// collectToolFacts classifies a run's calls without counting a path twice.
+func collectToolFacts(tools []PartRef, text locales.Messages) toolFacts {
+	var facts toolFacts
+	edited := map[string]bool{}
+	read := map[string]bool{}
+	used := map[string]bool{}
+	for _, tool := range tools {
+		part := tool.Part
+		if part.Type != PartTool {
+			continue
+		}
+		name := part.Tool
+		switch name {
+		case "read":
+			facts.hasRead = true
+			if path := InputValue(part.Input, "path"); path != "" {
+				clean := filepath.Clean(path)
+				if !read[clean] {
+					read[clean] = true
+					facts.readPaths = append(facts.readPaths, clean)
+				}
+			}
+		case "edit", "write", "patch", "apply_patch", "multiedit":
+			facts.hasEdit = true
+			path := InputValue(part.Input, "path")
+			if path == "" && part.Diff != "" {
+				path, _, _ = DiffStats(part.Diff)
+			}
+			if path != "" {
+				clean := filepath.Clean(path)
+				if !edited[clean] {
+					edited[clean] = true
+					facts.editPaths = append(facts.editPaths, clean)
+				}
+			}
+		case "shell", "bash":
+			facts.shells++
+		case "websearch":
+			facts.webSearches++
+		case "webfetch":
+			facts.pages++
+		case "skill":
+			facts.skills++
+		case "glob", "grep", "list", "search", "tool_search", "opencode_session_search", "opencode_models":
+			facts.searches++
+		default:
+			title := groupToolTitle(name, text)
+			if title != "" && !used[title] {
+				used[title] = true
+				facts.used = append(facts.used, title)
+			}
+		}
+	}
+	return facts
+}
+
+// groupToolTitle names one used tool in a group label.
+func groupToolTitle(name string, text locales.Messages) string {
+	if server, tool, ok := toolpkg.MCPServerOf(name); ok {
+		if tool != "" {
+			return server + "." + tool
+		}
+		return text.ToolMCP() + " " + server
+	}
+	return ToolLabel(name, text)
+}
+
+// editName returns the file name a group label uses for an edited path.
+func editName(path string) string {
+	name := filepath.Base(path)
+	if name == "." || name == string(filepath.Separator) {
+		return path
+	}
+	return name
+}
+
+// editClauses lists up to two edited file names, or counts more.
+func editClauses(facts toolFacts, text locales.Messages) []LabelClause {
+	if len(facts.editPaths) > 2 {
+		return []LabelClause{countClause("edit", len(facts.editPaths), GroupNounFiles(len(facts.editPaths), text))}
+	}
+	clauses := make([]LabelClause, len(facts.editPaths))
+	for i, path := range facts.editPaths {
+		clauses[i] = LabelClause{ID: "edit-file-" + path, Text: editName(path)}
+	}
+	return clauses
+}
+
+// exploreClauses lists reads, searches, web searches, pages and skills in OpenCode's order.
+func exploreClauses(facts toolFacts, text locales.Messages) []LabelClause {
+	var clauses []LabelClause
+	if n := len(facts.readPaths); n > 0 {
+		clauses = append(clauses, countClause("read", n, GroupNounFiles(n, text)))
+	}
+	if n := facts.searches; n > 0 {
+		clauses = append(clauses, countClause("search", n, GroupNounTimes(n, text)))
+	}
+	if n := facts.webSearches; n > 0 {
+		clauses = append(clauses, countClause("web-search", n, GroupNounWebSearches(n, text)))
+	}
+	if n := facts.pages; n > 0 {
+		clauses = append(clauses, countClause("page", n, GroupNounPages(n, text)))
+	}
+	if n := facts.skills; n > 0 {
+		clauses = append(clauses, countClause("skill", n, GroupNounSkills(n, text)))
+	}
+	return clauses
+}
+
+// usedClauses names each tool used by the group.
+func usedClauses(facts toolFacts) []LabelClause {
+	clauses := make([]LabelClause, len(facts.used))
+	for i, name := range facts.used {
+		clauses[i] = LabelClause{ID: "tool-" + name, Text: name}
+	}
+	return clauses
+}
+
+// LabelForTools models a run of tool calls as self-verbed cars, matching OpenCode's activity order.
+func LabelForTools(tools []PartRef, text locales.Messages) LabelModel {
+	facts := collectToolFacts(tools, text)
+	var cars []LabelCar
+	if len(facts.editPaths) > 0 || facts.hasEdit {
+		cars = append(cars, LabelCar{ID: "edit", Verb: text.ToolGroupEdit(), Clauses: editClauses(facts, text)})
+	}
+	if facts.shells > 0 {
+		cars = append(cars, LabelCar{ID: "shell", Verb: text.ToolGroupShell(), Clauses: []LabelClause{countClause("shell", facts.shells, GroupNounCommands(facts.shells, text))}})
+	}
+	if len(facts.used) > 0 {
+		cars = append(cars, LabelCar{ID: "other", Verb: text.ToolGroupUse(), Clauses: usedClauses(facts)})
+	}
+	explore := exploreClauses(facts, text)
+	if len(explore) > 0 || facts.hasRead {
+		verb := text.ToolGroupExplore()
+		if len(facts.readPaths) > 0 || facts.hasRead && len(explore) == 0 {
+			verb = text.ToolGroupRead()
+		}
+		cars = append(cars, LabelCar{ID: "explore", Verb: verb, Clauses: explore})
+	}
+	return LabelModel{Cars: cars, Text: labelText(cars, text)}
+}
+
+// labelText writes a car list as one line of text.
+func labelText(cars []LabelCar, text locales.Messages) string {
 	var phrases []string
-	if edits > 0 {
-		phrases = append(phrases, text.ToolGroupEdit()+" "+GroupFiles(edits, text))
-	} else if toolGroupHasKind(tools, toolpkg.KindEdit) {
-		phrases = append(phrases, text.ToolGroupEdit())
-	}
-	if shells > 0 {
-		phrases = append(phrases, text.ToolGroupShell()+" "+GroupCommands(shells, text))
-	}
-	if others > 0 {
-		phrases = append(phrases, text.ToolGroupUse()+" "+GroupTools(others, text))
-	}
-	if reads > 0 {
-		phrases = append(phrases, text.ToolGroupRead()+" "+GroupFiles(reads, text))
-	} else if toolGroupHasKind(tools, toolpkg.KindRead) {
-		phrases = append(phrases, text.ToolGroupRead())
-	}
-	if searches > 0 {
-		phrases = append(phrases, text.ToolGroupSearch()+" "+GroupTimes(searches, text))
+	for _, car := range cars {
+		phrase := car.Verb
+		if len(car.Clauses) > 0 {
+			parts := make([]string, len(car.Clauses))
+			for i, clause := range car.Clauses {
+				if clause.Count > 0 {
+					parts[i] = strconv.Itoa(clause.Count) + " " + clause.Noun
+				} else {
+					parts[i] = clause.Text
+				}
+			}
+			if phrase != "" {
+				phrase += " "
+			}
+			phrase += strings.Join(parts, ", ")
+		}
+		if phrase != "" {
+			phrases = append(phrases, phrase)
+		}
 	}
 	if len(phrases) == 0 {
 		return text.ToolOther()
 	}
 	return strings.Join(phrases, " · ")
-}
-
-// toolGroupHasKind reports whether a group contains a call of kind, even when its path is not known yet.
-func toolGroupHasKind(tools []PartRef, kind toolpkg.Kind) bool {
-	for _, tool := range tools {
-		if tool.Part.Type == PartTool && toolpkg.Describe(tool.Part.Tool).Kind == kind {
-			return true
-		}
-	}
-	return false
-}
-
-// LabelForTools models a run of tool calls as self-verbed cars, matching ToolGroupLabel's order.
-func LabelForTools(tools []PartRef, text locales.Messages) LabelModel {
-	edits, reads, searches, shells, others := ToolGroupCounts(tools)
-	var cars []LabelCar
-	if edits > 0 {
-		cars = append(cars, LabelCar{ID: "edit", Verb: text.ToolGroupEdit(), Clauses: []LabelClause{countClause("edit", edits, GroupNounFiles(edits, text))}})
-	} else if toolGroupHasKind(tools, toolpkg.KindEdit) {
-		cars = append(cars, LabelCar{ID: "edit", Verb: text.ToolGroupEdit()})
-	}
-	if shells > 0 {
-		cars = append(cars, LabelCar{ID: "shell", Verb: text.ToolGroupShell(), Clauses: []LabelClause{countClause("shell", shells, GroupNounCommands(shells, text))}})
-	}
-	if others > 0 {
-		cars = append(cars, LabelCar{ID: "other", Verb: text.ToolGroupUse(), Clauses: []LabelClause{countClause("other", others, GroupNounTools(others, text))}})
-	}
-	if reads > 0 {
-		cars = append(cars, LabelCar{ID: "read", Verb: text.ToolGroupRead(), Clauses: []LabelClause{countClause("read", reads, GroupNounFiles(reads, text))}})
-	} else if toolGroupHasKind(tools, toolpkg.KindRead) {
-		cars = append(cars, LabelCar{ID: "read", Verb: text.ToolGroupRead()})
-	}
-	if searches > 0 {
-		cars = append(cars, LabelCar{ID: "search", Verb: text.ToolGroupSearch(), Clauses: []LabelClause{countClause("search", searches, GroupNounTimes(searches, text))}})
-	}
-	return LabelModel{Cars: cars, Text: ToolGroupLabel(tools, text)}
 }
 
 // countClause names one count of the car, with the noun it rolls beside it.
@@ -620,7 +755,7 @@ func LabelForReads(names []string, text locales.Messages) LabelModel {
 // LabelForFiles models a run of file changes by their files, falling back to a count.
 func LabelForFiles(names []string, text locales.Messages) LabelModel {
 	car := LabelCar{ID: "file", Verb: text.ToolGroupEdit()}
-	if len(names) > 3 {
+	if len(names) > 2 {
 		car.Clauses = []LabelClause{countClause("files", len(names), GroupNounFiles(len(names), text))}
 	} else {
 		car.Clauses = nameClauses(names)
@@ -632,9 +767,6 @@ func LabelForFiles(names []string, text locales.Messages) LabelModel {
 func nameClauses(names []string) []LabelClause {
 	clauses := make([]LabelClause, len(names))
 	for i, name := range names {
-		if i > 0 {
-			name = ", " + name
-		}
 		clauses[i] = LabelClause{ID: fmt.Sprintf("name-%d", i), Text: name}
 	}
 	return clauses
@@ -701,6 +833,50 @@ func GroupNounTools(n int, text locales.Messages) string {
 	return text.ToolGroupToolsNounOther()
 }
 
+// GroupWebSearches, GroupPages and GroupSkills pick the singular or plural phrase of a group label.
+func GroupWebSearches(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupWebSearchesOne(n)
+	}
+	return text.ToolGroupWebSearchesOther(n)
+}
+
+func GroupPages(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupPagesOne(n)
+	}
+	return text.ToolGroupPagesOther(n)
+}
+
+func GroupSkills(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupSkillsOne(n)
+	}
+	return text.ToolGroupSkillsOther(n)
+}
+
+// GroupNounWebSearches, GroupNounPages and GroupNounSkills pick those nouns alone.
+func GroupNounWebSearches(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupWebSearchesNounOne()
+	}
+	return text.ToolGroupWebSearchesNounOther()
+}
+
+func GroupNounPages(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupPagesNounOne()
+	}
+	return text.ToolGroupPagesNounOther()
+}
+
+func GroupNounSkills(n int, text locales.Messages) string {
+	if n == 1 {
+		return text.ToolGroupSkillsNounOne()
+	}
+	return text.ToolGroupSkillsNounOther()
+}
+
 // LabelClause is one count or name a label car carries.
 type LabelClause struct {
 	ID    string
@@ -720,6 +896,8 @@ type LabelCar struct {
 type LabelModel struct {
 	Cars []LabelCar
 	Text string
+	// More counts clauses hidden by a narrow row behind the +N tail.
+	More int
 }
 
 // Text is the text a row shows, which a copy control copies, or empty for a row that shows none.

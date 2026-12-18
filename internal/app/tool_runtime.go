@@ -43,8 +43,8 @@ func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog)
 	runtime.SetPlanMode(conv.Mode == agent.ModePlan)
 	workspace := conv.Workspace
 	if a.instr != nil {
-		runtime.SetNestedInstructions(func(path string) string {
-			return a.instr.Nested(workspace, path)
+		runtime.SetNestedInstructionsWithFiles(func(path string) (string, []string) {
+			return a.instr.NestedWithFiles(workspace, path)
 		})
 	}
 	runtime.SetSecretProvider(

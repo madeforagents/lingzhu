@@ -48,20 +48,45 @@ func activityGroupView(host ChatHost, convID uint64, identity, openKey string) {
 				OnHover(hovered.Set)
 			row.Label(func() string { return model().Text })
 			row.Children(func() {
-				ui.Row().
-					Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(0), s.Overflow(s.Clip)).
-					Children(func() {
-						ui.For(func() []string {
-							cars := model().Cars
-							ids := make([]string, len(cars))
-							for i, car := range cars {
-								ids[i] = car.ID
-							}
-							return ids
-						}, func(carID string) string { return carID }, func(carID string) {
-							activityCar(model, carID)
-						})
+				words := ui.Row().
+					Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(0), s.Overflow(s.Clip))
+				size := words.Size()
+				fitted := ui.NewMemoFunc(func() viewmodel.LabelModel {
+					m := model()
+					width := size.Get().Width
+					if width <= 0 {
+						width = ChatColumnWidth - 24
+					}
+					return fitLabel(m, width)
+				}, labelModelEqual)
+				words.Children(func() {
+					ui.For(func() []string {
+						cars := fitted.Get().Cars
+						ids := make([]string, len(cars))
+						for i, car := range cars {
+							ids[i] = car.ID
+						}
+						return ids
+					}, func(carID string) string { return carID }, func(carID string) {
+						activityCar(fitted.Get, carID, fitted)
 					})
+					ui.Show(func() bool { return fitted.Get().More > 0 }, func() {
+						ui.Row().
+							Style(
+								s.Gap(0), s.Align(s.Center), s.NoShrink(true),
+								ui.Animate(&ui.Transition{Animation: slideAnimation, Position: true, ClipInset: true, Opacity: true}),
+								s.Enter(s.Opacity(0), s.ClipInset(s.Inset{Right: 100, Percent: true})),
+							).
+							Children(func() {
+								labelGap()
+								ui.Text("·").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+								labelGap()
+								ui.Text(func() string { return "+" + strconv.Itoa(fitted.Get().More) }).
+									ContentTransition(ui.ContentTransition{Numeric: true, Animation: slideAnimation}).
+									Style(s.FontSize(13), s.FontWeight(440), s.FontFeatures("\"tnum\""), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+							})
+					})
+				})
 				ui.Dynamic(func() {
 					if liveRow, ok := liveRow(); ok {
 						toolGroupStatus(host, liveRow.Parts)
@@ -93,7 +118,7 @@ func labelModelFor(row viewmodel.Row, text locales.Messages) viewmodel.LabelMode
 }
 
 // activityCar renders one train car of an activity label.
-func activityCar(model func() viewmodel.LabelModel, carID string) {
+func activityCar(model func() viewmodel.LabelModel, carID string, fitted *ui.Memo[viewmodel.LabelModel]) {
 	carOf := func() viewmodel.LabelCar {
 		for _, car := range model().Cars {
 			if car.ID == carID {
@@ -131,7 +156,6 @@ func activityCar(model func() viewmodel.LabelModel, carID string) {
 					}
 					return viewmodel.LabelClause{}
 				}
-				clause := clauseOf()
 				ui.Row().
 					Key(clauseID).
 					Style(
@@ -140,6 +164,10 @@ func activityCar(model func() viewmodel.LabelModel, carID string) {
 						s.Enter(s.Opacity(0), s.ClipInset(s.Inset{Right: 100, Percent: true})),
 					).
 					Children(func() {
+						ui.Show(func() bool { return labelClauseIndex(carOf(), clauseID) > 0 }, func() {
+							ui.Text(", ").Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.NoShrink(true))
+						})
+						clause := clauseOf()
 						if clause.Count > 0 {
 							ui.Text(func() string { return strconv.Itoa(clauseOf().Count) }).
 								ContentTransition(ui.ContentTransition{Numeric: true, Animation: slideAnimation}).
@@ -156,7 +184,7 @@ func activityCar(model func() viewmodel.LabelModel, carID string) {
 					})
 			})
 			ui.Show(func() bool {
-				cars := model().Cars
+				cars := fitted.Get().Cars
 				return len(cars) > 1 && cars[len(cars)-1].ID != carID
 			}, func() {
 				ui.Row().
@@ -238,12 +266,29 @@ func fileGroupLabel(host ChatHost, tools []viewmodel.PartRef) string {
 func toolGroupDetails(host ChatHost, convID uint64, tools []viewmodel.PartRef) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(ChatRowPad, 0, 6, 0)).Children(func() {
 		railColumn(func() {
-			for _, tool := range tools {
+			for i := 0; i < len(tools); {
+				tool := tools[i]
 				if tool.Part.Type == viewmodel.PartReasoning {
 					reasoningRow(host, convID, tool.Message, tool.Part, tool.Index, true)
+					i++
+					continue
+				}
+				if tool.Part.Type == viewmodel.PartTool && isPlainRead(tool.Part) {
+					j := i + 1
+					for j < len(tools) && tools[j].Part.Type == viewmodel.PartTool && isPlainRead(tools[j].Part) {
+						j++
+					}
+					readGroupLine(host, convID, tools[i:j], true)
+					i = j
+					continue
+				}
+				if tool.Part.Type == viewmodel.PartTool && isFileTool(tool.Part.Tool) {
+					fileToolCards(host, convID, tool.Message, tool.Part, tool.Index, true)
+					i++
 					continue
 				}
 				toolRow(host, convID, tool.Message, tool.Part, tool.Index, true)
+				i++
 			}
 		})
 	})

@@ -48,14 +48,17 @@ func messageActivity(host ChatHost, convID uint64, parts []viewmodel.PartRef, ki
 // toolRow draws one tool call as a line of activity, opening to its output, diff or error.
 func toolRow(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, index int, nested bool) {
 	key := viewmodel.PartKey(convID, viewmodel.PartRef{Message: m, Index: index, Part: part})
-	label := viewmodel.ToolLabel(part.Tool, host.Text())
-	summary := viewmodel.ToolSummary(part.Tool, part.Input)
-	name := label
-	if summary != "" {
-		name += " " + summary
+	text := host.Text()
+	meta := viewmodel.ToolMetaForRoot(part.Tool, part.Input, part.Output, host.WorkspacePath(convID), text)
+	name := meta.Label
+	if meta.Skill != "" {
+		name = text.ToolLoaded() + " " + meta.Skill + " " + text.ToolLoadedKind()
+	} else if meta.Summary != "" {
+		name += " " + meta.Summary
+	} else if meta.Link != "" {
+		name += " " + meta.Link
 	}
-	detail := part.Output != "" || part.Diff != "" || part.Error != "" ||
-		part.Status == viewmodel.PartRunning || part.Status == viewmodel.PartStreaming
+	detail := toolHasDetails(part)
 	open := host.OpenPart(key)
 	hovered := ui.NewSignal(false)
 
@@ -64,8 +67,9 @@ func toolRow(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel
 			activityRow(ui.Row().Style(s.Width(s.Fill)), nested).
 				Style(s.Align(s.Center), s.Gap(8)).
 				Children(func() {
-					toolRowText(host, part, label, summary, false, open, hovered)
+					toolRowText(host, part, meta, false, open, hovered)
 				})
+			toolReadExtras(host, convID, part)
 			return
 		}
 		disclosure := ui.CollapsibleBase(open)
@@ -73,45 +77,141 @@ func toolRow(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel
 			Style(s.Radius(6), s.Align(s.Center), s.Gap(8)).
 			OnHover(hovered.Set)
 		row.Label(name)
-		row.Children(func() { toolRowText(host, part, label, summary, true, open, hovered) })
-		disclosure.Panel(func(panel ui.Element) {
+		row.Children(func() { toolRowText(host, part, meta, true, open, hovered) })
+		toolDisclosurePanel(open, func(panel ui.Element) {
 			panel.Style(s.Width(s.Fill))
-			toolDetails(host, convID, m, part, summary, key, nested)
+			toolDetails(host, part, key, nested)
 		})
+		toolReadExtras(host, convID, part)
+	})
+}
+
+// toolHasDetails reports whether a call opens a body under its row.
+func toolHasDetails(part *viewmodel.Part) bool {
+	pending := part.Status == viewmodel.PartRunning || part.Status == viewmodel.PartStreaming
+	switch part.Tool {
+	case "webfetch", "skill":
+		return part.Status == viewmodel.PartError || part.Error != ""
+	case "read", "glob", "grep":
+		return part.Status == viewmodel.PartError || part.Error != ""
+	case "websearch":
+		if part.Status == viewmodel.PartError || part.Error != "" {
+			return true
+		}
+		return !pending && (len(viewmodel.WebLinks(part.Output)) > 0 || len(part.Output) > 8192)
+	}
+	return part.Output != "" || part.Diff != "" || part.Error != "" || pending
+}
+
+// toolDisclosurePanel opens and closes a tool's body with a height fold.
+func toolDisclosurePanel(open *ui.Signal[bool], content func(ui.Element)) {
+	ui.Show(open, func() {
+		ui.Column().
+			Style(
+				s.Width(s.Fill), s.NoShrink(true),
+				ui.Animate(panelTransition),
+				s.Enter(s.Collapse(true)), s.Exit(s.Collapse(true)),
+			).
+			Children(func() {
+				panel := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true))
+				panel.Children(func() { content(panel) })
+			})
 	})
 }
 
 // toolRowText is the line a tool call shows: its name, what it touched, how it ended, and the arrow that opens it.
-func toolRowText(host ChatHost, part *viewmodel.Part, label, summary string, expandable bool, open *ui.Signal[bool], hovered *ui.Signal[bool]) {
+func toolRowText(host ChatHost, part *viewmodel.Part, meta viewmodel.ToolMeta, expandable bool, open *ui.Signal[bool], hovered *ui.Signal[bool]) {
+	text := host.Text()
 	pending := part.Status == viewmodel.PartRunning || part.Status == viewmodel.PartStreaming
-	if pending {
-		ui.Spinner().Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.TextMuted))
-		components.Shimmer(components.ShimmerProps{
-			Text:       label,
-			Base:       s.Palette.TextMuted,
-			Peak:       s.Palette.Text,
-			FontSize:   13,
-			FontWeight: 440,
-		}).Style(s.FontSize(13), s.FontWeight(440), s.NoShrink(true))
-	} else {
-		ui.Text(label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.NoShrink(true))
-	}
-	if summary == "" {
+	if part.Tool == "skill" && meta.Skill != "" {
+		ui.Text(text.ToolLoaded()+" ").
+			Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		if pending {
+			components.Shimmer(components.ShimmerProps{
+				Text:       meta.Skill,
+				Base:       s.Palette.TextMuted,
+				Peak:       s.Palette.Text,
+				FontSize:   13,
+				FontWeight: 440,
+			}).Style(s.FontSize(13), s.FontWeight(440), s.NoShrink(true))
+		} else {
+			ui.Text(meta.Skill).
+				Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.MaxLines(1), s.NoShrink(true))
+		}
+		ui.Text(" "+text.ToolLoadedKind()).
+			Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		ui.Spacer()
 	} else {
-		text := ui.Text(summary).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
-		if part.Tool == "shell" {
-			text.Style(s.Font("monospace"))
+		if pending {
+			ui.Spinner().Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.TextMuted))
+			components.Shimmer(components.ShimmerProps{
+				Text:       meta.Label,
+				Base:       s.Palette.TextMuted,
+				Peak:       s.Palette.Text,
+				FontSize:   13,
+				FontWeight: 440,
+			}).Style(s.FontSize(13), s.FontWeight(440), s.NoShrink(true))
+		} else {
+			ui.Text(meta.Label).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.MaxLines(1), s.NoShrink(true))
+		}
+		hasMeta := meta.Link != "" || meta.Summary != "" || len(meta.Args) > 0 || meta.Matches > 0
+		switch {
+		case part.Tool == "shell" && meta.Summary != "":
+			large := viewmodel.ShellLargeOutput(viewmodel.CleanTerminalText(part.Output))
+			ui.Show(
+				func() bool { return large || !open.Get() },
+				func() { toolRowMeta(host, part, meta) },
+				func() { ui.Spacer() },
+			)
+		case hasMeta:
+			toolRowMeta(host, part, meta)
+		default:
+			ui.Spacer()
 		}
 	}
 	toolRowStatus(host, part, open)
 	toolDuration(host, part)
 	if part.Truncated {
-		ui.Text(host.Text().ToolOutputTruncated()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		ui.Text(text.ToolOutputTruncated()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 	}
 	if expandable {
 		toolArrow(open, hovered)
 	}
+}
+
+// toolRowMeta draws a call's subject, extra arguments and match count.
+func toolRowMeta(host ChatHost, part *viewmodel.Part, meta viewmodel.ToolMeta) {
+	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(6)).Children(func() {
+		switch {
+		case meta.Link != "":
+			ui.Link(meta.Link, meta.Link).
+				Style(
+					s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text),
+					s.MaxLines(1), s.Grow(1), s.MinWidth(0), s.Shrink(1),
+					s.Underline(true),
+				)
+		case meta.Summary != "":
+			style := s.Of(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1), s.MinWidth(0), s.Shrink(1))
+			if part.Tool == "shell" {
+				style = s.Of(style, s.Font("monospace"))
+			}
+			ui.Text(meta.Summary).Style(style)
+		}
+		for _, arg := range meta.Args {
+			ui.Text(arg).
+				Style(
+					s.FontSize(13), s.FontWeight(440), s.FontFeatures("\"tnum\""),
+					s.TextColor(s.Palette.Text), s.MaxLines(1), s.NoShrink(true),
+				)
+		}
+		if meta.Matches > 0 {
+			matchText := host.Text().ToolMatchesOther(meta.Matches)
+			if meta.Matches == 1 {
+				matchText = host.Text().ToolMatchesOne(meta.Matches)
+			}
+			components.Tag(components.TagProps{Label: matchText})
+		}
+	})
 }
 
 // toolDuration says how long a finished call took.
@@ -189,14 +289,9 @@ func toolRowStatus(host ChatHost, part *viewmodel.Part, open *ui.Signal[bool]) {
 	)
 }
 
-// toolOutput shows a call's output, a shell's command above it, scrolling inside a bounded box rather than cutting it off.
+// toolOutput shows a call's output in a bounded panel with a copy control.
 func toolOutput(host ChatHost, part *viewmodel.Part, key string) {
 	components.Panel(func() {
-		if command := viewmodel.InputValue(part.Input, "command"); command != "" {
-			command = strings.ReplaceAll(command, "\r\n", "\n")
-			ui.Text(command).Style(s.Font("monospace"), s.FontSize(13), s.MaxLines(8)).Selectable()
-			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
-		}
 		scroll := host.ScrollState(key)
 		if part.Status == viewmodel.PartRunning || part.Status == viewmodel.PartStreaming {
 			ui.Effect(func() {
@@ -238,4 +333,9 @@ func toolError(part *viewmodel.Part) {
 			ui.Text(viewmodel.TrimToolText(part.Error)).Style(s.Font("monospace"), s.FontSize(13), s.TextColor(color)).Selectable()
 		})
 	})
+}
+
+// toolCommand returns a shell call's normalized command.
+func toolCommand(part *viewmodel.Part) string {
+	return strings.ReplaceAll(viewmodel.InputValue(part.Input, "command"), "\r\n", "\n")
 }

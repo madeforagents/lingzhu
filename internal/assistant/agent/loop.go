@@ -514,6 +514,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 								part.Images = append([]string(nil), outcome.result.Images[1:]...)
 							}
 						}
+						part.Loaded = append([]string(nil), outcome.result.Loaded...)
 					}
 					part.CompletedAt = time.Now().UnixMilli()
 					emitMessage(opts, position, reply)

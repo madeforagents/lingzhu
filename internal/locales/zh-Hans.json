@@ -229,7 +229,9 @@
   "toolWrite": "写入",
   "toolShell": "运行",
   "toolWebFetch": "获取网页",
-  "toolWebSearch": "搜索",
+  "toolWebSearch": "网页搜索",
+  "toolLoaded": "已加载",
+  "toolLoadedKind": "技能",
   "toolSkill": "技能",
   "toolSubagent": "子代理",
   "toolMCP": "MCP",
@@ -293,6 +295,43 @@
   },
   "toolTimeout": "已超时",
   "toolOutputTruncated": "已截断",
+  "toolOutputTooLarge": "输出过大（{size}）",
+  "@toolOutputTooLarge": {
+    "description": "Says a shell output is too large to show inline, naming its size.",
+    "placeholders": {
+      "size": { "type": "String", "example": "1.2 MB" }
+    }
+  },
+  "toolMatchesOne": "{n} 个匹配",
+  "@toolMatchesOne": {
+    "description": "How many matches a search found.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolMatchesOther": "{n} 个匹配",
+  "@toolMatchesOther": {
+    "description": "How many matches a search found.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolFileCreated": "已创建",
+  "toolFileDeleted": "已删除",
+  "diffUnchangedLines": "… {n} 行未更改",
+  "@diffUnchangedLines": {
+    "description": "The count of unchanged lines folded between diff changes.",
+    "placeholders": {
+      "n": { "type": "int", "example": "12" }
+    }
+  },
+  "moreCount": "+{n} 个",
+  "@moreCount": {
+    "description": "The action revealing more search results, naming how many remain.",
+    "placeholders": {
+      "n": { "type": "int", "example": "3" }
+    }
+  },
   "toolOutputKept": "完整输出已保留",
   "@toolOutputKept": {
     "description": "Says the app keeps the full output of a truncated tool call, in its database."
@@ -443,6 +482,7 @@
     }
   },
   "toolGroupRead": "读取",
+  "toolGroupExplore": "已探索",
   "toolGroupSearch": "搜索",
   "toolGroupEdit": "编辑",
   "toolGroupShell": "运行",
@@ -479,22 +519,70 @@
   },
   "toolGroupCommandsNounOne": "个命令",
   "toolGroupCommandsNounOther": "个命令",
-  "toolGroupTimesOne": "{n} 次",
+  "toolGroupTimesOne": "{n} 次搜索",
   "@toolGroupTimesOne": {
     "description": "The number of searches in a tool group label.",
     "placeholders": {
       "n": { "type": "int", "example": "1" }
     }
   },
-  "toolGroupTimesOther": "{n} 次",
+  "toolGroupTimesOther": "{n} 次搜索",
   "@toolGroupTimesOther": {
     "description": "The number of searches in a tool group label.",
     "placeholders": {
       "n": { "type": "int", "example": "2" }
     }
   },
-  "toolGroupTimesNounOne": "次",
-  "toolGroupTimesNounOther": "次",
+  "toolGroupTimesNounOne": "次搜索",
+  "toolGroupTimesNounOther": "次搜索",
+  "toolGroupWebSearchesOne": "{n} 次网页搜索",
+  "@toolGroupWebSearchesOne": {
+    "description": "The number of web searches in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupWebSearchesOther": "{n} 次网页搜索",
+  "@toolGroupWebSearchesOther": {
+    "description": "The number of web searches in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupWebSearchesNounOne": "次网页搜索",
+  "toolGroupWebSearchesNounOther": "次网页搜索",
+  "toolGroupPagesOne": "{n} 个页面",
+  "@toolGroupPagesOne": {
+    "description": "The number of fetched pages in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupPagesOther": "{n} 个页面",
+  "@toolGroupPagesOther": {
+    "description": "The number of fetched pages in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupPagesNounOne": "个页面",
+  "toolGroupPagesNounOther": "个页面",
+  "toolGroupSkillsOne": "{n} 个技能",
+  "@toolGroupSkillsOne": {
+    "description": "The number of skills loaded in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "1" }
+    }
+  },
+  "toolGroupSkillsOther": "{n} 个技能",
+  "@toolGroupSkillsOther": {
+    "description": "The number of skills loaded in a tool group label.",
+    "placeholders": {
+      "n": { "type": "int", "example": "2" }
+    }
+  },
+  "toolGroupSkillsNounOne": "个技能",
+  "toolGroupSkillsNounOther": "个技能",
   "toolGroupToolsOne": "{n} 个工具",
   "@toolGroupToolsOne": {
     "description": "The number of other tools in a tool group label.",

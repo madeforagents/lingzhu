@@ -101,8 +101,8 @@ func (a *App) continueSubagent(parentCtx context.Context, parent *agent.Conversa
 	}
 	if a.instr != nil {
 		workspace := child.Workspace
-		runtime.SetNestedInstructions(func(path string) string {
-			return a.instr.Nested(workspace, path)
+		runtime.SetNestedInstructionsWithFiles(func(path string) (string, []string) {
+			return a.instr.NestedWithFiles(workspace, path)
 		})
 	}
 	childSkills := a.skillsCatalog(child.Workspace)

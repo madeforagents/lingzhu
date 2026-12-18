@@ -1,6 +1,7 @@
 package viewmodel
 
 import (
+	"slices"
 	"strings"
 
 	"lingzhu/internal/assistant/agent"
@@ -132,6 +133,15 @@ func partShape(part *Part) uint64 {
 	h.str(part.ErrorKind)
 	h.str(part.OutputID)
 	h.str(part.Outcome)
+	h.str(part.Image)
+	h.add(uint64(len(part.Images)))
+	for _, image := range part.Images {
+		h.str(image)
+	}
+	h.add(uint64(len(part.Loaded)))
+	for _, path := range part.Loaded {
+		h.str(path)
+	}
 	h.flag(part.Truncated)
 	h.add(uint64(part.StartedAt))
 	h.add(uint64(part.CompletedAt))
@@ -191,7 +201,7 @@ func syncMessage(view *Message, m *agent.Message) bool {
 	} else {
 		for i := range m.Parts {
 			part := viewPart(m.Parts[i])
-			if view.Parts[i] != part {
+			if !samePart(view.Parts[i], part) {
 				view.Parts[i] = part
 				changed = true
 			}
@@ -206,6 +216,16 @@ func syncMessage(view *Message, m *agent.Message) bool {
 	}
 	view.Notice = notice
 	return changed
+}
+
+// samePart reports whether two read-only parts hold the same displayed values.
+func samePart(a, b Part) bool {
+	return a.Type == b.Type && a.Text == b.Text && a.Status == b.Status &&
+		a.ToolCallID == b.ToolCallID && a.Tool == b.Tool && a.Input == b.Input &&
+		a.Output == b.Output && a.Error == b.Error && a.ErrorKind == b.ErrorKind &&
+		a.Diff == b.Diff && a.OutputID == b.OutputID && a.Truncated == b.Truncated &&
+		a.Outcome == b.Outcome && a.Image == b.Image && slices.Equal(a.Images, b.Images) &&
+		slices.Equal(a.Loaded, b.Loaded) && a.StartedAt == b.StartedAt && a.CompletedAt == b.CompletedAt
 }
 
 // messageShape hashes the fields that rows draw statically, leaving streamed prose to message revisions.
@@ -263,6 +283,15 @@ func messageShape(m *agent.Message) uint64 {
 		mixString(part.ErrorKind)
 		mixString(part.OutputID)
 		mixString(part.Outcome)
+		mixString(part.Image)
+		mix(uint64(len(part.Images)))
+		for _, image := range part.Images {
+			mixString(image)
+		}
+		mix(uint64(len(part.Loaded)))
+		for _, path := range part.Loaded {
+			mixString(path)
+		}
 		if part.Truncated {
 			mix(7)
 		}

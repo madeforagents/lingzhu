@@ -34,7 +34,7 @@ type ToolDef struct {
 	Parameters  json.RawMessage
 }
 
-// ToolResult is what a tool returned: text the model reads and a diff the view shows when the tool changed files. OutputID names the full output when it was too long to keep inline. Image and Images are data URIs when the tool returned pictures.
+// ToolResult is what a tool returned: text the model reads and a diff the view shows when the tool changed files. OutputID names the full output when it was too long to keep inline. Image and Images are data URIs when the tool returned pictures. Loaded lists instruction files the call loaded into context.
 type ToolResult struct {
 	Output    string
 	Diff      string
@@ -42,6 +42,7 @@ type ToolResult struct {
 	Truncated bool
 	Image     string
 	Images    []string
+	Loaded    []string
 }
 
 // ToolExecutor offers tools to a model and runs the calls it makes.
@@ -83,6 +84,8 @@ type Part struct {
 	Image string `json:"image,omitempty"`
 	// Images holds additional pictures a tool returned beyond Image.
 	Images []string `json:"images,omitempty"`
+	// Loaded names instruction files a call loaded into context.
+	Loaded []string `json:"loaded,omitempty"`
 	// StartedAt and CompletedAt say when a tool call began and settled, in Unix milliseconds, so the view can say how long it took.
 	StartedAt   int64 `json:"started_at,omitempty"`
 	CompletedAt int64 `json:"completed_at,omitempty"`

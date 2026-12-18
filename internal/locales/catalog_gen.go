@@ -1708,16 +1708,40 @@ func (msgs Messages) ToolWebFetch() string {
 	return Catalog.Format(msgs.locale, "toolWebFetch", nil)
 }
 
-// ToolWebSearch says "搜索"
+// ToolWebSearch says "网页搜索"
 // in the language the app shows.
 func ToolWebSearch() string {
 	return Catalog.Say("toolWebSearch", nil)
 }
 
-// ToolWebSearch says "搜索"
+// ToolWebSearch says "网页搜索"
 // in the language of msgs.
 func (msgs Messages) ToolWebSearch() string {
 	return Catalog.Format(msgs.locale, "toolWebSearch", nil)
+}
+
+// ToolLoaded says "已加载"
+// in the language the app shows.
+func ToolLoaded() string {
+	return Catalog.Say("toolLoaded", nil)
+}
+
+// ToolLoaded says "已加载"
+// in the language of msgs.
+func (msgs Messages) ToolLoaded() string {
+	return Catalog.Format(msgs.locale, "toolLoaded", nil)
+}
+
+// ToolLoadedKind says "技能"
+// in the language the app shows.
+func ToolLoadedKind() string {
+	return Catalog.Say("toolLoadedKind", nil)
+}
+
+// ToolLoadedKind says "技能"
+// in the language of msgs.
+func (msgs Messages) ToolLoadedKind() string {
+	return Catalog.Format(msgs.locale, "toolLoadedKind", nil)
 }
 
 // ToolSkill says "技能"
@@ -2202,6 +2226,110 @@ func ToolOutputTruncated() string {
 // in the language of msgs.
 func (msgs Messages) ToolOutputTruncated() string {
 	return Catalog.Format(msgs.locale, "toolOutputTruncated", nil)
+}
+
+// ToolOutputTooLarge says "输出过大（{size}）"
+// in the language the app shows.
+//
+// Says a shell output is too large to show inline, naming its size.
+func ToolOutputTooLarge(size string) string {
+	return Catalog.Say("toolOutputTooLarge", map[string]any{"size": size})
+}
+
+// ToolOutputTooLarge says "输出过大（{size}）"
+// in the language of msgs.
+//
+// Says a shell output is too large to show inline, naming its size.
+func (msgs Messages) ToolOutputTooLarge(size string) string {
+	return Catalog.Format(msgs.locale, "toolOutputTooLarge", map[string]any{"size": size})
+}
+
+// ToolMatchesOne says "{n} 个匹配"
+// in the language the app shows.
+//
+// How many matches a search found.
+func ToolMatchesOne(n int) string {
+	return Catalog.Say("toolMatchesOne", map[string]any{"n": n})
+}
+
+// ToolMatchesOne says "{n} 个匹配"
+// in the language of msgs.
+//
+// How many matches a search found.
+func (msgs Messages) ToolMatchesOne(n int) string {
+	return Catalog.Format(msgs.locale, "toolMatchesOne", map[string]any{"n": n})
+}
+
+// ToolMatchesOther says "{n} 个匹配"
+// in the language the app shows.
+//
+// How many matches a search found.
+func ToolMatchesOther(n int) string {
+	return Catalog.Say("toolMatchesOther", map[string]any{"n": n})
+}
+
+// ToolMatchesOther says "{n} 个匹配"
+// in the language of msgs.
+//
+// How many matches a search found.
+func (msgs Messages) ToolMatchesOther(n int) string {
+	return Catalog.Format(msgs.locale, "toolMatchesOther", map[string]any{"n": n})
+}
+
+// ToolFileCreated says "已创建"
+// in the language the app shows.
+func ToolFileCreated() string {
+	return Catalog.Say("toolFileCreated", nil)
+}
+
+// ToolFileCreated says "已创建"
+// in the language of msgs.
+func (msgs Messages) ToolFileCreated() string {
+	return Catalog.Format(msgs.locale, "toolFileCreated", nil)
+}
+
+// ToolFileDeleted says "已删除"
+// in the language the app shows.
+func ToolFileDeleted() string {
+	return Catalog.Say("toolFileDeleted", nil)
+}
+
+// ToolFileDeleted says "已删除"
+// in the language of msgs.
+func (msgs Messages) ToolFileDeleted() string {
+	return Catalog.Format(msgs.locale, "toolFileDeleted", nil)
+}
+
+// DiffUnchangedLines says "… {n} 行未更改"
+// in the language the app shows.
+//
+// The count of unchanged lines folded between diff changes.
+func DiffUnchangedLines(n int) string {
+	return Catalog.Say("diffUnchangedLines", map[string]any{"n": n})
+}
+
+// DiffUnchangedLines says "… {n} 行未更改"
+// in the language of msgs.
+//
+// The count of unchanged lines folded between diff changes.
+func (msgs Messages) DiffUnchangedLines(n int) string {
+	return Catalog.Format(msgs.locale, "diffUnchangedLines", map[string]any{"n": n})
+}
+
+// MoreCount says "+{n} 个"
+// in the language the app shows.
+//
+// The action revealing more search results, naming how many remain.
+func MoreCount(n int) string {
+	return Catalog.Say("moreCount", map[string]any{"n": n})
+}
+
+// MoreCount says "+{n} 个"
+// in the language of msgs.
+//
+// The action revealing more search results, naming how many remain.
+func (msgs Messages) MoreCount(n int) string {
+	return Catalog.Format(msgs.locale, "moreCount", map[string]any{"n": n})
 }
 
 // ToolOutputKept says "完整输出已保留"
@@ -3080,6 +3208,18 @@ func (msgs Messages) ToolGroupRead() string {
 	return Catalog.Format(msgs.locale, "toolGroupRead", nil)
 }
 
+// ToolGroupExplore says "已探索"
+// in the language the app shows.
+func ToolGroupExplore() string {
+	return Catalog.Say("toolGroupExplore", nil)
+}
+
+// ToolGroupExplore says "已探索"
+// in the language of msgs.
+func (msgs Messages) ToolGroupExplore() string {
+	return Catalog.Format(msgs.locale, "toolGroupExplore", nil)
+}
+
 // ToolGroupSearch says "搜索"
 // in the language the app shows.
 func ToolGroupSearch() string {
@@ -3240,7 +3380,7 @@ func (msgs Messages) ToolGroupCommandsNounOther() string {
 	return Catalog.Format(msgs.locale, "toolGroupCommandsNounOther", nil)
 }
 
-// ToolGroupTimesOne says "{n} 次"
+// ToolGroupTimesOne says "{n} 次搜索"
 // in the language the app shows.
 //
 // The number of searches in a tool group label.
@@ -3248,7 +3388,7 @@ func ToolGroupTimesOne(n int) string {
 	return Catalog.Say("toolGroupTimesOne", map[string]any{"n": n})
 }
 
-// ToolGroupTimesOne says "{n} 次"
+// ToolGroupTimesOne says "{n} 次搜索"
 // in the language of msgs.
 //
 // The number of searches in a tool group label.
@@ -3256,7 +3396,7 @@ func (msgs Messages) ToolGroupTimesOne(n int) string {
 	return Catalog.Format(msgs.locale, "toolGroupTimesOne", map[string]any{"n": n})
 }
 
-// ToolGroupTimesOther says "{n} 次"
+// ToolGroupTimesOther says "{n} 次搜索"
 // in the language the app shows.
 //
 // The number of searches in a tool group label.
@@ -3264,7 +3404,7 @@ func ToolGroupTimesOther(n int) string {
 	return Catalog.Say("toolGroupTimesOther", map[string]any{"n": n})
 }
 
-// ToolGroupTimesOther says "{n} 次"
+// ToolGroupTimesOther says "{n} 次搜索"
 // in the language of msgs.
 //
 // The number of searches in a tool group label.
@@ -3272,28 +3412,196 @@ func (msgs Messages) ToolGroupTimesOther(n int) string {
 	return Catalog.Format(msgs.locale, "toolGroupTimesOther", map[string]any{"n": n})
 }
 
-// ToolGroupTimesNounOne says "次"
+// ToolGroupTimesNounOne says "次搜索"
 // in the language the app shows.
 func ToolGroupTimesNounOne() string {
 	return Catalog.Say("toolGroupTimesNounOne", nil)
 }
 
-// ToolGroupTimesNounOne says "次"
+// ToolGroupTimesNounOne says "次搜索"
 // in the language of msgs.
 func (msgs Messages) ToolGroupTimesNounOne() string {
 	return Catalog.Format(msgs.locale, "toolGroupTimesNounOne", nil)
 }
 
-// ToolGroupTimesNounOther says "次"
+// ToolGroupTimesNounOther says "次搜索"
 // in the language the app shows.
 func ToolGroupTimesNounOther() string {
 	return Catalog.Say("toolGroupTimesNounOther", nil)
 }
 
-// ToolGroupTimesNounOther says "次"
+// ToolGroupTimesNounOther says "次搜索"
 // in the language of msgs.
 func (msgs Messages) ToolGroupTimesNounOther() string {
 	return Catalog.Format(msgs.locale, "toolGroupTimesNounOther", nil)
+}
+
+// ToolGroupWebSearchesOne says "{n} 次网页搜索"
+// in the language the app shows.
+//
+// The number of web searches in a tool group label.
+func ToolGroupWebSearchesOne(n int) string {
+	return Catalog.Say("toolGroupWebSearchesOne", map[string]any{"n": n})
+}
+
+// ToolGroupWebSearchesOne says "{n} 次网页搜索"
+// in the language of msgs.
+//
+// The number of web searches in a tool group label.
+func (msgs Messages) ToolGroupWebSearchesOne(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupWebSearchesOne", map[string]any{"n": n})
+}
+
+// ToolGroupWebSearchesOther says "{n} 次网页搜索"
+// in the language the app shows.
+//
+// The number of web searches in a tool group label.
+func ToolGroupWebSearchesOther(n int) string {
+	return Catalog.Say("toolGroupWebSearchesOther", map[string]any{"n": n})
+}
+
+// ToolGroupWebSearchesOther says "{n} 次网页搜索"
+// in the language of msgs.
+//
+// The number of web searches in a tool group label.
+func (msgs Messages) ToolGroupWebSearchesOther(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupWebSearchesOther", map[string]any{"n": n})
+}
+
+// ToolGroupWebSearchesNounOne says "次网页搜索"
+// in the language the app shows.
+func ToolGroupWebSearchesNounOne() string {
+	return Catalog.Say("toolGroupWebSearchesNounOne", nil)
+}
+
+// ToolGroupWebSearchesNounOne says "次网页搜索"
+// in the language of msgs.
+func (msgs Messages) ToolGroupWebSearchesNounOne() string {
+	return Catalog.Format(msgs.locale, "toolGroupWebSearchesNounOne", nil)
+}
+
+// ToolGroupWebSearchesNounOther says "次网页搜索"
+// in the language the app shows.
+func ToolGroupWebSearchesNounOther() string {
+	return Catalog.Say("toolGroupWebSearchesNounOther", nil)
+}
+
+// ToolGroupWebSearchesNounOther says "次网页搜索"
+// in the language of msgs.
+func (msgs Messages) ToolGroupWebSearchesNounOther() string {
+	return Catalog.Format(msgs.locale, "toolGroupWebSearchesNounOther", nil)
+}
+
+// ToolGroupPagesOne says "{n} 个页面"
+// in the language the app shows.
+//
+// The number of fetched pages in a tool group label.
+func ToolGroupPagesOne(n int) string {
+	return Catalog.Say("toolGroupPagesOne", map[string]any{"n": n})
+}
+
+// ToolGroupPagesOne says "{n} 个页面"
+// in the language of msgs.
+//
+// The number of fetched pages in a tool group label.
+func (msgs Messages) ToolGroupPagesOne(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupPagesOne", map[string]any{"n": n})
+}
+
+// ToolGroupPagesOther says "{n} 个页面"
+// in the language the app shows.
+//
+// The number of fetched pages in a tool group label.
+func ToolGroupPagesOther(n int) string {
+	return Catalog.Say("toolGroupPagesOther", map[string]any{"n": n})
+}
+
+// ToolGroupPagesOther says "{n} 个页面"
+// in the language of msgs.
+//
+// The number of fetched pages in a tool group label.
+func (msgs Messages) ToolGroupPagesOther(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupPagesOther", map[string]any{"n": n})
+}
+
+// ToolGroupPagesNounOne says "个页面"
+// in the language the app shows.
+func ToolGroupPagesNounOne() string {
+	return Catalog.Say("toolGroupPagesNounOne", nil)
+}
+
+// ToolGroupPagesNounOne says "个页面"
+// in the language of msgs.
+func (msgs Messages) ToolGroupPagesNounOne() string {
+	return Catalog.Format(msgs.locale, "toolGroupPagesNounOne", nil)
+}
+
+// ToolGroupPagesNounOther says "个页面"
+// in the language the app shows.
+func ToolGroupPagesNounOther() string {
+	return Catalog.Say("toolGroupPagesNounOther", nil)
+}
+
+// ToolGroupPagesNounOther says "个页面"
+// in the language of msgs.
+func (msgs Messages) ToolGroupPagesNounOther() string {
+	return Catalog.Format(msgs.locale, "toolGroupPagesNounOther", nil)
+}
+
+// ToolGroupSkillsOne says "{n} 个技能"
+// in the language the app shows.
+//
+// The number of skills loaded in a tool group label.
+func ToolGroupSkillsOne(n int) string {
+	return Catalog.Say("toolGroupSkillsOne", map[string]any{"n": n})
+}
+
+// ToolGroupSkillsOne says "{n} 个技能"
+// in the language of msgs.
+//
+// The number of skills loaded in a tool group label.
+func (msgs Messages) ToolGroupSkillsOne(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupSkillsOne", map[string]any{"n": n})
+}
+
+// ToolGroupSkillsOther says "{n} 个技能"
+// in the language the app shows.
+//
+// The number of skills loaded in a tool group label.
+func ToolGroupSkillsOther(n int) string {
+	return Catalog.Say("toolGroupSkillsOther", map[string]any{"n": n})
+}
+
+// ToolGroupSkillsOther says "{n} 个技能"
+// in the language of msgs.
+//
+// The number of skills loaded in a tool group label.
+func (msgs Messages) ToolGroupSkillsOther(n int) string {
+	return Catalog.Format(msgs.locale, "toolGroupSkillsOther", map[string]any{"n": n})
+}
+
+// ToolGroupSkillsNounOne says "个技能"
+// in the language the app shows.
+func ToolGroupSkillsNounOne() string {
+	return Catalog.Say("toolGroupSkillsNounOne", nil)
+}
+
+// ToolGroupSkillsNounOne says "个技能"
+// in the language of msgs.
+func (msgs Messages) ToolGroupSkillsNounOne() string {
+	return Catalog.Format(msgs.locale, "toolGroupSkillsNounOne", nil)
+}
+
+// ToolGroupSkillsNounOther says "个技能"
+// in the language the app shows.
+func ToolGroupSkillsNounOther() string {
+	return Catalog.Say("toolGroupSkillsNounOther", nil)
+}
+
+// ToolGroupSkillsNounOther says "个技能"
+// in the language of msgs.
+func (msgs Messages) ToolGroupSkillsNounOther() string {
+	return Catalog.Format(msgs.locale, "toolGroupSkillsNounOther", nil)
 }
 
 // ToolGroupToolsOne says "{n} 个工具"

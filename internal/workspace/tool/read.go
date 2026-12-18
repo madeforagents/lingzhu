@@ -75,7 +75,11 @@ func (t Read) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 	}
 	if file.IsDir() {
 		out, err := readDir(ctx, info.abs, in.Offset, in.Limit)
-		return agent.ToolResult{Output: prependNested(env, info.abs, out)}, err
+		if err != nil {
+			return agent.ToolResult{}, err
+		}
+		out, loaded := prependNested(env, info.abs, out)
+		return agent.ToolResult{Output: out, Loaded: loaded}, nil
 	}
 	if IsImagePath(info.abs) {
 		dataURI, mime, err := EncodeImageFile(info.abs)
@@ -88,18 +92,23 @@ func (t Read) Run(ctx context.Context, input json.RawMessage, env Env) (agent.To
 		}, nil
 	}
 	out, err := readFile(ctx, info.abs, in.Offset, in.Limit)
-	return agent.ToolResult{Output: prependNested(env, info.abs, out)}, err
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	out, loaded := prependNested(env, info.abs, out)
+	return agent.ToolResult{Output: out, Loaded: loaded}, nil
 }
 
 // prependNested puts a read subtree's own instruction files ahead of its output, the first time a run reads there.
-func prependNested(env Env, path, out string) string {
+func prependNested(env Env, path, out string) (string, []string) {
 	if env.Nested == nil || out == "" {
-		return out
+		return out, nil
 	}
-	if text := env.Nested(path); text != "" {
-		return text + "\n\n" + out
+	text, files := env.Nested(path)
+	if text != "" {
+		return text + "\n\n" + out, files
 	}
-	return out
+	return out, nil
 }
 
 // readFile returns numbered lines from a text file.

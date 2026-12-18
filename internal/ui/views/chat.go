@@ -50,6 +50,7 @@ type ChatHost interface {
 	RevealCall(uint64, string) (int, bool)
 	NewChat()
 	WorkspaceLabel(uint64) string
+	WorkspacePath(uint64) string
 	WorkspaceMenu(uint64) func(*ui.Menu)
 	ModelLabel(uint64) string
 	ModelProvider(uint64) string
@@ -379,6 +380,14 @@ func drawChatRow(host ChatHost, convID uint64, handle *ChatRow, list *ui.ListEle
 	case viewmodel.RowTail:
 		tailRow(host, convID, fmt.Sprint(row.Key), row.Tail)
 	case viewmodel.RowActivity:
+		if row.Activity == viewmodel.ActivityFile && len(row.Parts) > 0 {
+			fileRow(host, convID, row.Parts)
+			return
+		}
+		if row.Activity == viewmodel.ActivityRead && len(row.Parts) > 0 {
+			readRow(host, convID, stableRowIdentity(row))
+			return
+		}
 		if activityHasTools(row) {
 			activityGroupView(host, convID, stableRowIdentity(row), viewmodel.ActivityKey(convID, row.Parts[0]))
 			return

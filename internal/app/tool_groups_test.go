@@ -71,21 +71,21 @@ func TestToolGroupStreamingPathDoesNotInflateFileCount(t *testing.T) {
 	conv.Messages = []*agent.Message{reply}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	if !tt.HasText("编辑 1 个文件") {
+	if !tt.HasText("a.go") || tt.HasText("b.go") {
 		t.Fatalf("partial path inflated the group label: %q", tt.Texts())
 	}
 
 	reply.Parts[1].Input = `{"path":"a.go"}`
 	a.touch()
 	tt.Frame()
-	if !tt.HasText("编辑 1 个文件") {
+	if !tt.HasText("a.go") || tt.HasText("b.go") {
 		t.Fatalf("the same file counted twice: %q", tt.Texts())
 	}
 
 	reply.Parts[1].Input = `{"path":"b.go"}`
 	a.touch()
 	tt.Frame()
-	if !tt.HasText("编辑 2 个文件") {
+	if !tt.HasText("a.go") || !tt.HasText("b.go") {
 		t.Fatalf("a newly known file did not grow the group label: %q", tt.Texts())
 	}
 }

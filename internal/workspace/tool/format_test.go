@@ -97,4 +97,15 @@ func TestReadPrependsNestedOnce(t *testing.T) {
 	if strings.Contains(second.Output, "NESTED") {
 		t.Errorf("second read repeats nested instructions: %q", second.Output[:min(60, len(second.Output))])
 	}
+	runtimeWithFiles := NewRuntime(env.Workspace, env.SessionID, nil)
+	runtimeWithFiles.SetNestedInstructionsWithFiles(func(path string) (string, []string) {
+		return "NESTED " + filepath.Base(path), []string{"pkg/AGENTS.md"}
+	})
+	loaded, err := runtimeWithFiles.Execute(context.Background(), agent.ToolCall{Name: "read", Arguments: `{"path":"pkg/util.go"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Loaded) != 1 || loaded.Loaded[0] != "pkg/AGENTS.md" {
+		t.Errorf("loaded files %q", loaded.Loaded)
+	}
 }

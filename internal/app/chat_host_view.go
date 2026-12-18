@@ -222,6 +222,14 @@ func (h *chatHost) WorkspaceLabel(id uint64) string {
 	return h.a.text.NoWorkspace()
 }
 
+// WorkspacePath returns a conversation's folder path.
+func (h *chatHost) WorkspacePath(id uint64) string {
+	if conv := h.conversation(id); conv != nil {
+		return conv.Workspace
+	}
+	return ""
+}
+
 // WorkspaceMenu lists the folders the user worked in.
 func (h *chatHost) WorkspaceMenu(id uint64) func(*ui.Menu) {
 	if conv := h.conversation(id); conv != nil {

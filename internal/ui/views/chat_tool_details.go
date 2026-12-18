@@ -1,10 +1,6 @@
 package views
 
 import (
-	"path/filepath"
-	"strconv"
-	"strings"
-
 	"lingzhu/internal/ui/components"
 	"lingzhu/internal/ui/viewmodel"
 
@@ -12,15 +8,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// toolDetails hangs a call's output, diff or error under its row, along a quiet rail.
-func toolDetails(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, summary, key string, nested bool) {
+// toolDetails hangs a call's output or error under its row, along a quiet rail.
+func toolDetails(host ChatHost, part *viewmodel.Part, key string, nested bool) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(detailsTopPadding(nested), 0, 6, 0)).Children(func() {
 		railColumn(func() {
 			switch {
 			case part.Error != "":
 				toolError(part)
-			case part.Diff != "":
-				toolDiff(host, convID, m, part, summary)
+			case part.Tool == "shell" || part.Tool == "bash":
+				shellConsole(host, part, key)
+			case part.Tool == "websearch" && len(viewmodel.WebLinks(part.Output)) > 0:
+				websearchOutput(host, part, key)
 			case part.Output != "":
 				toolOutput(host, part, key)
 			}
@@ -28,88 +26,36 @@ func toolDetails(host ChatHost, convID uint64, m *viewmodel.Message, part *viewm
 	})
 }
 
-// toolDiff shows a file's change as OpenCode's file card: its path and line counts, then the diff with the numbers its lines had and have.
-func toolDiff(host ChatHost, convID uint64, m *viewmodel.Message, part *viewmodel.Part, summary string) {
-	path, additions, deletions := viewmodel.DiffStats(part.Diff)
-	if path == "" {
-		path = summary
-	}
-	directory := strings.ReplaceAll(filepath.Dir(path), "\\", "/")
-	ui.Column().
-		Style(
-			s.Width(s.Fill), s.Radius(8), s.Overflow(s.Clip),
-			s.Background(components.PanelColor()), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		).
-		Children(func() {
-			ui.Row().Style(s.Height(32), s.Padding(0, 8, 0, 12), s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Row().Style(s.Gap(0), s.Shrink(1)).Children(func() {
-					if directory != "" && directory != "." {
-						ui.Text(directory+"/").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
-					}
-					ui.Text(filepath.Base(path)).Style(s.FontSize(13), s.FontWeight(530), s.MaxLines(1))
-				})
-				ui.Spacer()
-				if additions > 0 {
-					ui.Text("+"+strconv.Itoa(additions)).Style(s.FontSize(11), s.TextColor(s.Palette.Success), s.NoShrink(true))
-				}
-				if deletions > 0 {
-					ui.Text("−"+strconv.Itoa(deletions)).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.NoShrink(true))
-				}
-				if part.Status == viewmodel.PartDone {
-					components.IconButton(components.IconButtonProps{
-						Icon:    "undo-2",
-						Label:   host.Text().UndoFromHere(),
-						Size:    24,
-						OnClick: func() { host.UndoFrom(convID, m.ID) },
-					})
-				}
-			})
-			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
-			ui.ScrollView().Style(s.MaxHeight(320)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill)).Children(func() {
-					for _, row := range viewmodel.DiffRows(part.Diff) {
-						diffLine(row)
-					}
-				})
-			})
-		})
-}
-
-// diffLine draws one line of a diff: a change bar, the numbers it had and has, and its text on the tint its kind takes.
-func diffLine(row viewmodel.DiffRow) {
-	if row.Kind == viewmodel.DiffHunk {
-		ui.Row().Style(s.Width(s.Fill), s.Height(24), s.Padding(0, 12), s.Align(s.Center), s.Background(s.Palette.Text.Alpha(0.03))).Children(func() {
-			ui.Text(row.Text).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
-		})
+// websearchOutput lists the unique links a web search returned.
+func websearchOutput(host ChatHost, part *viewmodel.Part, key string) {
+	links := viewmodel.WebLinks(part.Output)
+	if len(links) == 0 {
+		toolOutput(host, part, key)
 		return
 	}
-	tint, bar, number := s.Transparent, s.Transparent, s.Palette.TextMuted
-	switch row.Kind {
-	case viewmodel.DiffAdd:
-		tint, bar, number = s.Palette.Success.Alpha(0.10), s.Palette.Success, s.Palette.Success
-	case viewmodel.DiffDelete:
-		tint, bar, number = s.Palette.Danger.Alpha(0.10), s.Palette.Danger, s.Palette.Danger
-	}
-	ui.Row().Style(s.Width(s.Fill), s.Height(24), s.Background(tint)).Children(func() {
-		ui.Box().Style(s.Width(2), s.Height(s.Fill), s.Background(bar))
-		ui.Text(lineNumber(row.Old)).Style(diffNumberStyle(number))
-		ui.Text(lineNumber(row.New)).Style(diffNumberStyle(number))
-		ui.Text(row.Text).Style(s.Font("monospace"), s.FontSize(13), s.MaxLines(1), s.NoShrink(true)).Selectable()
+	const maxLinks = 10
+	more := host.OpenPart(key + ":more")
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.For(func() []string {
+			if more.Get() || len(links) <= maxLinks {
+				return links
+			}
+			return links[:maxLinks]
+		}, func(link string) string { return link }, func(link string) {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
+				ui.Link(link, link).
+					Style(s.FontSize(13), s.FontWeight(440), s.MaxLines(1), s.MinWidth(0), s.Shrink(1))
+			})
+		})
+		ui.Show(func() bool { return !more.Get() && len(links) > maxLinks }, func() {
+			label := host.Text().MoreCount(len(links) - maxLinks)
+			button := ui.ButtonBase().
+				Style(s.Height(24), s.Align(s.Center), s.NoShrink(true), s.Radius(4), s.Hover(s.Background(components.OverlayHover()))).
+				Label(label)
+			button.OnClick(func() { more.Set(true) })
+			button.Children(func() {
+				ui.Text(label).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			})
+		})
 	})
-}
-
-// diffNumberStyle places a line number in the gutter.
-func diffNumberStyle(ink s.Color) s.Attr {
-	return s.Of(
-		s.Width(36), s.Padding(0, 8, 0, 0), s.TextAlign(s.End), s.NoShrink(true),
-		s.Font("monospace"), s.FontSize(11), s.TextColor(ink),
-	)
-}
-
-// lineNumber shows a line's number, or nothing where it has none.
-func lineNumber(number int) string {
-	if number == 0 {
-		return ""
-	}
-	return strconv.Itoa(number)
 }
