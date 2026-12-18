@@ -87,7 +87,7 @@ func TestEnvSecretsStorePromptAndRedaction(t *testing.T) {
 	if strings.Contains(redacted, "project_secret_123") || strings.Contains(redacted, "rotated_project_456") {
 		t.Errorf("rotated values not redacted: %q", redacted)
 	}
-	if err := a.deleteEnvSecret("project", project, "API_KEY"); err != nil {
+	if err := a.secrets.Delete("project", project, "API_KEY"); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.envSecretPrompt(workspace); got != "- API_KEY (global)\n- TOKEN (global)" || strings.Contains(got, "API_KEY (project)") {

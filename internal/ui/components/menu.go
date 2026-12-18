@@ -14,22 +14,12 @@ func MenuPanelStyle() s.Attr {
 	)
 }
 
-// MenuPanel styles a drawn menu's panel as OpenCode's compact dropdown.
-func MenuPanel(panel ui.Element) {
-	panel.Style(MenuPanelStyle())
-}
-
 // MenuItemStyle styles a drawn menu's row as OpenCode's dropdown item: 28px high, 4px corners and a faint neutral overlay while highlighted, rather than the theme's accent.
 func MenuItemStyle() s.Attr {
 	return s.Of(
 		s.MinHeight(28), s.Padding(4, 10), s.Radius(4), s.FontSize(13),
 		s.Focused(s.Background(OverlayHover()), s.TextColor(s.Palette.Text)),
 	)
-}
-
-// MenuItem styles a drawn menu's row as OpenCode's dropdown item.
-func MenuItem(item ui.Element) {
-	item.Style(MenuItemStyle())
 }
 
 // MenuRadioItem adds a single-choice menu item with a check icon at its end while selected.

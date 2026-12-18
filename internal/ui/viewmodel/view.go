@@ -154,32 +154,6 @@ func viewPart(part agent.Part) Part {
 	}
 }
 
-// viewMessage copies one domain message into the view's read-only message.
-func viewMessage(m *agent.Message) *Message {
-	if m == nil {
-		return nil
-	}
-	view := &Message{
-		ID:          m.ID,
-		Role:        viewRole(m.Role),
-		Text:        m.Text,
-		Done:        m.Done,
-		Err:         m.Err,
-		Interrupted: messageInterrupted(m),
-		CostLabel:   MessageCostLabel(m),
-	}
-	if len(m.Parts) > 0 {
-		view.Parts = make([]Part, len(m.Parts))
-		for i := range m.Parts {
-			view.Parts[i] = viewPart(m.Parts[i])
-			if m.Parts[i].Type == agent.PartNotice && view.Notice == nil {
-				view.Notice = &view.Parts[i]
-			}
-		}
-	}
-	return view
-}
-
 // messageInterrupted reports whether m ended because the user stopped it.
 func messageInterrupted(m *agent.Message) bool {
 	return m != nil && m.Err == "" && m.Meta != nil && m.Meta.Error != nil && m.Meta.Error.Kind == agent.ErrorCanceled

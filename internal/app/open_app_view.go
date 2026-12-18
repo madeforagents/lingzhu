@@ -137,6 +137,3 @@ func (a *App) applyOpenAppErrorExpired(token uint64) {
 	}
 	a.view.openApp.err = ""
 }
-
-// openAppMenu reports the selected app for tests.
-func (a *App) openAppMenu() openapp.App { return a.view.openApp.current }

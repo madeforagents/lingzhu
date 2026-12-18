@@ -10,11 +10,11 @@ import (
 // ToolMetaFor reads a row's arguments and search counts from its call and output.
 func TestToolMetaFor(t *testing.T) {
 	text := locales.In("en")
-	read := ToolMetaFor("read", `{"path":"pkg/main.go","offset":11,"limit":20}`, "x", text)
+	read := ToolMetaForRoot("read", `{"path":"pkg/main.go","offset":11,"limit":20}`, "x", "", text)
 	if read.Summary != "main.go" || len(read.Args) != 2 || read.Args[0] != "offset=11" || read.Args[1] != "limit=20" {
 		t.Errorf("read meta %+v", read)
 	}
-	grep := ToolMetaFor("grep", `{"path":"internal","pattern":"func main","include":"*.go"}`, "Found 3 matches\ninternal/a.go:\n  Line 1: x", text)
+	grep := ToolMetaForRoot("grep", `{"path":"internal","pattern":"func main","include":"*.go"}`, "Found 3 matches\ninternal/a.go:\n  Line 1: x", "", text)
 	if grep.Summary != "internal" || grep.Matches != 3 || len(grep.Args) != 2 || grep.Args[0] != "pattern=func main" || grep.Args[1] != "include=*.go" {
 		t.Errorf("grep meta %+v", grep)
 	}
@@ -28,15 +28,15 @@ func TestToolMetaFor(t *testing.T) {
 	if got := RelativePathLabel(`D:\work\repo\pkg\AGENTS.md`, `D:\work\repo`); got != "pkg/AGENTS.md" {
 		t.Errorf("relative file %q", got)
 	}
-	glob := ToolMetaFor("glob", `{"pattern":"**/*.go"}`, "a.go\nb.go", text)
+	glob := ToolMetaForRoot("glob", `{"pattern":"**/*.go"}`, "a.go\nb.go", "", text)
 	if glob.Summary != "/" || glob.Matches != 2 || len(glob.Args) != 1 || glob.Args[0] != "pattern=**/*.go" {
 		t.Errorf("glob meta %+v", glob)
 	}
-	fetch := ToolMetaFor("webfetch", `{"url":"https://example.com/docs"}`, "", text)
+	fetch := ToolMetaForRoot("webfetch", `{"url":"https://example.com/docs"}`, "", "", text)
 	if fetch.Link != "https://example.com/docs" || fetch.Label != "Fetch" {
 		t.Errorf("fetch meta %+v", fetch)
 	}
-	skill := ToolMetaFor("skill", `{"id":"release-notes"}`, "", text)
+	skill := ToolMetaForRoot("skill", `{"id":"release-notes"}`, "", "", text)
 	if skill.Skill != "release-notes" {
 		t.Errorf("skill meta %+v", skill)
 	}

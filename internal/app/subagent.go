@@ -66,15 +66,6 @@ func (a *App) startBackgroundRun(parent *agent.Conversation, req tool.SubagentRe
 	return fmt.Sprintf("The subagent is working in the background (sessionID: %s). You will receive its report as a background result when it finishes. Do not poll or duplicate its work.", id), nil
 }
 
-// runSubagent sends one task to a fresh child conversation that can only read, and waits for its last reply.
-func (a *App) runSubagent(parentCtx context.Context, parent *agent.Conversation, task string, report func(string)) (string, error) {
-	id := subagentcore.NewID()
-	child := a.subagents.NewChild(parent.ID, id)
-	text, err := a.continueSubagent(parentCtx, parent, task, report, child)
-	a.subagents.FinishRun(id)
-	return text, err
-}
-
 // continueSubagent sends one task to child, which can only read, and waits for its last reply.
 func (a *App) continueSubagent(parentCtx context.Context, parent *agent.Conversation, task string, report func(string), child *agent.Conversation) (string, error) {
 	child.Workspace = parent.Workspace

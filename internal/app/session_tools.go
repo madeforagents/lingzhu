@@ -206,7 +206,7 @@ func (a *App) sessionInterrupt(caller *agent.Conversation, req tool.SessionReque
 		return "", fmt.Errorf("sessionID must not be empty")
 	}
 	if id == caller.SessionID || id == strconv.FormatUint(caller.ID, 10) {
-		return "", fmt.Errorf("A session can't interrupt itself")
+		return "", fmt.Errorf("a session can't interrupt itself")
 	}
 	if outcome := a.cancelSubagent(caller, id); outcome != tool.OutcomeMissing {
 		switch outcome {

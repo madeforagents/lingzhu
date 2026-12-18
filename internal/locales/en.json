@@ -176,13 +176,6 @@
   "waitingBackground": "Waiting for background work",
   "waitingSubagent": "Waiting for subagent",
   "waitingSubagents": "Waiting for subagents",
-  "retryAttempt": "Attempt {n}",
-  "@retryAttempt": {
-    "description": "Which attempt a retry is on, beside the status line.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "retryAttemptWaiting": "Attempt {n} · retrying in {s}s",
   "@retryAttemptWaiting": {
     "description": "A retry's attempt number and seconds until the next try.",
@@ -198,8 +191,6 @@
       "n": { "type": "int", "example": "2" }
     }
   },
-  "toolStreaming": "writing",
-  "toolRunning": "running",
   "toolFailed": "Failed",
   "toolCanceled": "Stopped",
   "interrupted": "Interrupted",
@@ -468,7 +459,6 @@
   },
   "toolGroupRead": "Read",
   "toolGroupExplore": "Explored",
-  "toolGroupSearch": "Searched",
   "toolGroupEdit": "Edited",
   "toolGroupShell": "Ran",
   "toolGroupUse": "Used",
@@ -488,102 +478,16 @@
   },
   "toolGroupFilesNounOne": "file",
   "toolGroupFilesNounOther": "files",
-  "toolGroupCommandsOne": "{n} command",
-  "@toolGroupCommandsOne": {
-    "description": "The number of commands in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupCommandsOther": "{n} commands",
-  "@toolGroupCommandsOther": {
-    "description": "The number of commands in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupCommandsNounOne": "command",
   "toolGroupCommandsNounOther": "commands",
-  "toolGroupTimesOne": "{n} search",
-  "@toolGroupTimesOne": {
-    "description": "The number of searches in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupTimesOther": "{n} searches",
-  "@toolGroupTimesOther": {
-    "description": "The number of searches in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupTimesNounOne": "search",
   "toolGroupTimesNounOther": "searches",
-  "toolGroupWebSearchesOne": "{n} web search",
-  "@toolGroupWebSearchesOne": {
-    "description": "The number of web searches in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupWebSearchesOther": "{n} web searches",
-  "@toolGroupWebSearchesOther": {
-    "description": "The number of web searches in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupWebSearchesNounOne": "web search",
   "toolGroupWebSearchesNounOther": "web searches",
-  "toolGroupPagesOne": "{n} page",
-  "@toolGroupPagesOne": {
-    "description": "The number of fetched pages in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupPagesOther": "{n} pages",
-  "@toolGroupPagesOther": {
-    "description": "The number of fetched pages in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupPagesNounOne": "page",
   "toolGroupPagesNounOther": "pages",
-  "toolGroupSkillsOne": "{n} skill",
-  "@toolGroupSkillsOne": {
-    "description": "The number of skills loaded in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupSkillsOther": "{n} skills",
-  "@toolGroupSkillsOther": {
-    "description": "The number of skills loaded in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupSkillsNounOne": "skill",
   "toolGroupSkillsNounOther": "skills",
-  "toolGroupToolsOne": "{n} tool",
-  "@toolGroupToolsOne": {
-    "description": "The number of other tools in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupToolsOther": "{n} tools",
-  "@toolGroupToolsOther": {
-    "description": "The number of other tools in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
-  "toolGroupToolsNounOne": "tool",
-  "toolGroupToolsNounOther": "tools",
   "toolLimit": "The tool call limit was reached, so the reply stopped.",
   "permissionTitle": "Approval needed",
   "permissionRead": "Read a file",

@@ -6,16 +6,6 @@ import (
 	"strings"
 )
 
-// systemPrompt is what the model reads before a conversation: how to work, which tools it has, and the workspace's instructions, which the app reads through its cache.
-func systemPrompt(workspace string, tools []ToolDef, instructions string) string {
-	return systemPromptCatalog(workspace, tools, instructions, false, "", nil)
-}
-
-// systemPromptWith builds the system prompt for plan mode and configured MCP server instructions.
-func systemPromptWith(workspace string, tools []ToolDef, instructions string, plan bool, mcpInstructions string) string {
-	return systemPromptCatalog(workspace, tools, instructions, plan, mcpInstructions, nil)
-}
-
 // systemPromptCatalog adds the MCP tool catalog summary when MCP tools load on demand.
 func systemPromptCatalog(workspace string, tools []ToolDef, instructions string, plan bool, mcpInstructions string, catalog []ToolGroup) string {
 	names := make(map[string]bool, len(tools))

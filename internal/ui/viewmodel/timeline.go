@@ -83,90 +83,6 @@ type Row struct {
 	Shape uint64
 }
 
-// Signature hashes the fields a row projection copies, so cached rows follow every displayed change.
-func Signature(conv *agent.Conversation, separate bool) uint64 {
-	const (
-		offset64 = 14695981039346656037
-		prime64  = 1099511628211
-	)
-	h := uint64(offset64)
-	mix := func(value uint64) {
-		h ^= value
-		h *= prime64
-	}
-	mixString := func(value string) {
-		for i := 0; i < len(value); i++ {
-			mix(uint64(value[i]))
-		}
-		mix(0)
-	}
-	mix(conv.ViewRevision())
-	if separate {
-		mix(9)
-	}
-	if conv.Busy() {
-		mix(6)
-	}
-	if conv.Compacting {
-		mix(5)
-	}
-	mixString(conv.Summary)
-	mix(conv.SummaryCutoff)
-	for _, m := range conv.Messages {
-		mix(m.ID)
-		mix(uint64(m.Role))
-		mix(uint64(len(m.Parts)))
-		if m.Done {
-			mix(4)
-		}
-		mixString(m.Text)
-		mixString(m.Err)
-		if m.Meta != nil {
-			mix(uint64(m.Meta.Cost * 1e6))
-		}
-		for i := range m.Parts {
-			part := &m.Parts[i]
-			mix(uint64(partKind(part.Type)))
-			mix(uint64(partStatus(part.Status)))
-			mixString(part.Tool)
-			mixString(part.Text)
-			mixString(part.ToolCallID)
-			mixString(part.Input)
-			mixString(part.Output)
-			mixString(part.Diff)
-			mixString(part.Error)
-			mixString(part.ErrorKind)
-			mixString(part.OutputID)
-			mixString(part.Outcome)
-			mixString(part.Image)
-			mix(uint64(len(part.Images)))
-			for _, image := range part.Images {
-				mixString(image)
-			}
-			mix(uint64(len(part.Loaded)))
-			for _, path := range part.Loaded {
-				mixString(path)
-			}
-			if part.Truncated {
-				mix(7)
-			}
-			mix(uint64(part.StartedAt))
-			mix(uint64(part.CompletedAt))
-		}
-	}
-	return h
-}
-
-// Rows groups adjacent thoughts and calls into runs, breaking them at text, questions, turns and summaries; separate also splits reads and edits.
-func Rows(conv *agent.Conversation, separate bool) []Row {
-	messages := conv.Messages
-	views := make([]*Message, len(messages))
-	for i, message := range messages {
-		views[i] = viewMessage(message)
-	}
-	return buildRows(conv, separate, views)
-}
-
 // buildRows projects the given message views into rows, stamping each row with its own fixed content shape.
 func buildRows(conv *agent.Conversation, separate bool, views []*Message) []Row {
 	messages := conv.Messages
@@ -466,38 +382,6 @@ func CallKeys(convID uint64, rows []Row, callID string) (rowIndex int, groupKey,
 	return 0, "", "", false
 }
 
-// ToolGroupCounts counts a group's known files and other calls; a call without a readable path does not claim another file.
-func ToolGroupCounts(tools []PartRef) (edits, reads, searches, shells, others int) {
-	edited := map[string]bool{}
-	read := map[string]bool{}
-	for _, tool := range tools {
-		part := tool.Part
-		if part.Type != PartTool {
-			continue
-		}
-		desc := toolpkg.Describe(part.Tool)
-		switch desc.Kind {
-		case toolpkg.KindRead:
-			if path := InputValue(part.Input, "path"); path != "" && desc.Path {
-				read[filepath.Clean(path)] = true
-			}
-		case toolpkg.KindEdit:
-			if path := InputValue(part.Input, "path"); path != "" && desc.Path {
-				edited[filepath.Clean(path)] = true
-			}
-		case toolpkg.KindSearch:
-			searches++
-		case toolpkg.KindShell:
-			shells++
-		default:
-			others++
-		}
-	}
-	edits += len(edited)
-	reads += len(read)
-	return edits, reads, searches, shells, others
-}
-
 // ToolFileNames lists the files a run of calls touched, once each, by name.
 func ToolFileNames(tools []PartRef) []string {
 	seen := map[string]bool{}
@@ -772,33 +656,12 @@ func nameClauses(names []string) []LabelClause {
 	return clauses
 }
 
-// GroupFiles, GroupCommands, GroupTimes and GroupTools pick the singular or plural noun of a group label.
+// GroupFiles picks the singular or plural file noun of a group label.
 func GroupFiles(n int, text locales.Messages) string {
 	if n == 1 {
 		return text.ToolGroupFilesOne(n)
 	}
 	return text.ToolGroupFilesOther(n)
-}
-
-func GroupCommands(n int, text locales.Messages) string {
-	if n == 1 {
-		return text.ToolGroupCommandsOne(n)
-	}
-	return text.ToolGroupCommandsOther(n)
-}
-
-func GroupTimes(n int, text locales.Messages) string {
-	if n == 1 {
-		return text.ToolGroupTimesOne(n)
-	}
-	return text.ToolGroupTimesOther(n)
-}
-
-func GroupTools(n int, text locales.Messages) string {
-	if n == 1 {
-		return text.ToolGroupToolsOne(n)
-	}
-	return text.ToolGroupToolsOther(n)
 }
 
 // GroupNounFiles picks the file noun alone, for the count to roll beside it.
@@ -823,36 +686,6 @@ func GroupNounTimes(n int, text locales.Messages) string {
 		return text.ToolGroupTimesNounOne()
 	}
 	return text.ToolGroupTimesNounOther()
-}
-
-// GroupNounTools picks the other-tool noun alone.
-func GroupNounTools(n int, text locales.Messages) string {
-	if n == 1 {
-		return text.ToolGroupToolsNounOne()
-	}
-	return text.ToolGroupToolsNounOther()
-}
-
-// GroupWebSearches, GroupPages and GroupSkills pick the singular or plural phrase of a group label.
-func GroupWebSearches(n int, text locales.Messages) string {
-	if n == 1 {
-		return text.ToolGroupWebSearchesOne(n)
-	}
-	return text.ToolGroupWebSearchesOther(n)
-}
-
-func GroupPages(n int, text locales.Messages) string {
-	if n == 1 {
-		return text.ToolGroupPagesOne(n)
-	}
-	return text.ToolGroupPagesOther(n)
-}
-
-func GroupSkills(n int, text locales.Messages) string {
-	if n == 1 {
-		return text.ToolGroupSkillsOne(n)
-	}
-	return text.ToolGroupSkillsOther(n)
 }
 
 // GroupNounWebSearches, GroupNounPages and GroupNounSkills pick those nouns alone.

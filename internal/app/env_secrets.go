@@ -77,11 +77,6 @@ func (a *App) saveEnvSecret(scope, project, name, value string) error {
 	return a.secrets.Save(scope, project, name, value)
 }
 
-// deleteEnvSecret removes a stored secret and retires its value for redaction.
-func (a *App) deleteEnvSecret(scope, project, name string) error {
-	return a.secrets.Delete(scope, project, name)
-}
-
 // requestSecret returns an existing secret's status or waits for the user to provide a new one.
 func (a *App) requestSecret(ctx context.Context, convID uint64, workspace string, req tool.SecretRequest) (tool.SecretResult, error) {
 	project := envsecrets.ProjectKey(workspace)

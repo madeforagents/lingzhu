@@ -36,16 +36,7 @@ func (t Edit) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if err := decode(input, &in); err != nil {
 		return nil, err
 	}
-	info, err := env.resolve(in.Path)
-	if err != nil {
-		return nil, err
-	}
-	requests := externalRequest(info)
-	return append(requests, permission.Request{
-		Action:    "edit",
-		Resources: []string{permission.CleanResource(info.display)},
-		Save:      []string{permission.CleanResource(info.abs)},
-	}), nil
+	return fileRequests("edit", in.Path, env)
 }
 
 func (t Edit) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {

@@ -431,11 +431,6 @@ func (conv *Conversation) Stop() {
 	conv.clearSteers()
 }
 
-// history copies the messages to send with the default media budget.
-func (conv *Conversation) history(prompt string) []Message {
-	return conv.historyFor(prompt, MediaBudget{})
-}
-
 // historyFor copies the messages to send under base, applying caps learned from refusals.
 func (conv *Conversation) historyFor(prompt string, base MediaBudget) []Message {
 	return conv.historyWithMedia(prompt, conv.effectiveMediaBudget(base))

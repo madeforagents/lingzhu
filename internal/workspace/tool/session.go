@@ -325,12 +325,7 @@ func (SessionModels) Run(ctx context.Context, input json.RawMessage, env Env) (a
 	if env.ListModels == nil {
 		return agent.ToolResult{}, fmt.Errorf("the models tool is not available")
 	}
-	text, err := env.ListModels(ctx, ModelsRequest{
-		Query:    in.Query,
-		Provider: in.Provider,
-		Limit:    in.Limit,
-		Offset:   in.Offset,
-	})
+	text, err := env.ListModels(ctx, ModelsRequest(in))
 	if err != nil {
 		return agent.ToolResult{}, err
 	}

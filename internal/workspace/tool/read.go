@@ -45,16 +45,7 @@ func (t Read) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if err := decode(input, &in); err != nil {
 		return nil, err
 	}
-	info, err := env.resolve(in.Path)
-	if err != nil {
-		return nil, err
-	}
-	requests := externalRequest(info)
-	return append(requests, permission.Request{
-		Action:    "read",
-		Resources: []string{permission.CleanResource(info.display)},
-		Save:      []string{permission.CleanResource(info.abs)},
-	}), nil
+	return fileRequests("read", in.Path, env)
 }
 
 func (t Read) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {

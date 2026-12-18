@@ -50,16 +50,7 @@ func (t Grep) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if in.Pattern == "" {
 		return nil, fmt.Errorf("pattern must not be empty")
 	}
-	info, err := env.resolve(in.Path)
-	if err != nil {
-		return nil, err
-	}
-	requests := externalRequest(info)
-	return append(requests, permission.Request{
-		Action:    "grep",
-		Resources: []string{in.Pattern},
-		Save:      []string{in.Pattern},
-	}), nil
+	return patternRequests("grep", in.Pattern, in.Path, env)
 }
 
 // grepMatch is one matching line.

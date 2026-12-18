@@ -139,7 +139,7 @@ func TestToolGroupUpdatesInPlace(t *testing.T) {
 	}}}}
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
-	first := a.text.ToolGroupShell() + " " + viewmodel.GroupCommands(1, a.text)
+	first := a.text.ToolGroupShell() + " " + "1 " + viewmodel.GroupNounCommands(1, a.text)
 	if !tt.HasText(first) {
 		t.Fatalf("no group label in %q", tt.Texts())
 	}
@@ -156,7 +156,7 @@ func TestToolGroupUpdatesInPlace(t *testing.T) {
 	})
 	a.touch()
 	tt.Frame()
-	updated := a.text.ToolGroupShell() + " " + viewmodel.GroupCommands(1, a.text) + " · " +
+	updated := a.text.ToolGroupShell() + " " + "1 " + viewmodel.GroupNounCommands(1, a.text) + " · " +
 		a.text.ToolGroupRead() + " " + viewmodel.GroupFiles(1, a.text)
 	if !tt.HasText(updated) {
 		t.Fatalf("the group label did not roll to %q in %q", updated, tt.Texts())
@@ -239,7 +239,7 @@ func TestToolGroupStaysInReadingColumn(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 1400, 700)
 	tt.Frame()
-	label := a.text.ToolGroupShell() + " " + viewmodel.GroupCommands(1, a.text)
+	label := a.text.ToolGroupShell() + " " + "1 " + viewmodel.GroupNounCommands(1, a.text)
 	group, ok := tt.Find(label)
 	if !ok {
 		t.Fatalf("no group label in %q", tt.Texts())

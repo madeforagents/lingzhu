@@ -9,11 +9,6 @@ import (
 	"lingzhu/internal/workspace/tool"
 )
 
-// toolRuntime offers the workspace's tools to conv.
-func (a *App) toolRuntime(conv *agent.Conversation) *tool.Runtime {
-	return a.toolRuntimeWith(conv, a.skillsCatalog(conv.Workspace))
-}
-
 // toolRuntimeWith offers the workspace's tools to conv, loading skills from catalog.
 func (a *App) toolRuntimeWith(conv *agent.Conversation, catalog *skills.Catalog) *tool.Runtime {
 	if conv.Workspace == "" {

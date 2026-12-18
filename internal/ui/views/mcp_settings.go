@@ -44,72 +44,17 @@ type MCPSettingsProps struct {
 
 // MCPSettingsDialog draws the MCP server settings over the window while open.
 func MCPSettingsDialog(props MCPSettingsProps) {
-	ui.Dialog(props.Open, func(panel ui.Element) {
-		components.Dialog(panel, 680, true)
-		panel.Style(s.Height(520))
-		ui.Dynamic(func() {
-			props.Rev.Get()
-			components.DialogHeader(props.Text.McpServers(), props.Text.Close(), func() {
-				props.Open.Set(false)
-			})
-			ui.Row().Style(s.Grow(1), s.Gap(16), s.Align(s.Stretch)).Children(func() {
-				mcpList(props)
-				ui.ScrollView().Style(s.Grow(1), s.PaddingEnd(18)).Children(func() {
-					mcpDetail(props)
-				})
-			})
-			if message := props.Error(); message != "" {
-				ui.Text(message).Style(s.FontSize(13), s.TextColor(s.Palette.Danger), s.LineHeight(1.5))
-			}
-		})
-	})
+	settingsDialogFrame(props.Rev, props.Open, props.Text.McpServers(), props.Text.Close(),
+		func() { mcpList(props) },
+		func() { mcpDetail(props) },
+		props.Error)
 }
 
 // mcpList draws the servers beside their details.
 func mcpList(props MCPSettingsProps) {
-	ui.Column().Style(s.Width(190)).Children(func() {
-		ui.ScrollView().Style(s.Grow(1), s.Gap(2)).Children(func() {
-			ui.For(props.Entries, func(entry MCPEntry) string { return entry.Name }, func(entry MCPEntry) {
-				mcpRow(props, entry)
-			})
-			ui.Row().Style(s.Margin(6, 0, 0, 0)).Children(func() {
-				components.NeutralButton(props.Text.McpAddServer(), func() {
-					if props.OnAdd != nil {
-						props.OnAdd()
-					}
-				})
-			})
-		})
-	})
-}
-
-// mcpRow draws one server in the list.
-func mcpRow(props MCPSettingsProps, entry MCPEntry) {
-	row := ui.ButtonBase().
-		Style(
-			s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Gap(8), s.Radius(6),
-			s.Hover(s.Background(components.OverlayHover())),
-			s.Dynamic(func() s.Attr {
-				if entry.Name == props.SelectedID() {
-					return s.Background(components.OverlayPressed())
-				}
-				return s.Attr{}
-			}),
-		).
-		Label(entry.Name)
-	row.OnClick(func() {
-		if props.OnSelect != nil {
-			props.OnSelect(entry.Name)
-		}
-	})
-	row.Children(func() {
-		dot := s.Palette.Text.Alpha(0.25)
-		if entry.Connected {
-			dot = s.Palette.Success
-		}
-		ui.Box().Style(s.Width(6), s.Height(6), s.Background(dot), s.Radius(3)).AccessHidden(true)
-		ui.Text(entry.Name).Style(s.FontSize(13), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
-	})
+	settingsList(props.Entries, func(entry MCPEntry) string { return entry.Name }, func(entry MCPEntry) {
+		settingsListRow(entry.Name, entry.Name, entry.Connected, func() bool { return entry.Name == props.SelectedID() }, props.OnSelect)
+	}, props.Text.McpAddServer(), props.OnAdd, nil)
 }
 
 // mcpDetail draws the selected server's form.

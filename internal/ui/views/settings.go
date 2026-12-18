@@ -61,74 +61,20 @@ type SettingsProps struct {
 
 // SettingsDialog draws the provider and model settings over the window while open.
 func SettingsDialog(props SettingsProps) {
-	ui.Dialog(props.Open, func(panel ui.Element) {
-		components.Dialog(panel, 680, true)
-		panel.Style(s.Height(520))
-		ui.Dynamic(func() {
-			props.Rev.Get()
-			components.DialogHeader(props.Text.ProviderSettings(), props.Text.Close(), func() {
-				props.Open.Set(false)
-			})
-			ui.Row().Style(s.Grow(1), s.Gap(16), s.Align(s.Stretch)).Children(func() {
-				providerList(props)
-				ui.ScrollView().Style(s.Grow(1), s.PaddingEnd(18)).Children(func() {
-					providerDetail(props)
-				})
-			})
-			if message := props.Message(); message != "" {
-				ui.Text(message).Style(s.FontSize(13), s.TextColor(s.Palette.Danger), s.LineHeight(1.5))
-			}
-		})
-	})
+	settingsDialogFrame(props.Rev, props.Open, props.Text.ProviderSettings(), props.Text.Close(),
+		func() { providerList(props) },
+		func() { providerDetail(props) },
+		props.Message)
 }
 
 // providerList draws the providers beside their details.
 func providerList(props SettingsProps) {
-	ui.Column().Style(s.Width(190)).Children(func() {
-		ui.ScrollView().Style(s.Grow(1), s.Gap(2)).Children(func() {
-			ui.For(props.Entries, func(entry ProviderEntry) string { return entry.ID }, func(entry ProviderEntry) {
-				providerRow(props, entry)
-			})
-			ui.Row().Style(s.Margin(6, 0, 0, 0)).Children(func() {
-				components.NeutralButton(props.Text.AddProvider(), func() {
-					if props.OnAdd != nil {
-						props.OnAdd()
-					}
-				})
-			})
-			if props.Preset() == viewmodel.PresetCustom && !props.IsNew() && props.ConfirmDelete() {
-				ui.Text(props.Text.DeleteProviderHint()).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.LineHeight(1.4))
-			}
-		})
-	})
-}
-
-// providerRow draws one provider in the list.
-func providerRow(props SettingsProps, entry ProviderEntry) {
-	row := ui.ButtonBase().
-		Style(
-			s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Gap(8), s.Radius(6),
-			s.Hover(s.Background(components.OverlayHover())),
-			s.Dynamic(func() s.Attr {
-				if entry.ID == props.SelectedID() {
-					return s.Background(components.OverlayPressed())
-				}
-				return s.Attr{}
-			}),
-		).
-		Label(entry.Name)
-	row.OnClick(func() {
-		if props.OnSelect != nil {
-			props.OnSelect(entry.ID)
+	settingsList(props.Entries, func(entry ProviderEntry) string { return entry.ID }, func(entry ProviderEntry) {
+		settingsListRow(entry.ID, entry.Name, entry.Connected, func() bool { return entry.ID == props.SelectedID() }, props.OnSelect)
+	}, props.Text.AddProvider(), props.OnAdd, func() {
+		if props.Preset() == viewmodel.PresetCustom && !props.IsNew() && props.ConfirmDelete() {
+			ui.Text(props.Text.DeleteProviderHint()).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.LineHeight(1.4))
 		}
-	})
-	row.Children(func() {
-		dot := s.Palette.Text.Alpha(0.25)
-		if entry.Connected {
-			dot = s.Palette.Success
-		}
-		ui.Box().Style(s.Width(6), s.Height(6), s.Background(dot), s.Radius(3)).AccessHidden(true)
-		ui.Text(entry.Name).Style(s.FontSize(13), s.TextColor(s.Palette.Text), s.MaxLines(1), s.Grow(1))
 	})
 }
 

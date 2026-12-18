@@ -97,11 +97,6 @@ func variantPalettes(variant string) (light, dark palette) {
 	return warmLight, warmDark
 }
 
-// Theme is the app's look under the default warm neutrals: a darker page with lighter panels, hairline edges and the theme's default spacing, on the system's light or dark appearance.
-func Theme(base *ui.Theme) *ui.Theme {
-	return theme(base, warmLight, warmDark)
-}
-
 // ThemeVariant is Theme under a named palette: the default warm neutrals, a cool slate, or a paper sepia. Unknown names keep the default.
 func ThemeVariant(base *ui.Theme, variant string) *ui.Theme {
 	light, dark := variantPalettes(variant)

@@ -250,3 +250,14 @@ func TestProviderKeyRequired(t *testing.T) {
 		t.Error("no error for a missing key")
 	}
 }
+
+// saveProvider validates and stores the current form, reporting whether it was saved.
+func (a *App) saveProvider() bool {
+	form, ok := a.saveProviderForm(a.view.settings.formValues().providerForm)
+	a.view.settings.setForm(settingsForm{providerForm: form, confirmDelete: a.view.settings.form.confirmDelete})
+	if ok {
+		a.view.settings.form.confirmDelete = false
+	}
+	a.touchScopes(scopeSettings)
+	return ok
+}

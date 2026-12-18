@@ -45,16 +45,7 @@ func (t Glob) Requests(input json.RawMessage, env Env) ([]permission.Request, er
 	if strings.TrimSpace(in.Pattern) == "" {
 		return nil, fmt.Errorf("pattern must not be empty")
 	}
-	info, err := env.resolve(in.Path)
-	if err != nil {
-		return nil, err
-	}
-	requests := externalRequest(info)
-	return append(requests, permission.Request{
-		Action:    "glob",
-		Resources: []string{in.Pattern},
-		Save:      []string{in.Pattern},
-	}), nil
+	return patternRequests("glob", in.Pattern, in.Path, env)
 }
 
 func (t Glob) Run(ctx context.Context, input json.RawMessage, env Env) (agent.ToolResult, error) {

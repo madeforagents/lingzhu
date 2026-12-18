@@ -73,7 +73,7 @@ func TestOpenAppMenuLaunches(t *testing.T) {
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.openAppMenu(); got != openapp.Explorer {
+	if got := a.view.openApp.current; got != openapp.Explorer {
 		t.Errorf("selected %q", got)
 	}
 	tt.Frame()

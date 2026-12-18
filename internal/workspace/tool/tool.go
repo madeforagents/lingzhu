@@ -505,6 +505,34 @@ func externalRequest(info toolPath) []permission.Request {
 	}}
 }
 
+// fileRequests resolves path and asks for external access plus action permission on the file.
+func fileRequests(action, path string, env Env) ([]permission.Request, error) {
+	info, err := env.resolve(path)
+	if err != nil {
+		return nil, err
+	}
+	requests := externalRequest(info)
+	return append(requests, permission.Request{
+		Action:    action,
+		Resources: []string{permission.CleanResource(info.display)},
+		Save:      []string{permission.CleanResource(info.abs)},
+	}), nil
+}
+
+// patternRequests resolves path and asks for external access plus action permission on pattern.
+func patternRequests(action, pattern, path string, env Env) ([]permission.Request, error) {
+	info, err := env.resolve(path)
+	if err != nil {
+		return nil, err
+	}
+	requests := externalRequest(info)
+	return append(requests, permission.Request{
+		Action:    action,
+		Resources: []string{pattern},
+		Save:      []string{pattern},
+	}), nil
+}
+
 // decode reads a tool's input.
 func decode(input json.RawMessage, value any) error {
 	if len(input) == 0 {

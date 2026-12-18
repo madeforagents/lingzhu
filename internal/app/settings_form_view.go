@@ -110,17 +110,6 @@ func (a *App) beginAddProvider() {
 	a.touchScopes(scopeSettings)
 }
 
-// saveProvider validates and stores the current form, reporting whether it was saved.
-func (a *App) saveProvider() bool {
-	form, ok := a.saveProviderForm(a.view.settings.formValues().providerForm)
-	a.view.settings.setForm(settingsForm{providerForm: form, confirmDelete: a.view.settings.form.confirmDelete})
-	if ok {
-		a.view.settings.form.confirmDelete = false
-	}
-	a.touchScopes(scopeSettings)
-	return ok
-}
-
 // connectProvider saves the form and refreshes its models.
 func (a *App) connectProvider() {
 	form, _ := a.connectProviderForm(a.view.settings.formValues().providerForm)

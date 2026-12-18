@@ -15,28 +15,34 @@ func (conv *Conversation) observeInstructions(snapshot InstructionSnapshot) (Ins
 		return InstructionChange{}, false
 	}
 	var change InstructionChange
-	for path, digest := range snapshot.Digests {
-		previous, ok := conv.InstructionDigests[path]
-		switch {
-		case !ok:
-			change.Added = append(change.Added, path)
-		case previous != digest:
-			change.Changed = append(change.Changed, path)
-		}
-	}
-	for path := range conv.InstructionDigests {
-		if _, ok := snapshot.Digests[path]; !ok {
-			change.Removed = append(change.Removed, path)
-		}
-	}
+	change.Added, change.Changed, change.Removed = diffDigests(conv.InstructionDigests, snapshot.Digests)
 	if change.Empty() {
 		return change, false
 	}
-	sort.Strings(change.Added)
-	sort.Strings(change.Changed)
-	sort.Strings(change.Removed)
 	conv.InstructionDigests = cloneDigests(snapshot.Digests)
 	return change, true
+}
+
+// diffDigests names the keys added, changed and removed between two digest snapshots.
+func diffDigests(previous, next map[string]string) (added, changed, removed []string) {
+	for key, digest := range next {
+		old, ok := previous[key]
+		switch {
+		case !ok:
+			added = append(added, key)
+		case old != digest:
+			changed = append(changed, key)
+		}
+	}
+	for key := range previous {
+		if _, ok := next[key]; !ok {
+			removed = append(removed, key)
+		}
+	}
+	sort.Strings(added)
+	sort.Strings(changed)
+	sort.Strings(removed)
+	return added, changed, removed
 }
 
 func cloneDigests(digests map[string]string) map[string]string {

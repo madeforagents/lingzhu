@@ -191,13 +191,6 @@
   "waitingBackground": "正在等待后台任务完成",
   "waitingSubagent": "正在等待子智能体",
   "waitingSubagents": "正在等待子智能体",
-  "retryAttempt": "第 {n} 次尝试",
-  "@retryAttempt": {
-    "description": "Which attempt a retry is on, beside the status line.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "retryAttemptWaiting": "第 {n} 次尝试 · {s} 秒后重试",
   "@retryAttemptWaiting": {
     "description": "A retry's attempt number and seconds until the next try.",
@@ -213,8 +206,6 @@
       "n": { "type": "int", "example": "2" }
     }
   },
-  "toolStreaming": "输入中",
-  "toolRunning": "进行中",
   "toolFailed": "失败",
   "toolCanceled": "已停止",
   "interrupted": "已中断",
@@ -483,7 +474,6 @@
   },
   "toolGroupRead": "读取",
   "toolGroupExplore": "已探索",
-  "toolGroupSearch": "搜索",
   "toolGroupEdit": "编辑",
   "toolGroupShell": "运行",
   "toolGroupUse": "使用",
@@ -503,102 +493,16 @@
   },
   "toolGroupFilesNounOne": "个文件",
   "toolGroupFilesNounOther": "个文件",
-  "toolGroupCommandsOne": "{n} 个命令",
-  "@toolGroupCommandsOne": {
-    "description": "The number of commands in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
-  "toolGroupCommandsOther": "{n} 个命令",
-  "@toolGroupCommandsOther": {
-    "description": "The number of commands in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupCommandsNounOne": "个命令",
   "toolGroupCommandsNounOther": "个命令",
-  "toolGroupTimesOne": "{n} 次搜索",
-  "@toolGroupTimesOne": {
-    "description": "The number of searches in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupTimesOther": "{n} 次搜索",
-  "@toolGroupTimesOther": {
-    "description": "The number of searches in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupTimesNounOne": "次搜索",
   "toolGroupTimesNounOther": "次搜索",
-  "toolGroupWebSearchesOne": "{n} 次网页搜索",
-  "@toolGroupWebSearchesOne": {
-    "description": "The number of web searches in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupWebSearchesOther": "{n} 次网页搜索",
-  "@toolGroupWebSearchesOther": {
-    "description": "The number of web searches in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupWebSearchesNounOne": "次网页搜索",
   "toolGroupWebSearchesNounOther": "次网页搜索",
-  "toolGroupPagesOne": "{n} 个页面",
-  "@toolGroupPagesOne": {
-    "description": "The number of fetched pages in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupPagesOther": "{n} 个页面",
-  "@toolGroupPagesOther": {
-    "description": "The number of fetched pages in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupPagesNounOne": "个页面",
   "toolGroupPagesNounOther": "个页面",
-  "toolGroupSkillsOne": "{n} 个技能",
-  "@toolGroupSkillsOne": {
-    "description": "The number of skills loaded in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupSkillsOther": "{n} 个技能",
-  "@toolGroupSkillsOther": {
-    "description": "The number of skills loaded in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
   "toolGroupSkillsNounOne": "个技能",
   "toolGroupSkillsNounOther": "个技能",
-  "toolGroupToolsOne": "{n} 个工具",
-  "@toolGroupToolsOne": {
-    "description": "The number of other tools in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "1" }
-    }
-  },
-  "toolGroupToolsOther": "{n} 个工具",
-  "@toolGroupToolsOther": {
-    "description": "The number of other tools in a tool group label.",
-    "placeholders": {
-      "n": { "type": "int", "example": "2" }
-    }
-  },
-  "toolGroupToolsNounOne": "个工具",
-  "toolGroupToolsNounOther": "个工具",
   "toolLimit": "工具调用次数已达上限，回复已停止。",
   "permissionTitle": "需要确认",
   "permissionRead": "读取文件",

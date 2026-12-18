@@ -158,3 +158,12 @@ func TestRunSubagentWithoutModel(t *testing.T) {
 		t.Error("subagent ran without a model")
 	}
 }
+
+// runSubagent sends one task to a fresh child conversation that can only read, and waits for its last reply.
+func (a *App) runSubagent(parentCtx context.Context, parent *agent.Conversation, task string, report func(string)) (string, error) {
+	id := subagentcore.NewID()
+	child := a.subagents.NewChild(parent.ID, id)
+	text, err := a.continueSubagent(parentCtx, parent, task, report, child)
+	a.subagents.FinishRun(id)
+	return text, err
+}

@@ -57,7 +57,7 @@ func TestRowsGroupActivity(t *testing.T) {
 			{Type: agent.PartText, Text: "done", Status: agent.PartDone},
 		}},
 	}}
-	rows := Rows(conv, false)
+	rows := rowsOf(conv, false)
 	if len(rows) != 4 {
 		t.Fatalf("rows %+v", rows)
 	}
@@ -86,7 +86,7 @@ func TestCopyFooterPosition(t *testing.T) {
 		}},
 	}}
 	marked := 0
-	for _, row := range Rows(conv, false) {
+	for _, row := range rowsOf(conv, false) {
 		if row.Kind != RowTail || !row.Tail.Copy {
 			continue
 		}
@@ -109,7 +109,7 @@ func TestNoFooterBeforeCall(t *testing.T) {
 			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
 		}},
 	}}
-	for _, row := range Rows(conv, false) {
+	for _, row := range rowsOf(conv, false) {
 		if row.Kind == RowTail && row.Tail.Copy {
 			t.Error("a turn ending on a call kept a copy footer")
 		}
@@ -128,7 +128,7 @@ func TestNoFooterBeforeCallThenUser(t *testing.T) {
 		{ID: 4, Role: agent.RoleAssistant, Text: "answer", Done: true},
 	}}
 	tails := 0
-	for _, row := range Rows(conv, false) {
+	for _, row := range rowsOf(conv, false) {
 		if row.Kind != RowTail {
 			continue
 		}
@@ -151,7 +151,7 @@ func TestCopyBeforeNextUser(t *testing.T) {
 		{ID: 4, Role: agent.RoleAssistant, Text: "later", Done: true},
 	}}
 	marked := 0
-	for _, row := range Rows(conv, false) {
+	for _, row := range rowsOf(conv, false) {
 		if row.Kind != RowTail || !row.Tail.Copy {
 			continue
 		}
@@ -176,7 +176,7 @@ func TestFooterOnlyOnLastText(t *testing.T) {
 		}},
 	}}
 	footer := 0
-	for _, row := range Rows(conv, false) {
+	for _, row := range rowsOf(conv, false) {
 		if row.Kind != RowTail || !row.Tail.Copy {
 			continue
 		}
@@ -201,7 +201,7 @@ func TestRowsTimelineSeparate(t *testing.T) {
 			{Type: agent.PartTool, Status: agent.PartDone, Tool: "shell", Input: `{"command":"go test"}`, Output: "ok"},
 		},
 	}}}
-	rows := Rows(conv, true)
+	rows := rowsOf(conv, true)
 	want := []ActivityKind{ActivityRead, ActivityFile, ActivityContext}
 	if len(rows) != len(want) {
 		t.Fatalf("%d rows, want %d", len(rows), len(want))
@@ -229,7 +229,7 @@ func TestRowsFinalThoughtFolds(t *testing.T) {
 			{Type: agent.PartText, Text: "done", Status: agent.PartDone},
 		}},
 	}}
-	rows := Rows(conv, false)
+	rows := rowsOf(conv, false)
 	folded := false
 	for _, row := range rows {
 		if row.Kind == RowActivity && len(row.Parts) == 1 && row.Parts[0].Part.Type == agent.PartReasoning {
@@ -256,7 +256,7 @@ func TestEmptyReasoningHidden(t *testing.T) {
 			{Type: agent.PartTool, Status: agent.PartDone, Tool: "read", Input: `{"path":"b.go"}`, Output: "b"},
 		},
 	}}}
-	rows := Rows(conv, false)
+	rows := rowsOf(conv, false)
 	if len(rows) != 1 || rows[0].Kind != RowActivity || len(rows[0].Parts) != 2 {
 		t.Fatalf("rows %+v", rows)
 	}
@@ -265,7 +265,7 @@ func TestEmptyReasoningHidden(t *testing.T) {
 // An empty finished reply draws no row, so it cannot leave a gap.
 func TestEmptyReplyHidden(t *testing.T) {
 	conv := &agent.Conversation{ID: 1, Messages: []*agent.Message{{ID: 1, Role: agent.RoleAssistant, Done: true}}}
-	if rows := Rows(conv, false); len(rows) != 0 {
+	if rows := rowsOf(conv, false); len(rows) != 0 {
 		t.Fatalf("%d rows for an empty reply: %+v", len(rows), rows)
 	}
 }
@@ -276,13 +276,13 @@ func TestLastRowGapFollowsTheTurn(t *testing.T) {
 		{ID: 1, Role: agent.RoleUser, Text: "go", Done: true},
 		{ID: 2, Role: agent.RoleAssistant, Text: "answer", Done: false},
 	}}
-	rows := Rows(conv, false)
+	rows := rowsOf(conv, false)
 	last := rows[len(rows)-1]
 	if last.Kind != RowTail || !last.Tail.Last || last.Tail.Copy {
 		t.Fatalf("streaming tail %+v", last)
 	}
 	conv.Messages[1].Done = true
-	rows = Rows(conv, false)
+	rows = rowsOf(conv, false)
 	last = rows[len(rows)-1]
 	if last.Kind != RowTail || !last.Tail.Last || !last.Tail.Copy || last.Tail.Message == nil || last.Tail.Message.Text != "answer" {
 		t.Errorf("sealed tail %+v", last)
@@ -298,9 +298,9 @@ func TestErrorRowKeepsContentIdentity(t *testing.T) {
 			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
 		},
 	}}}
-	before := Rows(conv, false)
+	before := rowsOf(conv, false)
 	conv.Messages[0].Err = "failed"
-	after := Rows(conv, false)
+	after := rowsOf(conv, false)
 	if len(after) != 4 || after[2].Kind != RowError || after[3].Kind != RowTail {
 		t.Fatalf("rows after error %+v", after)
 	}
@@ -317,27 +317,37 @@ func TestErrorRowKeepsCopyFooter(t *testing.T) {
 		ID: 2, Role: agent.RoleAssistant, Done: true, Err: "failed",
 		Parts: []agent.Part{{Type: agent.PartText, Text: "partial", Status: agent.PartDone}},
 	}}}
-	rows := Rows(conv, false)
+	rows := rowsOf(conv, false)
 	if len(rows) != 3 || rows[1].Kind != RowError || rows[2].Kind != RowTail || !rows[2].Tail.Copy || rows[2].Tail.Part == nil || rows[2].Tail.Part.Text != "partial" {
 		t.Fatalf("rows %+v", rows)
 	}
 }
 
-// Every part status participates in the projection signature, including tool failures that split separate groups.
-func TestSignatureTracksToolStatus(t *testing.T) {
+// rowsOf projects conv through a fresh incremental projection.
+func rowsOf(conv *agent.Conversation, separate bool) []Row {
+	var p Projection
+	rows, _, _ := p.Update(conv, separate)
+	return rows
+}
+
+// Every part status participates in the projection layout, including tool failures that split separate groups.
+func TestProjectionTracksToolStatus(t *testing.T) {
 	conv := &agent.Conversation{Messages: []*agent.Message{{
 		ID: 1, Role: agent.RoleAssistant,
 		Parts: []agent.Part{{Type: agent.PartTool, Status: agent.PartRunning, Tool: "read"}},
 	}}}
-	before := Signature(conv, true)
-	conv.Messages[0].Parts[0].Status = agent.PartError
-	if after := Signature(conv, true); after == before {
-		t.Error("tool status did not change the projection signature")
+	var p Projection
+	rows, _, structural := p.Update(conv, true)
+	if !structural || len(rows) == 0 {
+		t.Fatalf("initial update: rows %d structural %v", len(rows), structural)
 	}
-	before = Signature(conv, true)
+	conv.Messages[0].Parts[0].Status = agent.PartError
+	if _, _, structural = p.Update(conv, true); !structural {
+		t.Error("tool status did not rebuild the projection")
+	}
 	conv.Messages[0].Parts[0].Tool = "edit"
-	if after := Signature(conv, true); after == before {
-		t.Error("tool name did not change the projection signature")
+	if _, _, structural = p.Update(conv, true); !structural {
+		t.Error("tool name did not rebuild the projection")
 	}
 }
 

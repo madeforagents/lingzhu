@@ -22,11 +22,6 @@ type ToolMeta struct {
 	Skill   string
 }
 
-// ToolMetaFor builds a tool row's presentation from its call and output.
-func ToolMetaFor(name, input, output string, text locales.Messages) ToolMeta {
-	return ToolMetaForRoot(name, input, output, "", text)
-}
-
 // ToolMetaForRoot builds a tool row's presentation with paths shown relative to root.
 func ToolMetaForRoot(name, input, output, root string, text locales.Messages) ToolMeta {
 	meta := ToolMeta{Label: ToolLabel(name, text)}
@@ -276,7 +271,7 @@ func trimURL(url string, scheme int) string {
 
 // CleanTerminalText strips ANSI escapes and normalizes line endings and trailing newlines.
 func CleanTerminalText(text string) string {
-	if strings.ContainsAny(text, "\x1b\x9b") {
+	if strings.IndexByte(text, 0x1b) >= 0 || strings.IndexByte(text, 0x9b) >= 0 {
 		var b strings.Builder
 		for i := 0; i < len(text); {
 			if text[i] == 0x9b {
