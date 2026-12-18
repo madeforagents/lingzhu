@@ -66,7 +66,7 @@ func TestSessionToolsOnlyInsideExecute(t *testing.T) {
 	if err != nil {
 		resolved = outside
 	}
-	result, err = runExecuteCode(t, runtime, `tools.opencode_session_move({directory: "`+outside+`"})`)
+	result, err = runExecuteCode(t, runtime, `tools.opencode_session_move({directory: "`+strings.ReplaceAll(outside, `\`, `\\`)+`"})`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -49,6 +49,21 @@ func queuedPrompts(host ChatHost, convID uint64) {
 								return title
 							}).Style(s.FontSize(13), s.FontWeight(440), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 							ui.Show(
+								func() bool { rev.Get(); return host.CanUndoQueued(convID) },
+								func() {
+									undo := ui.ButtonBase().
+										Style(
+											s.Height(24), s.Padding(0, 8), s.Radius(6),
+											s.Hover(s.Background(components.OverlayHover())),
+										).
+										Label(text.QueueUndo())
+									undo.OnClick(func() { host.UndoQueued(convID) })
+									undo.Children(func() {
+										ui.Text(text.QueueUndo()).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+									})
+								},
+							)
+							ui.Show(
 								func() bool { rev.Get(); return host.QueuePaused(convID) && !host.Busy(convID) },
 								func() {
 									send := ui.ButtonBase().
@@ -71,13 +86,13 @@ func queuedPrompts(host ChatHost, convID uint64) {
 									queued := host.Queued(convID)
 									out := make([]queuedPrompt, len(queued))
 									for i, text := range queued {
-										out[i] = queuedPrompt{Index: i, Text: text}
+										out[i] = queuedPrompt{Index: i, Text: text, Total: len(queued)}
 									}
 									return out
 								},
-								func(prompt queuedPrompt) int { return prompt.Index },
+								func(prompt queuedPrompt) queuedPrompt { return prompt },
 								func(prompt queuedPrompt) {
-									queuedPromptRow(host, convID, prompt.Text, prompt.Index)
+									queuedPromptRow(host, convID, prompt)
 								},
 							)
 						})
@@ -92,11 +107,13 @@ func queuedPrompts(host ChatHost, convID uint64) {
 type queuedPrompt struct {
 	Index int
 	Text  string
+	Total int
 }
 
 // queuedPromptRow draws one queued prompt with its position and actions.
-func queuedPromptRow(host ChatHost, convID uint64, queued string, index int) {
+func queuedPromptRow(host ChatHost, convID uint64, prompt queuedPrompt) {
 	text := host.Text()
+	queued, index := prompt.Text, prompt.Index
 	ui.Row().
 		Style(
 			s.Width(s.Fill), s.Align(s.Center), s.Padding(6, 8), s.Gap(8), s.Radius(6),
@@ -113,6 +130,22 @@ func queuedPromptRow(host ChatHost, convID uint64, queued string, index int) {
 					ui.Text(strconv.Itoa(index+1)).Style(s.FontSize(10), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
 				})
 			ui.Text(queued).Style(s.FontSize(13), s.TextColor(s.Palette.Text), s.MaxLines(2), s.Grow(1))
+			if index > 0 {
+				components.IconButton(components.IconButtonProps{
+					Icon:    "chevron-up",
+					Label:   text.QueueMoveUp(),
+					Size:    24,
+					OnClick: func() { host.MoveQueued(convID, index, -1) },
+				})
+			}
+			if index+1 < prompt.Total {
+				components.IconButton(components.IconButtonProps{
+					Icon:    "chevron-down",
+					Label:   text.QueueMoveDown(),
+					Size:    24,
+					OnClick: func() { host.MoveQueued(convID, index, 1) },
+				})
+			}
 			steer := ui.ButtonBase().
 				Style(
 					s.Height(24), s.Padding(0, 8), s.Radius(6),

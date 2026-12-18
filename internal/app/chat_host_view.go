@@ -127,6 +127,30 @@ func (h *chatHost) Markdown() *markdown.Options { return &h.a.view.md }
 // SetList records the message list the chat view made.
 func (h *chatHost) SetList(list *ui.ListElement[viewmodel.Row, any]) { h.a.view.chatList = list }
 
+// ChatScroll returns a conversation's timeline scroll state, keeping its reading place across switches.
+func (h *chatHost) ChatScroll(id uint64) *ui.ScrollState { return h.a.view.chatScroll(id) }
+
+// HoldTimeline keeps a detached timeline's place while a disclosure toggles.
+func (h *chatHost) HoldTimeline(id uint64) {
+	list := h.a.view.chatList
+	if list == nil || !list.Valid() {
+		return
+	}
+	if ui.Untrack(func() bool { return list.AtEnd() }) {
+		return
+	}
+	list.HoldPlace()
+}
+
+// FindOpen returns the in-chat find bar's open state.
+func (h *chatHost) FindOpen() *ui.Signal[bool] { return h.a.view.findOpen }
+
+// FindQuery returns the in-chat find query.
+func (h *chatHost) FindQuery() *ui.Signal[string] { return h.a.view.findQuery }
+
+// FindIndex returns the active in-chat find match.
+func (h *chatHost) FindIndex() *ui.Signal[int] { return h.a.view.findIndex }
+
 // OpenPart returns a timeline row's open state.
 func (h *chatHost) OpenPart(key string) *ui.Signal[bool] { return h.a.view.openPart(key) }
 
@@ -306,6 +330,37 @@ func (h *chatHost) RemoveQueued(id uint64, index int) {
 	if conv := h.conversation(id); conv != nil {
 		h.a.removeQueued(conv, index)
 	}
+}
+
+// MoveQueued swaps one waiting prompt with a neighbor.
+func (h *chatHost) MoveQueued(id uint64, index, delta int) {
+	if conv := h.conversation(id); conv != nil {
+		h.a.moveQueued(conv, index, delta)
+	}
+}
+
+// CanUndoQueued reports whether a removed prompt can return.
+func (h *chatHost) CanUndoQueued(id uint64) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.canUndoQueued(conv)
+	}
+	return false
+}
+
+// UndoQueued restores the last removed prompt.
+func (h *chatHost) UndoQueued(id uint64) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.undoQueued(conv)
+	}
+	return false
+}
+
+// QueueFirst adds text to the front of the queue, or sends it at once when idle.
+func (h *chatHost) QueueFirst(id uint64, text string) bool {
+	if conv := h.conversation(id); conv != nil {
+		return h.a.queueFirst(conv, text)
+	}
+	return false
 }
 
 // BackgroundOpen returns a conversation's background panel state.

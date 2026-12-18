@@ -15,6 +15,10 @@ func (a *App) View() {
 	}
 	ui.Shortcut(ui.Ctrl, ui.KeyK, a.openSearch)
 	ui.Shortcut(ui.Cmd, ui.KeyK, a.openSearch)
+	ui.Shortcut(ui.Ctrl, ui.KeyF, a.openFind)
+	ui.Shortcut(ui.Cmd, ui.KeyF, a.openFind)
+	ui.Shortcut(ui.Alt, ui.KeyUp, func() { a.jumpMessage(-1) })
+	ui.Shortcut(ui.Alt, ui.KeyDown, func() { a.jumpMessage(1) })
 	ui.Shortcut(ui.Ctrl, ui.KeyN, func() { a.newChat() })
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.newChat() })
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.openPreferences)

@@ -32,7 +32,9 @@ type ComposerProps struct {
 	OnSend func(text string) bool
 	// OnQueue holds the text until the streaming reply ends.
 	OnQueue func(text string) bool
-	OnStop  func()
+	// OnQueueFirst holds the text ahead of prompts already queued while a reply streams.
+	OnQueueFirst func(text string) bool
+	OnStop       func()
 	// OnChange reports the draft after the user edits it, so the app can keep it for the next launch.
 	OnChange func(text string)
 	// OnModel opens the model settings.
@@ -122,6 +124,12 @@ func composerEditor(p ComposerProps) {
 				k.SetText(text)
 				return true
 			}
+		}
+		if k.Key == ui.KeyEnter && k.Mods == ui.Alt {
+			if p.Busy != nil && p.Busy() && p.OnQueueFirst != nil && p.OnQueueFirst(k.Text()) {
+				k.SetText("")
+			}
+			return true
 		}
 		if k.Key != ui.KeyEnter || k.Mods != 0 {
 			return false

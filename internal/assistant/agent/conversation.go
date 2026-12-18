@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -85,6 +86,10 @@ type Conversation struct {
 
 	running atomic.Bool
 	cancel  context.CancelFunc
+	// toolActive says a tool call is executing, so a steer waits for the safe step boundary instead of stopping it.
+	toolActive atomic.Bool
+	steerMu    sync.Mutex
+	steers     []string
 	// view is the latest immutable copy the interface reads while a reply streams; viewRev changes with it.
 	view    atomic.Pointer[Conversation]
 	viewRev uint64
@@ -234,6 +239,37 @@ func NewSessionID() string {
 func (conv *Conversation) Streaming() bool {
 	n := len(conv.Messages)
 	return n > 0 && conv.Messages[n-1].Role == RoleAssistant && !conv.Messages[n-1].Done
+}
+
+// RunningTool reports whether a tool call is executing right now.
+func (conv *Conversation) RunningTool() bool { return conv.toolActive.Load() }
+
+// QueueSteer holds text for delivery at the next model step, so a running tool is not stopped.
+func (conv *Conversation) QueueSteer(text string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" || !conv.running.Load() {
+		return false
+	}
+	conv.steerMu.Lock()
+	conv.steers = append(conv.steers, text)
+	conv.steerMu.Unlock()
+	return true
+}
+
+// takeSteers returns the steers queued since the last step.
+func (conv *Conversation) takeSteers() []string {
+	conv.steerMu.Lock()
+	defer conv.steerMu.Unlock()
+	out := conv.steers
+	conv.steers = nil
+	return out
+}
+
+// clearSteers drops steers that were never delivered, as a stopped turn does.
+func (conv *Conversation) clearSteers() {
+	conv.steerMu.Lock()
+	conv.steers = nil
+	conv.steerMu.Unlock()
 }
 
 // Busy reports whether the conversation is running a reply, streaming or compacting its history, so it takes no new prompt yet.
@@ -386,6 +422,7 @@ func (conv *Conversation) Stop() {
 		conv.cancel = nil
 	}
 	conv.Compacting = false
+	conv.clearSteers()
 }
 
 // history copies the messages to send with the default media budget.

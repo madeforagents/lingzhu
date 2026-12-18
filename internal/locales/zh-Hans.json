@@ -337,6 +337,21 @@
   "queueRemove": "移除",
   "queuePlaceholder": "回复中，回车加入队列…",
   "queueLabel": "加入队列",
+  "queueMoveUp": "上移",
+  "queueMoveDown": "下移",
+  "queueUndo": "撤销",
+  "findInChat": "在当前会话中查找",
+  "findPrevious": "上一个匹配",
+  "findNext": "下一个匹配",
+  "findNoMatches": "没有匹配",
+  "findCount": "{current}/{total}",
+  "@findCount": {
+    "description": "The active find match among the total matches.",
+    "placeholders": {
+      "current": { "type": "int", "example": "1" },
+      "total": { "type": "int", "example": "3" }
+    }
+  },
   "questionTitle": "需要你的选择",
   "questionProgress": "问题 {current}/{total}",
   "@questionProgress": {

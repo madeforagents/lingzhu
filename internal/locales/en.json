@@ -322,6 +322,21 @@
   "queueRemove": "Remove",
   "queuePlaceholder": "Reply in progress; press Enter to queue…",
   "queueLabel": "Queue message",
+  "queueMoveUp": "Move up",
+  "queueMoveDown": "Move down",
+  "queueUndo": "Undo",
+  "findInChat": "Find in chat",
+  "findPrevious": "Previous match",
+  "findNext": "Next match",
+  "findNoMatches": "No matches",
+  "findCount": "{current} of {total}",
+  "@findCount": {
+    "description": "The active find match among the total matches.",
+    "placeholders": {
+      "current": { "type": "int", "example": "1" },
+      "total": { "type": "int", "example": "3" }
+    }
+  },
   "questionTitle": "Your choice is needed",
   "questionProgress": "Question {current} of {total}",
   "@questionProgress": {

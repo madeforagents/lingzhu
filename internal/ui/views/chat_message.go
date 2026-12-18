@@ -130,6 +130,7 @@ func reasoningRow(host ChatHost, convID uint64, m *viewmodel.Message, part *view
 
 	key := fmt.Sprintf("%d:%d:r%d", convID, m.ID, index)
 	open := host.OpenPart(key)
+	holdOnToggle(host, convID, open)
 	hovered := ui.NewSignal(false)
 	label := host.Text().ReasoningDone()
 
@@ -173,6 +174,7 @@ func reasoningGroup(host ChatHost, convID uint64, parts []viewmodel.PartRef) {
 	first := parts[0]
 	key := fmt.Sprintf("%d:t%d:%d", convID, first.Message.ID, first.Index)
 	open := host.OpenPart(key)
+	holdOnToggle(host, convID, open)
 	hovered := ui.NewSignal(false)
 	label := host.Text().ReasoningDone()
 

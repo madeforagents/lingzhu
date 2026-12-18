@@ -10,6 +10,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// holdOnToggle keeps the pressed disclosure's place while it opens or shuts off the end of the timeline.
+func holdOnToggle(host ChatHost, convID uint64, open *ui.Signal[bool]) {
+	ui.Watch(open.Get, func(now, prev bool) {
+		if now != prev {
+			host.HoldTimeline(convID)
+		}
+	})
+}
+
 // toolGroup draws thoughts and calls as one activity line; a lone question keeps its own row.
 func toolGroup(host ChatHost, convID uint64, tools []viewmodel.PartRef) {
 	if len(tools) == 0 {
@@ -28,6 +37,7 @@ func activityGroup(host ChatHost, convID uint64, tools []viewmodel.PartRef, labe
 	first := tools[0]
 	key := viewmodel.ActivityKey(convID, first)
 	open := host.OpenPart(key)
+	holdOnToggle(host, convID, open)
 	hovered := ui.NewSignal(false)
 
 	ui.Column().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(0)).Children(func() {

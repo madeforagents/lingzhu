@@ -35,6 +35,12 @@ type viewState struct {
 
 	// chatList is the message list the last chat view made.
 	chatList *ui.ListElement[viewmodel.Row, any]
+	// chatScrolls keeps each conversation's timeline place, so switching back lands where it was left.
+	chatScrolls map[uint64]*ui.ScrollState
+	// find holds the in-chat find bar's state.
+	findOpen  *ui.Signal[bool]
+	findQuery *ui.Signal[string]
+	findIndex *ui.Signal[int]
 
 	// copied names the copy control that just copied, and copiedToken orders the clears so only the newest one wins.
 	copied      string
@@ -95,6 +101,10 @@ func newViewState() viewState {
 		openParts:       map[string]*ui.Signal[bool]{},
 		background:      map[uint64]*ui.Signal[bool]{},
 		openApp:         openAppView{current: openapp.VSCode, menu: ui.NewSignal(false)},
+		chatScrolls:     map[uint64]*ui.ScrollState{},
+		findOpen:        ui.NewSignal(false),
+		findQuery:       ui.NewSignal(""),
+		findIndex:       ui.NewSignal(0),
 		appearanceOpen:  ui.NewSignal(false),
 		preferencesOpen: ui.NewSignal(false),
 		permissionOpen:  ui.NewSignal(false),
@@ -129,6 +139,20 @@ func (v *viewState) forget(id uint64) {
 		}
 	}
 	delete(v.rows, id)
+	delete(v.chatScrolls, id)
+}
+
+// chatScroll returns a conversation's timeline scroll state.
+func (v *viewState) chatScroll(id uint64) *ui.ScrollState {
+	if v.chatScrolls == nil {
+		v.chatScrolls = map[uint64]*ui.ScrollState{}
+	}
+	scroll := v.chatScrolls[id]
+	if scroll == nil {
+		scroll = ui.NewScrollState()
+		v.chatScrolls[id] = scroll
+	}
+	return scroll
 }
 
 // forgetChatView drops the view state of a conversation the app closed.
@@ -177,6 +201,11 @@ func (v *viewState) sync(chats []*agent.Conversation) {
 	for id := range v.rows {
 		if !live[id] {
 			delete(v.rows, id)
+		}
+	}
+	for id := range v.chatScrolls {
+		if !live[id] {
+			delete(v.chatScrolls, id)
 		}
 	}
 }

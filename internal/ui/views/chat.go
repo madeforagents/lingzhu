@@ -29,6 +29,11 @@ type ChatHost interface {
 	SetDraft(uint64, string)
 	Markdown() *markdown.Options
 	SetList(*ui.ListElement[viewmodel.Row, any])
+	ChatScroll(uint64) *ui.ScrollState
+	HoldTimeline(uint64)
+	FindOpen() *ui.Signal[bool]
+	FindQuery() *ui.Signal[string]
+	FindIndex() *ui.Signal[int]
 	OpenPart(string) *ui.Signal[bool]
 	ScrollState(string) *ui.ScrollState
 	Copier(string, string) components.CopyProps
@@ -55,6 +60,10 @@ type ChatHost interface {
 	SendQueued(uint64) bool
 	SteerQueued(uint64, int) bool
 	RemoveQueued(uint64, int)
+	MoveQueued(uint64, int, int)
+	CanUndoQueued(uint64) bool
+	UndoQueued(uint64) bool
+	QueueFirst(uint64, string) bool
 	BackgroundOpen(uint64) *ui.Signal[bool]
 	BackgroundJobs(uint64) []viewmodel.BackgroundJob
 	StopBackground(string)
@@ -120,6 +129,12 @@ func chatHeader(host ChatHost, convID uint64) {
 				rev.Get()
 				return host.Title(convID)
 			}).Style(s.FontSize(13), s.FontWeight(530), s.MaxLines(1), s.Grow(1), s.Shrink(1))
+			components.IconButton(components.IconButtonProps{
+				Icon:    "search",
+				Label:   host.Text().FindInChat(),
+				Size:    24,
+				OnClick: func() { host.FindOpen().Set(true) },
+			})
 			ui.Dynamic(func() {
 				rev.Get()
 				if label := host.CostLabel(convID); label != "" {
@@ -165,8 +180,9 @@ func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 		return rows
 	}, nil)
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+		var list *ui.ListElement[viewmodel.Row, any]
+		findBar(host, func() []viewmodel.Row { return rows.Peek() }, func() *ui.ListElement[viewmodel.Row, any] { return list })
 		ui.Box().Style(s.Grow(1)).Children(func() {
-			var list *ui.ListElement[viewmodel.Row, any]
 			list = ui.List(rows, func(row viewmodel.Row) any { return rowKey(row) }, func(row viewmodel.Row, _ ui.ListRow) {
 				if row.Spacer > 0 {
 					ui.Box().Style(s.Width(s.Fill), s.Height(row.Spacer))
@@ -181,6 +197,11 @@ func conversationPane(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 				FollowEnd().
 				FollowAnimation(ui.Smooth).
 				Style(s.Grow(1), s.Padding(chatListPadTop, chatGutter, chatListPadBottom, chatGutter), s.Gap(0))
+			scroll := host.ChatScroll(convID)
+			list.TrackScroll(scroll)
+			if ui.Untrack(func() bool { return scroll.Y() < scroll.MaxY()-0.5 }) {
+				list.HoldPlace()
+			}
 			host.SetList(list)
 			ui.Show(
 				func() bool {
@@ -402,6 +423,7 @@ func composer(host ChatHost, convID uint64, draft *ui.Signal[string]) {
 		StopLabel:          text.Stop(),
 		OnSend:             func(t string) bool { return host.Send(convID, t) },
 		OnQueue:            func(t string) bool { return host.Queue(convID, t) },
+		OnQueueFirst:       func(t string) bool { return host.QueueFirst(convID, t) },
 		OnStop:             func() { host.Stop(convID) },
 		OnModel:            func() { host.OpenModelPicker(convID) },
 		OnChange:           func(t string) { host.SetDraft(convID, t); host.SaveDraft(convID) },

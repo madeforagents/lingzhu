@@ -18,6 +18,7 @@ type Queue struct {
 	paused  map[uint64]bool
 	steer   map[uint64]string
 	notices map[uint64][]Notice
+	undo    map[uint64]removedPrompt
 
 	send   func(*agent.Conversation, string) bool
 	wake   func(*agent.Conversation, string, *agent.NoticeCard) bool
@@ -38,6 +39,7 @@ func NewQueue(
 		paused:  map[uint64]bool{},
 		steer:   map[uint64]string{},
 		notices: map[uint64][]Notice{},
+		undo:    map[uint64]removedPrompt{},
 		send:    send,
 		wake:    wake,
 		save:    save,
@@ -50,6 +52,7 @@ func NewQueue(
 func (q *Queue) Reset() {
 	q.paused = map[uint64]bool{}
 	q.steer = map[uint64]string{}
+	q.undo = map[uint64]removedPrompt{}
 }
 
 // Pause marks a conversation's queue as waiting for the user.
@@ -72,6 +75,7 @@ func (q *Queue) Clear(id uint64) {
 	delete(q.paused, id)
 	delete(q.steer, id)
 	delete(q.notices, id)
+	delete(q.undo, id)
 }
 
 // AddNotice holds a background result until the conversation is free.
@@ -89,6 +93,22 @@ func (q *Queue) Enqueue(conv *agent.Conversation, text string) bool {
 		return q.send(conv, text)
 	}
 	conv.Queued = append(conv.Queued, text)
+	conv.Draft = ""
+	delete(q.paused, conv.ID)
+	q.save()
+	return true
+}
+
+// EnqueueFirst adds text to the front of conv's queue, or sends it at once when the conversation is idle.
+func (q *Queue) EnqueueFirst(conv *agent.Conversation, text string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return false
+	}
+	if !conv.Busy() {
+		return q.send(conv, text)
+	}
+	conv.Queued = append([]string{text}, conv.Queued...)
 	conv.Draft = ""
 	delete(q.paused, conv.ID)
 	q.save()
@@ -134,6 +154,11 @@ func (q *Queue) Steer(conv *agent.Conversation, index int) bool {
 	}
 	if previous := q.steer[conv.ID]; previous != "" {
 		conv.Queued = append([]string{previous}, conv.Queued...)
+		delete(q.steer, conv.ID)
+	}
+	if conv.RunningTool() && conv.QueueSteer(text) {
+		q.save()
+		return true
 	}
 	q.steer[conv.ID] = text
 	q.paused[conv.ID] = true
@@ -142,16 +167,52 @@ func (q *Queue) Steer(conv *agent.Conversation, index int) bool {
 	return true
 }
 
-// Remove drops one waiting prompt.
-func (q *Queue) Remove(conv *agent.Conversation, index int) {
+// Remove drops one waiting prompt and remembers it for undo.
+func (q *Queue) Remove(conv *agent.Conversation, index int) bool {
 	if index < 0 || index >= len(conv.Queued) {
-		return
+		return false
 	}
+	q.undo[conv.ID] = removedPrompt{index: index, text: conv.Queued[index]}
 	conv.Queued = removeAt(conv.Queued, index)
 	if len(conv.Queued) == 0 {
 		delete(q.paused, conv.ID)
 	}
 	q.save()
+	return true
+}
+
+// Undo puts the last removed prompt back at its place and reports whether one returned.
+func (q *Queue) Undo(conv *agent.Conversation) bool {
+	if _, ok := q.undo[conv.ID]; !ok {
+		return false
+	}
+	conv.Queued = insertAt(conv.Queued, q.undo[conv.ID].index, q.undo[conv.ID].text)
+	delete(q.undo, conv.ID)
+	q.save()
+	return true
+}
+
+// CanUndo reports whether a removed prompt waits to be restored.
+func (q *Queue) CanUndo(conv *agent.Conversation) bool {
+	_, ok := q.undo[conv.ID]
+	return ok
+}
+
+// Move swaps a queued prompt with its neighbor in direction delta and reports whether it moved.
+func (q *Queue) Move(conv *agent.Conversation, index, delta int) bool {
+	next := index + delta
+	if index < 0 || index >= len(conv.Queued) || next < 0 || next >= len(conv.Queued) || delta == 0 {
+		return false
+	}
+	conv.Queued[index], conv.Queued[next] = conv.Queued[next], conv.Queued[index]
+	q.save()
+	return true
+}
+
+// removedPrompt is one prompt taken out of a queue and where it stood.
+type removedPrompt struct {
+	index int
+	text  string
 }
 
 // PauseHeld holds queued prompts after the user stops a reply. A steer waiting for the old reply goes back to the front of the queue.

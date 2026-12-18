@@ -122,6 +122,51 @@ func TestQueueView(t *testing.T) {
 	}
 }
 
+// Queued prompts can be reordered, and a removal can be undone from the queue panel.
+func TestQueueMoveAndUndoView(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "first", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Text: "working", Done: false},
+	}
+	if !a.queue(conv, "second") || !a.queue(conv, "third") {
+		t.Fatal("queue refused")
+	}
+	a.moveQueued(conv, 1, -1)
+	if len(conv.Queued) != 2 || conv.Queued[0] != "third" || conv.Queued[1] != "second" {
+		t.Fatalf("after move %+v", conv.Queued)
+	}
+	a.removeQueued(conv, 0)
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	if !tt.HasText(a.text.QueueUndo()) {
+		t.Fatalf("no undo action in %q", tt.Texts())
+	}
+	if err := tt.Click(a.text.QueueUndo()); err != nil {
+		t.Fatal(err)
+	}
+	if len(conv.Queued) != 2 || conv.Queued[0] != "third" || conv.Queued[1] != "second" {
+		t.Fatalf("after undo %+v", conv.Queued)
+	}
+}
+
+// Queue-first adds a prompt ahead of the others while a reply streams.
+func TestQueueFirst(t *testing.T) {
+	a := newTestApp(t)
+	conv := a.current()
+	conv.Messages = []*agent.Message{
+		{ID: 1, Role: agent.RoleUser, Text: "first", Done: true},
+		{ID: 2, Role: agent.RoleAssistant, Text: "working", Done: false},
+	}
+	if !a.queue(conv, "second") || !a.queueFirst(conv, "first queued") {
+		t.Fatal("queue refused")
+	}
+	if len(conv.Queued) != 2 || conv.Queued[0] != "first queued" || conv.Queued[1] != "second" {
+		t.Fatalf("queued %+v", conv.Queued)
+	}
+}
+
 // The queue is saved with the conversation and waits for the user after a restart.
 func TestQueueRestoresPaused(t *testing.T) {
 	a := New()

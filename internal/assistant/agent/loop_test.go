@@ -44,6 +44,52 @@ func (t *loopTools) Execute(_ context.Context, call ToolCall) (ToolResult, error
 	return ToolResult{Output: "file contents"}, nil
 }
 
+// A steer queued while a tool runs waits for the next model step instead of stopping the tool.
+func TestSteerWaitsForRunningTool(t *testing.T) {
+	conv := NewConversation(1)
+	model := &loopModel{}
+	tools := &steeringTools{conv: conv}
+	if !conv.Send("find it", SendOptions{Model: model, Tools: tools}) {
+		t.Fatal("Send refused a message")
+	}
+	if !tools.active {
+		t.Fatal("tool did not run while the conversation marked it active")
+	}
+	if model.calls != 2 {
+		t.Fatalf("model calls %d, want 2", model.calls)
+	}
+	if len(conv.Messages) != 4 || conv.Messages[2].Role != RoleUser || conv.Messages[2].Text != "change plan" {
+		t.Fatalf("messages %+v", conv.Messages)
+	}
+	found := false
+	for _, message := range model.messages[1] {
+		if message.Role == RoleUser && message.Text == "change plan" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("second request lacks the steer: %+v", model.messages[1])
+	}
+	if conv.RunningTool() {
+		t.Error("conversation still marked a tool active")
+	}
+}
+
+type steeringTools struct {
+	conv   *Conversation
+	active bool
+}
+
+func (t *steeringTools) Tools() []ToolDef {
+	return []ToolDef{{Name: "read", Description: "read a file"}}
+}
+
+func (t *steeringTools) Execute(_ context.Context, _ ToolCall) (ToolResult, error) {
+	t.active = t.conv.RunningTool()
+	t.conv.QueueSteer("change plan")
+	return ToolResult{Output: "file contents"}, nil
+}
+
 // A model can call a tool, see its output, and answer.
 func TestToolLoop(t *testing.T) {
 	conv := NewConversation(1)

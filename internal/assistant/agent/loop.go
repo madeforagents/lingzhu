@@ -16,6 +16,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		defer opts.OnFinish()
 	}
 	defer func() {
+		conv.toolActive.Store(false)
 		conv.running.Store(false)
 		conv.PublishView()
 	}()
@@ -99,6 +100,16 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 		}
 		if step > 0 {
 			refreshDefs()
+			steered := false
+			for _, text := range conv.takeSteers() {
+				sent := conv.add(RoleUser, text, true)
+				conv.UpdatedAt = time.Now()
+				emitMessage(opts, len(conv.Messages)-1, sent)
+				steered = true
+			}
+			if steered {
+				postView()
+			}
 			if opts.Instructions != nil {
 				next := opts.Instructions()
 				if next.Digests != nil {
@@ -435,6 +446,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				postView()
 			}
 		} else {
+			conv.toolActive.Store(true)
 			updates := make(chan toolUpdate, 64)
 			results := make(chan toolOutcome, len(calls))
 			toolCtx, cancelTools := context.WithCancel(ctx)
@@ -473,6 +485,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					settled++
 					if ctx.Err() != nil {
 						cancelTools()
+						conv.toolActive.Store(false)
 						cancelRunningParts(reply, ctx.Err())
 						finishCanceled(reply, ctx.Err())
 						emitMessage(opts, position, reply)
@@ -505,6 +518,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 					postView()
 				case <-ctx.Done():
 					cancelTools()
+					conv.toolActive.Store(false)
 					cancelRunningParts(reply, ctx.Err())
 					finishCanceled(reply, ctx.Err())
 					emitMessage(opts, position, reply)
@@ -513,6 +527,7 @@ func (conv *Conversation) run(ctx context.Context, opts SendOptions) {
 				}
 			}
 			cancelTools()
+			conv.toolActive.Store(false)
 		}
 		reply.SyncParts()
 		reply.Finish()

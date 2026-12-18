@@ -7,8 +7,66 @@ import (
 	"lingzhu/internal/assistant/agent"
 	"lingzhu/internal/ui/viewmodel"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+// Toggling a tool group while reading older history keeps the pressed header where it is.
+func TestToolGroupHoldKeepsHeader(t *testing.T) {
+	a := New()
+	conv := a.current()
+	conv.Temporary = false
+	for i := range 12 {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(i*2 + 1), Role: agent.RoleUser, Text: "question", Done: true},
+			&agent.Message{ID: uint64(i*2 + 2), Role: agent.RoleAssistant, Text: "answer", Done: true},
+		)
+	}
+	conv.Messages = append(conv.Messages,
+		&agent.Message{ID: 100, Role: agent.RoleUser, Text: "ANCHOR", Done: true},
+		&agent.Message{ID: 101, Role: agent.RoleAssistant, Done: true, Parts: []agent.Part{
+			{Type: agent.PartTool, Status: agent.PartDone, ToolCallID: "c1", Tool: "read", Input: `{"path":"a.go"}`, Output: "x"},
+		}},
+	)
+	for i := range 12 {
+		conv.Messages = append(conv.Messages,
+			&agent.Message{ID: uint64(200 + i*2), Role: agent.RoleUser, Text: "later question", Done: true},
+			&agent.Message{ID: uint64(201 + i*2), Role: agent.RoleAssistant, Text: "later answer", Done: true},
+		)
+	}
+	rows := a.rowsFor(conv)
+	activity := -1
+	label := ""
+	for i, row := range rows {
+		if row.Kind == viewmodel.RowActivity {
+			activity = i
+			label = viewmodel.ToolGroupLabel(row.Parts, a.text)
+		}
+	}
+	if activity < 0 || label == "" {
+		t.Fatalf("no activity row in %+v", rows)
+	}
+	tt := ui.NewTester(a.View, 1000, 700)
+	tt.Frame()
+	list := a.view.chatList
+	list.ScrollTo(activity, s.Start)
+	tt.Frame()
+	before, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("no group %q in %q", label, tt.Texts())
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	after, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("no group %q after opening in %q", label, tt.Texts())
+	}
+	if delta := after.Y - before.Y; delta > 1 || delta < -1 {
+		t.Errorf("the group header moved %.1f when opened", delta)
+	}
+}
 
 // A call coming after the last text takes the room the timeline kept for it, so the text above does not move.
 func TestToolCallKeepsTheTimeline(t *testing.T) {
@@ -29,6 +87,7 @@ func TestToolCallKeepsTheTimeline(t *testing.T) {
 
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.Frame()
+	tt.Advance(600 * time.Millisecond)
 	before, ok := tt.Find("ANCHOR")
 	if !ok {
 		t.Fatalf("no anchor in %q", tt.Texts())
